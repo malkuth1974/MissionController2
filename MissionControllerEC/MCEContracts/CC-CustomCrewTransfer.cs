@@ -15,7 +15,7 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC.MCEContracts
 {
     #region Custom Crew Transfer Contract
-    public class CustomCrewTransfer : Contract
+    public class CustomCrewTransfer : CustomContractBase
     {
         CelestialBody targetBody = null;
         public string vesselName, vesselId, ContractPlayerName;
@@ -25,21 +25,20 @@ namespace MissionControllerEC.MCEContracts
         public string CTitle = "Supply your Station Or Base with ";
         ContractParameter ctrans1, ctrans2, ctrans3;
 
-        protected override bool Generate()
-        {
-            if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomCrewTransfer>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomCrewTransfer>().Count();
+        protected override string RequiredTechNode => "advFlightControl";
 
-            if (totalContracts >= 1)
-            {
-                return false;
-            }
-            Startcrewtrans = SaveInfo.crewContractOn;
-            if (!Startcrewtrans)
-            {
-                return false;
-            }
+        protected override bool LegacyPendingFlag
+        {
+            get => SaveInfo.crewContractOn;
+            set => SaveInfo.crewContractOn = value;
+        }
+
+        protected override string NotificationTitle => ContractPlayerName;
+
+        protected override bool GenerateCustom()
+        {
+            totalContracts = GetCurrentInstanceCount();
+            TotalFinished = GetCompletedInstanceCount();
 
             SaveInfo.EnsureCrewTransferDefaults();
             targetBody = Tools.GetSafeBody(SaveInfo.crewBodyIDX);
@@ -99,19 +98,14 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
-        public override bool CanBeCancelled()
+        protected override void OnCustomAccepted()
         {
-            return true;
-        }
-        public override bool CanBeDeclined()
-        {
-            return true;
-        }
-        protected override void OnAccepted()
-        {
-            SaveInfo.crewContractOn = false;
             if (touristCount > 0)
+            {
+                if (SaveInfo.TourisNames2.Count == 0)
+                    Tools.CivilianName2();
                 Tools.SpawnCivilianKerbMCE2(touristCount);
+            }
         }
         protected override void OnCancelled()
         {
@@ -152,18 +146,10 @@ namespace MissionControllerEC.MCEContracts
         {
             return SaveInfo.TransferCrewDesc;
         }
-        protected override void OnOffered()
-        {
-            if (MessageSystem.Instance != null)
-            {
-                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-                MessageSystem.Instance.AddMessage(m);
-            }
-        }
-        protected override string MessageCompleted()
+
+        protected override string GetCustomCompletedMessage()
         {
             Tools.CivilianGoHome2();
-            SaveInfo.crewContractOn = false;
             return Localizer.Format("#autoLOC_MissionController2_1000278") + " " + vesselName + " " + Localizer.Format("#autoLOC_MissionController2_1000279") + " " + Tools.formatTime(crewTime) + " " + Localizer.Format("#autoLOC_MissionController2_1000280") +		// #autoLOC_MissionController2_1000278 = You have Delivered your Crew to 		// #autoLOC_MissionController2_1000279 = And spent 		// #autoLOC_MissionController2_1000280 =  at your Station/Base\n\n
                 Localizer.Format("#autoLOC_MissionController2_1000281");		// #autoLOC_MissionController2_1000281 =  If you're done, you can turn off Crew Contracts in the MCE Information Window.  Please note it will take a few contract cycles for them to disappear! 
         }
@@ -191,16 +177,6 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("touristcount", touristCount);
             node.AddValue("time", crewTime);
             node.AddValue("ctitle", CTitle);
-        }
-
-        //for testing purposes
-        public override bool MeetRequirements()
-        {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("advFlightControl") == RDTech.State.Available;
-            if (techUnlock)
-                return true;
-            else
-                return false;
         }
     }
     #endregion

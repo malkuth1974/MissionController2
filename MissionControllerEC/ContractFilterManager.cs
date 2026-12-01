@@ -38,15 +38,6 @@ namespace MissionControllerEC
         private static bool snapshotCaptured;
         private static bool catalogBuilt;
 
-        private static readonly HashSet<Type> CustomBuilderContractTypes = new HashSet<Type>
-        {
-            typeof(BuildComNetwork),
-            typeof(CustomBuildStation),
-            typeof(CustomCrewTransfer),
-            typeof(CustomLandingOrbit),
-            typeof(CustomSupply)
-        };
-
         private static readonly Dictionary<string, string> FriendlyNames = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // Stock KSP & Expansions
@@ -208,7 +199,7 @@ namespace MissionControllerEC
         {
             if (t == null || t.IsAbstract || !t.IsSubclassOf(contractBase))
                 return;
-            if (CustomBuilderContractTypes.Contains(t))
+            if (CustomContractRegistry.IsCustomContractType(t))
                 return;
             if (!seen.Add(t))
                 return;
@@ -482,7 +473,7 @@ namespace MissionControllerEC
 
             foreach (Type t in InitialContractSystemSnapshot)
             {
-                if (t == null || CustomBuilderContractTypes.Contains(t))
+                if (t == null || CustomContractRegistry.IsCustomContractType(t))
                     continue;
 
                 bool disabled = s2.DisabledContractTypes.Contains(t.FullName ?? t.Name);

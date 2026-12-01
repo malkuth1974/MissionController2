@@ -117,6 +117,9 @@
     <Compile Include="ContractFilterManager.cs" />
     <Compile Include="KACHelper.cs" />
     <Compile Include="KACWrapper.cs" />
+    <Compile Include="MCEContracts\CustomContractBase.cs" />
+    <Compile Include="MCEContracts\CustomContractBidService.cs" />
+    <Compile Include="MCEContracts\CustomContractRegistry.cs" />
     <Compile Include="MCEContracts\CC-BuildComNetwork.cs" />
     <Compile Include="InstallChecker.cs" />
     <Compile Include="MCEContracts\CC-CustomCrewTransfer.cs" />
@@ -142,6 +145,7 @@
     <Compile Include="PartModules\MCEOrbitalScanning.cs" />
     <Compile Include="PartModules\MCEStageRecoveryTag.cs" />
     <Compile Include="MissionControllerEC.cs" />
+    <Compile Include="PopUpGUI\ContractBidWindow.cs" />
     <Compile Include="PopUpGUI\ContractBuilderWindow.cs" />
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />

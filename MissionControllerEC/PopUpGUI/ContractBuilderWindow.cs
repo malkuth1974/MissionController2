@@ -12,21 +12,11 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC
 {
     /// <summary>
-    /// Modern ClickThroughBlocker-backed Custom Contract Builder with tabs for all 5 custom contract types,
-    /// live objective & payout previews, and explicit Submit / Withdraw offer management.
+    /// Modern ClickThroughBlocker-backed Custom Contract Builder backed by <see cref="CustomContractRegistry"/>,
+    /// live objective &amp; payout previews, and multi-agency Finance Committee Sponsor Bids.
     /// </summary>
     internal class ContractBuilderWindow : MonoBehaviour
     {
-        private enum BuilderTab
-        {
-            ComSat = 0,
-            LandingOrbit = 1,
-            SpaceStation = 2,
-            CrewTransfer = 3,
-            ResourceSupply = 4,
-            ContractFilters = 5
-        }
-
         private enum FilterGroupScope
         {
             All = 0,
@@ -38,18 +28,9 @@ namespace MissionControllerEC
         private const float WindowWidth = 650f;
         private const int WindowId = 48291736;
         private const int MaxTourists = 6;
+        private const int MaxTabsPerRow = 6;
         private const double SecondsPerKerbinDay = 21600.0;
         private const double SecondsPerKerbinMonth = 648000.0;
-
-        private static readonly string[] TabLabels =
-        {
-            "ComSat",
-            "Landing / Orbit",
-            "Space Station",
-            "Crew Transfer",
-            "Supply",
-            "Contract Filters"
-        };
 
         private static ContractBuilderWindow instance;
         private static Texture2D windowBgTex;
@@ -59,7 +40,7 @@ namespace MissionControllerEC
             Math.Max(20f, (Screen.height - 640f) * 0.5f),
             WindowWidth,
             640f);
-        private static BuilderTab activeTab = BuilderTab.ComSat;
+        private static int activeTabIndex;
 
         private ToolbarControl toolbarButton;
         private readonly Settings settings = new Settings("Config.cfg");
@@ -70,6 +51,7 @@ namespace MissionControllerEC
         private string supplyAmountInput = string.Empty;
         private string filterSearchText = string.Empty;
         private string filterStatusMessage = string.Empty;
+        private string bidStatusMessage = string.Empty;
         private FilterGroupScope filterScope = FilterGroupScope.All;
         private Vector2 bodyScrollPos;
 
@@ -88,6 +70,8 @@ namespace MissionControllerEC
         private GUIStyle activeToggleBtnStyle;
 
         internal static bool IsOpen => instance != null;
+        internal static bool HasTrackedVessels => instance != null && instance.vessels.Count > 0;
+        internal static string DefaultResourceFallback => instance != null ? instance.GetDefaultResourceName() : "LiquidFuel";
 
         internal static void Open(ToolbarControl toolbarBtn)
         {
@@ -110,6 +94,7 @@ namespace MissionControllerEC
         internal static void Close()
         {
             BodySelection.CloseIfOpen();
+            ContractBidWindow.Close();
 
             if (instance == null)
                 return;
@@ -145,11 +130,7 @@ namespace MissionControllerEC
             if (settings.FileExists)
                 settings.Load();
 
-            SaveInfo.EnsureComSatDefaults();
-            SaveInfo.EnsureLandingOrbitDefaults();
-            SaveInfo.EnsureBuildSpaceStationDefaults();
-            SaveInfo.EnsureCrewTransferDefaults();
-            SaveInfo.EnsureResourceSupplyDefaults(GetDefaultResourceName());
+            CustomContractRegistry.EnsureAllDefaults(GetDefaultResourceName());
 
             RefreshVessels();
             SyncResourceIndex();
@@ -161,6 +142,11 @@ namespace MissionControllerEC
             RefreshVessels();
             SyncResourceIndex();
             SyncNumericTextFields();
+        }
+
+        internal void RefreshVesselsFromRegistry()
+        {
+            RefreshVessels();
         }
 
         private string GetDefaultResourceName()
@@ -194,7 +180,11 @@ namespace MissionControllerEC
                 return;
             }
 
-            string matchId = activeTab == BuilderTab.ResourceSupply ? SaveInfo.SupplyVesId : SaveInfo.crewVesid;
+            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
+            string activeId = (activeTabIndex >= 0 && activeTabIndex < defs.Count) ? defs[activeTabIndex].Id : string.Empty;
+            string matchId = string.Equals(activeId, "ResourceSupply", StringComparison.Ordinal)
+                ? SaveInfo.SupplyVesId
+                : SaveInfo.crewVesid;
             int foundIdx = vessels.FindIndex(v => v.vesselId == matchId);
             selectedVesselIndex = foundIdx >= 0 ? foundIdx : Math.Min(selectedVesselIndex, vessels.Count - 1);
             ApplySelectedVesselToSaveInfo();
@@ -355,32 +345,24 @@ namespace MissionControllerEC
 
         private void DrawWindow(int id)
         {
+            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
+            int filterTabIndex = defs.Count;
+            if (activeTabIndex < 0 || activeTabIndex > filterTabIndex)
+                activeTabIndex = 0;
+
             using (new GUILayout.VerticalScope())
             {
-                DrawTabBar();
+                DrawTabBar(defs, filterTabIndex);
                 GUILayout.Space(6f);
 
                 bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(470f));
-                switch (activeTab)
+                if (activeTabIndex == filterTabIndex)
                 {
-                    case BuilderTab.ComSat:
-                        DrawComSatTab();
-                        break;
-                    case BuilderTab.LandingOrbit:
-                        DrawLandingOrbitTab();
-                        break;
-                    case BuilderTab.SpaceStation:
-                        DrawSpaceStationTab();
-                        break;
-                    case BuilderTab.CrewTransfer:
-                        DrawCrewTransferTab();
-                        break;
-                    case BuilderTab.ResourceSupply:
-                        DrawResourceSupplyTab();
-                        break;
-                    case BuilderTab.ContractFilters:
-                        DrawContractFiltersTab();
-                        break;
+                    DrawContractFiltersTab();
+                }
+                else
+                {
+                    DrawRegisteredContractTab(defs[activeTabIndex]);
                 }
                 GUILayout.EndScrollView();
 
@@ -391,25 +373,33 @@ namespace MissionControllerEC
             GUI.DragWindow();
         }
 
-        private void DrawTabBar()
+        private void DrawTabBar(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
         {
-            using (new GUILayout.HorizontalScope())
+            int totalTabs = defs.Count + 1;
+            for (int rowStart = 0; rowStart < totalTabs; rowStart += MaxTabsPerRow)
             {
-                for (int i = 0; i < TabLabels.Length; i++)
+                int rowEnd = Math.Min(totalTabs, rowStart + MaxTabsPerRow);
+                using (new GUILayout.HorizontalScope())
                 {
-                    BuilderTab tab = (BuilderTab)i;
-                    string badge = GetTabBadge(tab);
-                    string label = string.IsNullOrEmpty(badge) ? TabLabels[i] : TabLabels[i] + " " + badge;
-                    GUIStyle style = tab == activeTab ? activeTabStyle : normalTabStyle;
-
-                    if (GUILayout.Button(label, style, GUILayout.Height(28f)))
+                    for (int i = rowStart; i < rowEnd; i++)
                     {
-                        if (activeTab != tab)
+                        bool isFilter = i == filterTabIndex;
+                        string baseLabel = isFilter ? "Contract Filters" : defs[i].TabLabel;
+                        string badge = isFilter ? string.Empty : GetTabBadge(defs[i]);
+                        string label = string.IsNullOrEmpty(badge) ? baseLabel : baseLabel + " " + badge;
+                        GUIStyle style = i == activeTabIndex ? activeTabStyle : normalTabStyle;
+
+                        if (GUILayout.Button(label, style, GUILayout.Height(28f)) && activeTabIndex != i)
                         {
                             BodySelection.CloseIfOpen();
-                            activeTab = tab;
-                            if (tab == BuilderTab.CrewTransfer || tab == BuilderTab.ResourceSupply)
-                                RefreshVessels();
+                            ContractBidWindow.Close();
+                            bidStatusMessage = string.Empty;
+                            activeTabIndex = i;
+                            if (!isFilter)
+                            {
+                                defs[i].EnsureDefaults?.Invoke();
+                                defs[i].OnTabSelected?.Invoke(this);
+                            }
                             SyncNumericTextFields();
                         }
                     }
@@ -417,27 +407,34 @@ namespace MissionControllerEC
             }
         }
 
-        private string GetTabBadge(BuilderTab tab)
+        private static string GetTabBadge(CustomContractDefinition def)
         {
-            if (HasMissionControlContract(tab))
+            if (def.FindExistingContract() != null)
                 return "[MC]";
-            if (IsOfferPending(tab))
+            if (def.IsPending != null && def.IsPending())
                 return "*";
             return string.Empty;
         }
 
         private void DrawFooter()
         {
-            int pendingCount = CountPendingOffers();
+            int pendingCount = CustomContractRegistry.CountPendingLegacyOffers();
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Pending Offers: " + pendingCount, mutedLabelStyle, GUILayout.Width(140f));
+                if (!string.IsNullOrEmpty(bidStatusMessage))
+                {
+                    GUILayout.Label(bidStatusMessage, statusPendingStyle);
+                }
+                else
+                {
+                    GUILayout.Label("Queued Flags: " + pendingCount, mutedLabelStyle, GUILayout.Width(130f));
+                }
 
                 if (pendingCount > 0)
                 {
-                    if (GUILayout.Button("Withdraw All Pending", GUILayout.Width(170f), GUILayout.Height(28f)))
+                    if (GUILayout.Button("Clear Queued Flags", GUILayout.Width(155f), GUILayout.Height(28f)))
                     {
-                        WithdrawAllPending();
+                        CustomContractRegistry.ClearAllPendingLegacyOffers();
                     }
                 }
 
@@ -450,45 +447,21 @@ namespace MissionControllerEC
             }
         }
 
-        private int CountPendingOffers()
+        private void DrawRegisteredContractTab(CustomContractDefinition def)
         {
-            int total = 0;
-            if (SaveInfo.ComSatContractOn) total++;
-            if (SaveInfo.OrbitLandingOn) total++;
-            if (SaveInfo.BuildSpaceStationOn) total++;
-            if (SaveInfo.crewContractOn) total++;
-            if (SaveInfo.supplyContractOn) total++;
-            return total;
+            def.EnsureDefaults?.Invoke();
+            DrawStatusCard(def);
+            def.DrawConfigUI?.Invoke(this);
+            DrawPreviewAndSolicit(def);
         }
 
-        private void WithdrawAllPending()
-        {
-            SaveInfo.ComSatContractOn = false;
-            SaveInfo.OrbitLandingOn = false;
-            SaveInfo.BuildSpaceStationOn = false;
-            SaveInfo.crewContractOn = false;
-            SaveInfo.supplyContractOn = false;
-        }
+        #region Tab Field Editors
 
-        #region Tab Implementations
-
-        private void DrawComSatTab()
+        internal void DrawComSatFields()
         {
-            SaveInfo.EnsureComSatDefaults();
             CelestialBody body = Tools.GetSafeBody(SaveInfo.comSatBodyName);
             double minOrbit = (body != null ? body.atmosphereDepth : 70000) + 1000;
             SaveInfo.comSatmaxOrbital = Math.Max(minOrbit, SaveInfo.comSatmaxOrbital);
-
-            DrawStatusCard<BuildComNetwork>(
-                "ComSat Deployment",
-                SaveInfo.ComSatContractOn,
-                "advFlightControl",
-                "Requires 'Advanced Flight Control' tech node.",
-                () =>
-                {
-                    SaveInfo.ResetComSatDefaults();
-                    SyncNumericTextFields();
-                });
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
@@ -561,33 +534,6 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.ComSatContractName,
                 ref SaveInfo.SatelliteConDesc);
-
-            double minorb = Math.Max((body != null ? body.atmosphereDepth : 70000) + 500, SaveInfo.comSatmaxOrbital - 1000);
-            string summary = string.Format(
-                "• Place an uncrewed satellite around {0}\n" +
-                "• Orbit: PeA >= {1:N0} m, ApA <= {2:N0} m, Inclination {3:0.#}°\n" +
-                "• Maintain orbit; Repair Panel / Small Repair Panel is an optional bonus (if Adv. Construction unlocked)",
-                body != null ? body.bodyName : "Target",
-                minorb,
-                SaveInfo.comSatmaxOrbital,
-                SaveInfo.comSatminOrbital);
-
-            DrawPreviewAndSubmit<BuildComNetwork>(
-                body,
-                8000,
-                48000,
-                48000,
-                "15 - 25",
-                summary,
-                SaveInfo.ComSatValid,
-                "Enter a contract title and description.",
-                SaveInfo.ComSatContractOn,
-                () =>
-                {
-                    SaveInfo.ComSatContractOn = true;
-                    SendSubmittedMessage(SaveInfo.ComSatContractName);
-                },
-                () => { SaveInfo.ComSatContractOn = false; });
         }
 
         private void AdjustComSatAlt(double delta, double minOrbit)
@@ -601,17 +547,9 @@ namespace MissionControllerEC
             return Math.Max(-90.0, Math.Min(90.0, deg));
         }
 
-        private void DrawLandingOrbitTab()
+        internal void DrawLandingOrbitFields()
         {
-            SaveInfo.EnsureLandingOrbitDefaults();
             CelestialBody body = Tools.GetSafeBody(SaveInfo.LandingOrbitIDX);
-
-            DrawStatusCard<CustomLandingOrbit>(
-                "Landing / Orbit Expedition",
-                SaveInfo.OrbitLandingOn,
-                "start",
-                "Requires 'Start' tech node.",
-                SaveInfo.ResetLandingOrbitDefaults);
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
@@ -677,45 +615,11 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.LandingOrbitName,
                 ref SaveInfo.LandingOrbitDesc);
-
-            int tourists = SaveInfo.OrbitAllowCivs ? SaveInfo.LandingOrbitCivilians : 0;
-            string summary = string.Format(
-                "• {0} {1} with {2} KSC crew{3}\n" +
-                "• Zero Kerbal deaths permitted",
-                SaveInfo.IsOrbitOrLanding ? "Enter orbit around" : "Land on",
-                body != null ? body.bodyName : "Target",
-                SaveInfo.LandingOrbitCrew,
-                tourists > 0 ? string.Format(" and {0} tourist(s) (return to Kerbin)", tourists) : "");
-
-            DrawPreviewAndSubmit<CustomLandingOrbit>(
-                body,
-                10000,
-                62000,
-                62000,
-                "15 - 30",
-                summary,
-                SaveInfo.LandingOrbitValid,
-                "Enter a contract title and description.",
-                SaveInfo.OrbitLandingOn,
-                () =>
-                {
-                    SaveInfo.OrbitLandingOn = true;
-                    SendSubmittedMessage(SaveInfo.LandingOrbitName);
-                },
-                () => { SaveInfo.OrbitLandingOn = false; });
         }
 
-        private void DrawSpaceStationTab()
+        internal void DrawSpaceStationFields()
         {
-            SaveInfo.EnsureBuildSpaceStationDefaults();
             CelestialBody body = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
-
-            DrawStatusCard<CustomBuildStation>(
-                "Space Station Construction",
-                SaveInfo.BuildSpaceStationOn,
-                "start",
-                "Requires 'Start' tech node.",
-                SaveInfo.ResetBuildSpaceStationDefaults);
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
@@ -746,47 +650,10 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.BuildSpaceStationName,
                 ref SaveInfo.BuildSpaceStationDesc);
-
-            string summary = string.Format(
-                "• Place a station in orbit around {0}\n" +
-                "• Station must support at least {1} crew capacity",
-                body != null ? body.bodyName : "Target",
-                SaveInfo.BuildSpaceStationCrewAmount);
-
-            DrawPreviewAndSubmit<CustomBuildStation>(
-                body,
-                15000,
-                75000,
-                75000,
-                "15 - 30",
-                summary,
-                SaveInfo.BuildSpaceStationValid,
-                "Enter a contract title and description.",
-                SaveInfo.BuildSpaceStationOn,
-                () =>
-                {
-                    SaveInfo.BuildSpaceStationOn = true;
-                    SendSubmittedMessage(SaveInfo.BuildSpaceStationName);
-                },
-                () => { SaveInfo.BuildSpaceStationOn = false; });
         }
 
-        private void DrawCrewTransferTab()
+        internal void DrawCrewTransferFields()
         {
-            SaveInfo.EnsureCrewTransferDefaults();
-            CelestialBody body = Tools.GetSafeBody(SaveInfo.crewBodyIDX);
-
-            DrawStatusCard<CustomCrewTransfer>(
-                "Station / Base Crew Transfer",
-                SaveInfo.crewContractOn,
-                "advFlightControl",
-                "Requires 'Advanced Flight Control' tech node.",
-                () =>
-                {
-                    SaveInfo.ResetCrewTransferDefaults();
-                    RefreshVessels();
-                });
-
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 GUILayout.Label("Target Vessel & Rotation Details", sectionTitleStyle);
@@ -853,57 +720,10 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.crewTransferName,
                 ref SaveInfo.TransferCrewDesc);
-
-            int tourists = SaveInfo.transferTouristTrue ? SaveInfo.transferTouristAmount : 0;
-            string summary = string.Format(
-                "• Dock with {0} (around {1}) carrying {2} KSC crew{3}\n" +
-                "• Remain docked for {4}, then return safely to Kerbin",
-                vessels.Count > 0 ? SaveInfo.crewVesName : "a Station/Base",
-                body != null ? body.bodyName : "Target",
-                SaveInfo.crewAmount,
-                tourists > 0 ? string.Format(" + {0} tourist(s)", tourists) : "",
-                Tools.formatTime(SaveInfo.crewTime));
-
-            string invalidReason = vessels.Count == 0
-                ? "No stations or bases found in flight."
-                : "Enter a title, description, and at least 1 crew or tourist.";
-
-            DrawPreviewAndSubmit<CustomCrewTransfer>(
-                body,
-                8000,
-                52000,
-                52000,
-                "15 - 30",
-                summary,
-                vessels.Count > 0 && SaveInfo.CrewTransferValid,
-                invalidReason,
-                SaveInfo.crewContractOn,
-                () =>
-                {
-                    SaveInfo.crewContractOn = true;
-                    SendSubmittedMessage(SaveInfo.crewTransferName);
-                },
-                () => { SaveInfo.crewContractOn = false; });
         }
 
-        private void DrawResourceSupplyTab()
+        internal void DrawResourceSupplyFields()
         {
-            SaveInfo.EnsureResourceSupplyDefaults(GetDefaultResourceName());
-            CelestialBody body = Tools.GetSafeBody(SaveInfo.SupplyBodyIDX);
-
-            DrawStatusCard<CustomSupply>(
-                "Station / Base Resource Supply",
-                SaveInfo.supplyContractOn,
-                "advFlightControl",
-                "Requires 'Advanced Flight Control' tech node.",
-                () =>
-                {
-                    SaveInfo.ResetResourceSupplyDefaults(GetDefaultResourceName());
-                    RefreshVessels();
-                    SyncResourceIndex();
-                    SyncNumericTextFields();
-                });
-
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 GUILayout.Label("Target Vessel & Payload", sectionTitleStyle);
@@ -950,35 +770,6 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.SupplyContractName,
                 ref SaveInfo.ResourceTransferConDesc);
-
-            string summary = string.Format(
-                "• Dock with {0} (around {1})\n" +
-                "• Deliver at least {2:N0} units of {3}",
-                vessels.Count > 0 ? SaveInfo.SupplyVesName : "a Station/Base",
-                body != null ? body.bodyName : "Target",
-                SaveInfo.supplyAmount,
-                SaveInfo.ResourceName);
-
-            string invalidReason = vessels.Count == 0
-                ? "No stations or bases found in flight."
-                : "Enter a title, description, and amount >= 1.";
-
-            DrawPreviewAndSubmit<CustomSupply>(
-                body,
-                6000,
-                38000,
-                38000,
-                "12 - 25",
-                summary,
-                vessels.Count > 0 && SaveInfo.ResourceSupplyValid,
-                invalidReason,
-                SaveInfo.supplyContractOn,
-                () =>
-                {
-                    SaveInfo.supplyContractOn = true;
-                    SendSubmittedMessage(SaveInfo.SupplyContractName);
-                },
-                () => { SaveInfo.supplyContractOn = false; });
         }
 
         private void AdjustSupplyAmount(double delta)
@@ -1160,41 +951,50 @@ namespace MissionControllerEC
 
         #region Shared UI Helpers
 
-        private void DrawStatusCard<TContract>(string label, bool isPending, string requiredTechId, string techWarningText, Action onReset) where TContract : Contract
+        private void DrawStatusCard(CustomContractDefinition def)
         {
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    Contract existing = GetExistingContract<TContract>();
+                    Contract existing = def.FindExistingContract();
+                    bool isPending = def.IsPending != null && def.IsPending();
+
                     if (existing != null)
                     {
+                        string agentName = existing.Agent != null
+                            ? (!string.IsNullOrEmpty(existing.Agent.Title) ? existing.Agent.Title : existing.Agent.Name)
+                            : null;
                         string stateText = existing.ContractState == Contract.State.Active
                             ? "Active in Mission Control"
                             : "Offered in Mission Control";
-                        GUILayout.Label(string.Format("{0}: {1}", label, stateText), statusActiveStyle);
+                        string labelText = !string.IsNullOrEmpty(agentName)
+                            ? string.Format("{0}: {1} ({2})", def.DisplayTitle, stateText, agentName)
+                            : string.Format("{0}: {1}", def.DisplayTitle, stateText);
+                        GUILayout.Label(labelText, statusActiveStyle);
                     }
                     else if (isPending)
                     {
-                        GUILayout.Label(label + ": Pending Finance Committee", statusPendingStyle);
+                        GUILayout.Label(def.DisplayTitle + ": Legacy Queue Flag Set", statusPendingStyle);
                     }
                     else
                     {
-                        GUILayout.Label(label + ": Draft", statusDraftStyle);
+                        GUILayout.Label(def.DisplayTitle + ": Draft", statusDraftStyle);
                     }
 
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button("Reset Defaults", GUILayout.Width(115f)))
                     {
-                        onReset?.Invoke();
+                        def.ResetDefaults?.Invoke();
+                        RefreshVessels();
+                        SyncResourceIndex();
+                        SyncNumericTextFields();
                     }
                 }
 
-                if (!string.IsNullOrEmpty(requiredTechId) &&
-                    ResearchAndDevelopment.Instance != null &&
-                    ResearchAndDevelopment.GetTechnologyState(requiredTechId) != RDTech.State.Available)
+                if (!def.MeetsTechRequirement() && !string.IsNullOrEmpty(def.TechWarning))
                 {
-                    GUILayout.Label("Note: " + techWarningText, warningStyle);
+                    GUILayout.Label("Note: " + def.TechWarning, warningStyle);
                 }
             }
         }
@@ -1281,145 +1081,98 @@ namespace MissionControllerEC
             }
         }
 
-        private void DrawPreviewAndSubmit<TContract>(
-            CelestialBody body,
-            double baseAdvance,
-            double baseCompletion,
-            double baseFailure,
-            string repRange,
-            string summary,
-            bool isValid,
-            string invalidReason,
-            bool isPending,
-            Action onSubmit,
-            Action onWithdraw) where TContract : Contract
+        private void DrawPreviewAndSolicit(CustomContractDefinition def)
         {
+            CustomContractPreview preview = def.BuildPreview != null
+                ? def.BuildPreview()
+                : new CustomContractPreview();
+
+            CelestialBody body = preview.TargetBody;
             MCE_IntergratedSettings3 mceSettings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
             float payoutMult = mceSettings != null ? mceSettings.MCEContractPayoutMult : 1f;
             float bodyWeight = (GameVariables.Instance != null && body != null)
                 ? GameVariables.Instance.GetContractDestinationWeight(body)
                 : 1f;
 
-            double estAdvance = Math.Round(baseAdvance * payoutMult * bodyWeight);
-            double estCompletion = Math.Round(baseCompletion * payoutMult * bodyWeight);
-            double estFailure = Math.Round(baseFailure * payoutMult * bodyWeight);
+            double estAdvance = Math.Round(preview.BaseAdvance * payoutMult * bodyWeight);
+            double estCompletion = Math.Round(preview.BaseCompletion * payoutMult * bodyWeight);
+            double estFailure = Math.Round(preview.BaseFailure * payoutMult * bodyWeight);
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 GUILayout.Label("Objective & Reward Preview", sectionTitleStyle);
-                GUILayout.Label(summary, mutedLabelStyle);
+                GUILayout.Label(preview.Summary ?? string.Empty, mutedLabelStyle);
                 GUILayout.Space(4f);
                 GUILayout.Label(
                     string.Format(
                         "Est. Base Payout ({0:0.##}x mult, {1:0.##}x body):  Advance +${2:N0}  |  Completion +${3:N0}  |  Failure -${4:N0}  |  Rep {5}",
-                        payoutMult, bodyWeight, estAdvance, estCompletion, estFailure, repRange),
+                        payoutMult, bodyWeight, estAdvance, estCompletion, estFailure, preview.RepRange ?? "-"),
                     mutedLabelStyle);
             }
 
             GUILayout.Space(4f);
 
-            Contract existing = GetExistingContract<TContract>();
+            Contract existing = def.FindExistingContract();
             if (existing != null)
             {
-                GUILayout.Label(
-                    "A contract of this type is already in Mission Control. Complete, cancel, or decline it before submitting another.",
-                    mutedLabelStyle);
-                if (isPending && GUILayout.Button("Clear Queued Flag", GUILayout.Height(28f)))
-                    onWithdraw?.Invoke();
-                return;
-            }
-
-            if (!isValid)
-                GUILayout.Label(invalidReason, warningStyle);
-
-            using (new GUILayout.HorizontalScope())
-            {
-                if (!isPending)
+                if (existing.ContractState == Contract.State.Offered)
                 {
-                    GUI.enabled = isValid;
-                    if (GUILayout.Button("Submit Contract to Finance Committee", GUILayout.Height(32f)))
+                    GUILayout.Label(
+                        "An offer for this contract type is currently available in Mission Control.",
+                        mutedLabelStyle);
+                    using (new GUILayout.HorizontalScope())
                     {
-                        onSubmit?.Invoke();
+                        if (GUILayout.Button("Withdraw Offer from Mission Control", GUILayout.Height(30f)))
+                        {
+                            existing.Withdraw();
+                            def.SetPending?.Invoke(false);
+                            GameEvents.Contract.onContractsListChanged.Fire();
+                            bidStatusMessage = "Withdrew Mission Control offer — ready for new agency bids.";
+                        }
                     }
-                    GUI.enabled = true;
                 }
                 else
                 {
-                    if (GUILayout.Button("Update Submitted Details", GUILayout.Height(32f)))
-                    {
-                        onSubmit?.Invoke();
-                    }
+                    GUILayout.Label(
+                        "A contract of this type is currently Active in Mission Control. Complete or cancel it before soliciting new bids.",
+                        mutedLabelStyle);
+                    if (def.IsPending != null && def.IsPending() && GUILayout.Button("Clear Queued Flag", GUILayout.Height(28f)))
+                        def.SetPending?.Invoke(false);
+                }
+                return;
+            }
+
+            bool careerAvailable = ContractSystem.Instance != null;
+            bool techReady = def.MeetsTechRequirement();
+
+            if (!careerAvailable)
+                GUILayout.Label("Contracts are only available in Career mode.", warningStyle);
+            else if (!preview.IsValid && !string.IsNullOrEmpty(preview.InvalidReason))
+                GUILayout.Label(preview.InvalidReason, warningStyle);
+
+            using (new GUILayout.HorizontalScope())
+            {
+                GUI.enabled = careerAvailable && techReady && preview.IsValid;
+                if (GUILayout.Button("Request Agency Bids...", GUILayout.Height(32f)))
+                {
+                    ContractBidWindow.Open(
+                        def,
+                        preview.TargetBody,
+                        preview.Summary,
+                        msg => { bidStatusMessage = msg; });
+                }
+                GUI.enabled = true;
+
+                if (def.IsPending != null && def.IsPending())
+                {
                     GUILayout.Space(6f);
-                    if (GUILayout.Button("Withdraw Offer", GUILayout.Width(160f), GUILayout.Height(32f)))
+                    if (GUILayout.Button("Clear Legacy Queue", GUILayout.Width(160f), GUILayout.Height(32f)))
                     {
-                        onWithdraw?.Invoke();
+                        def.SetPending?.Invoke(false);
+                        bidStatusMessage = "Cleared legacy queue flag.";
                     }
                 }
             }
-
-            if (isPending)
-            {
-                GUILayout.Label("Offer queued — visit Mission Control (or advance time briefly) to pick it up.", statusPendingStyle);
-            }
-        }
-
-        private static Contract GetExistingContract<TContract>() where TContract : Contract
-        {
-            if (ContractSystem.Instance == null)
-                return null;
-
-            return ContractSystem.Instance.GetCurrentContracts<TContract>().FirstOrDefault();
-        }
-
-        private static bool HasMissionControlContract(BuilderTab tab)
-        {
-            switch (tab)
-            {
-                case BuilderTab.ComSat:
-                    return GetExistingContract<BuildComNetwork>() != null;
-                case BuilderTab.LandingOrbit:
-                    return GetExistingContract<CustomLandingOrbit>() != null;
-                case BuilderTab.SpaceStation:
-                    return GetExistingContract<CustomBuildStation>() != null;
-                case BuilderTab.CrewTransfer:
-                    return GetExistingContract<CustomCrewTransfer>() != null;
-                case BuilderTab.ResourceSupply:
-                    return GetExistingContract<CustomSupply>() != null;
-                default:
-                    return false;
-            }
-        }
-
-        private static bool IsOfferPending(BuilderTab tab)
-        {
-            switch (tab)
-            {
-                case BuilderTab.ComSat:
-                    return SaveInfo.ComSatContractOn;
-                case BuilderTab.LandingOrbit:
-                    return SaveInfo.OrbitLandingOn;
-                case BuilderTab.SpaceStation:
-                    return SaveInfo.BuildSpaceStationOn;
-                case BuilderTab.CrewTransfer:
-                    return SaveInfo.crewContractOn;
-                case BuilderTab.ResourceSupply:
-                    return SaveInfo.supplyContractOn;
-                default:
-                    return false;
-            }
-        }
-
-        private static void SendSubmittedMessage(string contractTitle)
-        {
-            if (MessageSystem.Instance == null)
-                return;
-
-            MessageSystem.Message m = new MessageSystem.Message(
-                "Contract Bid Has Been Entered",
-                "Your custom contract \"" + contractTitle + "\" has been submitted to the Finance Committee. Check Mission Control shortly to review and accept it.",
-                MessageSystemButton.MessageButtonColor.BLUE,
-                MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
         }
 
         #endregion

@@ -7,7 +7,8 @@ Changelog
 		- Simplified satellite core configuration to Satellite Type (locks at launch) + Frequency (tunable in Flight);
 		  removed Module Type while keeping existing contract saves backward-compatible.
 		- Replaced legacy Custom Contract PopUpGUI windows with unified tabbed ContractBuilderWindow
-		  (ComSat, Landing / Orbit, Space Station, Crew Transfer, Supply, Contract Filters).
+		  (ComSat, Landing / Orbit, Space Station, Crew Transfer, Supply, Contract Filters) backed by CustomContractRegistry & CustomContractBase for easy expansion.
+		- Added ContractBidWindow & CustomContractBidService: soliciting bids now generates 2-5 randomized offers from real in-game KSP Agencies (with agency logos and Commercial Funds, R&D Science Grant, Prestige Showcase, and Balanced variants) that can be sent directly to Mission Control or accepted immediately.
 		- Added RevertWindow confirmation dialog with itemized Vessel Value, Simulation Fee %,
 		  Altitude/Orbit surcharges, available Funds warning, and post-revert inbox receipt.
 		- Added StageRecoveryEditorWindow in VAB/SPH to preview per-stage parachute, powered-landing,

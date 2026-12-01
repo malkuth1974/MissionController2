@@ -9,7 +9,7 @@ using static SpaceCenterCrew;
 namespace MissionControllerEC.MCEContracts
 {
     #region Build ComSat Network
-    public class BuildComNetwork : Contract
+    public class BuildComNetwork : CustomContractBase
     {
         CelestialBody targetBody = null;
         public double MinOrb, MaxOrb, contractAOP;
@@ -20,24 +20,21 @@ namespace MissionControllerEC.MCEContracts
         ContractParameter Orbittime;
         public double sattime;
 
+        protected override string RequiredTechNode => "advFlightControl";
 
-
-        protected override bool Generate()
+        protected override bool LegacyPendingFlag
         {
-            if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<BuildComNetwork>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<BuildComNetwork>().Count();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
-            if (totalContracts >= 1)
-            {
+            get => SaveInfo.ComSatContractOn;
+            set => SaveInfo.ComSatContractOn = value;
+        }
 
-                return false;
-            }
-            StartNetwork = SaveInfo.ComSatContractOn;
-            if (!StartNetwork)
-            {
-                return false;
-            }
+        protected override string NotificationTitle => ContractPlayerName;
+
+        protected override bool GenerateCustom()
+        {
+            totalContracts = GetCurrentInstanceCount();
+            TotalFinished = GetCompletedInstanceCount();
+            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
             targetBody = Tools.GetSafeBody(SaveInfo.comSatBodyName);
             if (targetBody == null)
             {
@@ -70,16 +67,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetExpiry(3f, 15f);
             base.SetDeadlineYears(1f, targetBody);
             base.SetReputation(15f, 25f, targetBody);
-            base.SetFunds(8000f * payMult, 48000f * payMult, 48000f * payMult, targetBody);       
-                return true;
-        }
-
-        public override bool CanBeCancelled()
-        {
-            return true;
-        }
-        public override bool CanBeDeclined()
-        {
+            base.SetFunds(8000f * payMult, 48000f * payMult, 48000f * payMult, targetBody);
             return true;
         }
 
@@ -104,22 +92,9 @@ namespace MissionControllerEC.MCEContracts
         {
             return SaveInfo.SatelliteConDesc;
         }
-        protected override void OnOffered()
-        {
-            if (MessageSystem.Instance != null)
-            {
-                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-                MessageSystem.Instance.AddMessage(m);
-            }
-        }
 
-        protected override void OnAccepted()
+        protected override string GetCustomCompletedMessage()
         {
-            SaveInfo.ComSatContractOn = false;
-        }
-        protected override string MessageCompleted()
-        {
-            SaveInfo.ComSatContractOn = false;
             return Localizer.Format("#autoLOC_MissionController2_1000270") + " " + targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000271");		// #autoLOC_MissionController2_1000270 = You have delivered your ComSat to its assigned height around 		// #autoLOC_MissionController2_1000271 =  Continue to build you network.  When you're done you can turn off ComSat Contracts in the MCE Information Window.  Please note it will take a few contract cycles for them to disappear! 
         }
 
@@ -149,15 +124,6 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("contractAOP", contractAOP);
             node.AddValue("Time", sattime);
-        }
-
-        public override bool MeetRequirements()
-        {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("advFlightControl") == RDTech.State.Available;
-            if (techUnlock)
-                return true;
-            else
-                return false;
         }
     }
     #endregion

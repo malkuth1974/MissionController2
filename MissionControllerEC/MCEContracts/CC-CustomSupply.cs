@@ -15,7 +15,7 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC.MCEContracts
 {
     #region Custom Supply Contract
-    public class CustomSupply : Contract
+    public class CustomSupply : CustomContractBase
     {
         CelestialBody targetBody = null;
         public string vesselName, vesselId, ResourceName, ContractPlayerName;
@@ -25,21 +25,21 @@ namespace MissionControllerEC.MCEContracts
         public string CTitle = Localizer.Format("#autoLOC_MCE_Supply_your_Station_Or_Base_with");
         ContractParameter suppy1, suppy2;
 
-        protected override bool Generate()
-        {
-            if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomSupply>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomSupply>().Count();
+        protected override string RequiredTechNode => "advFlightControl";
 
-            if (totalContracts >= 1)
-            {
-                return false;
-            }
-            StartSupply = SaveInfo.supplyContractOn;
-            if (!StartSupply)
-            {
-                return false;
-            }
+        protected override bool LegacyPendingFlag
+        {
+            get => SaveInfo.supplyContractOn;
+            set => SaveInfo.supplyContractOn = value;
+        }
+
+        protected override string NotificationTitle => ContractPlayerName;
+
+        protected override bool GenerateCustom()
+        {
+            totalContracts = GetCurrentInstanceCount();
+            TotalFinished = GetCompletedInstanceCount();
+
             SaveInfo.EnsureResourceSupplyDefaults();
             targetBody = Tools.GetSafeBody(SaveInfo.SupplyBodyIDX);
             if (targetBody == null)
@@ -75,15 +75,6 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
-        public override bool CanBeCancelled()
-        {
-            return true;
-        }
-        public override bool CanBeDeclined()
-        {
-            return true;
-        }
-
         protected override string GetHashString()
         {
             return Localizer.Format("#autoLOC_MissionController2_1000272") + " " + vesselName + " " + Localizer.Format("#autoLOC_MissionController2_1000273") + " " + targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000274") + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000272 = Supply your base or station (		// #autoLOC_MissionController2_1000273 = ) with supplies. Location is 		// #autoLOC_MissionController2_1000274 =  - Total Done: 
@@ -105,21 +96,9 @@ namespace MissionControllerEC.MCEContracts
         {
             return SaveInfo.ResourceTransferConDesc;
         }
-        protected override void OnOffered()
+
+        protected override string GetCustomCompletedMessage()
         {
-            if (MessageSystem.Instance != null)
-            {
-                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-                MessageSystem.Instance.AddMessage(m);
-            }
-        }
-        protected override void OnAccepted()
-        {
-            SaveInfo.supplyContractOn = false;
-        }
-        protected override string MessageCompleted()
-        {
-            SaveInfo.supplyContractOn = false;
             return Localizer.Format("#autoLOC_MCE_Custom_Supply_Contract_FinishedContract");
         }
 
@@ -144,15 +123,6 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("supplies", ResourceName);
             node.AddValue("resourceamount", resourcesAmount);
             node.AddValue("ctitle", CTitle);
-        }
-
-        public override bool MeetRequirements()
-        {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("advFlightControl") == RDTech.State.Available;
-            if (techUnlock)
-                return true;
-            else
-                return false;
         }
     }
     #endregion

@@ -15,7 +15,7 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC.MCEContracts
 {
     #region Custom Landing/Orbit Contract
-    public class CustomLandingOrbit : Contract
+    public class CustomLandingOrbit : CustomContractBase
     {
         CelestialBody targetBody = null;
         public string ContractPlayerName;
@@ -24,21 +24,18 @@ namespace MissionControllerEC.MCEContracts
         public bool StartOrbitLand = false;
         ContractParameter Orbit1, Land2, crew1;
 
-        protected override bool Generate()
+        protected override bool LegacyPendingFlag
         {
-            if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomLandingOrbit>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomLandingOrbit>().Count();
+            get => SaveInfo.OrbitLandingOn;
+            set => SaveInfo.OrbitLandingOn = value;
+        }
 
-            if (totalContracts >= 1)
-            {
-                return false;
-            }
-            StartOrbitLand = SaveInfo.OrbitLandingOn;
-            if (!StartOrbitLand)
-            {
-                return false;
-            }
+        protected override string NotificationTitle => ContractPlayerName;
+
+        protected override bool GenerateCustom()
+        {
+            totalContracts = GetCurrentInstanceCount();
+            TotalFinished = GetCompletedInstanceCount();
 
             SaveInfo.EnsureLandingOrbitDefaults();
             targetBody = Tools.GetSafeBody(SaveInfo.LandingOrbitIDX);
@@ -119,19 +116,14 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
-        public override bool CanBeCancelled()
+        protected override void OnCustomAccepted()
         {
-            return true;
-        }
-        public override bool CanBeDeclined()
-        {
-            return true;
-        }
-        protected override void OnAccepted()
-        {
-            SaveInfo.OrbitLandingOn = false;
             if (touristCount > 0)
+            {
+                if (SaveInfo.TourisNames.Count == 0)
+                    Tools.CivilianName();
                 Tools.SpawnCivilianKerbMCE(touristCount);
+            }
         }
         protected override void OnCancelled()
         {
@@ -168,18 +160,10 @@ namespace MissionControllerEC.MCEContracts
         {
             return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractDescription_Set");
         }
-        protected override void OnOffered()
-        {
-            if (MessageSystem.Instance != null)
-            {
-                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-                MessageSystem.Instance.AddMessage(m);
-            }
-        }
-        protected override string MessageCompleted()
+
+        protected override string GetCustomCompletedMessage()
         {
             Tools.CivilianGoHome();
-            SaveInfo.OrbitLandingOn = false;
             return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractCompleted_Victory");
         }
 
@@ -200,16 +184,6 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("crew", crewAmount);
             node.AddValue("touristcount", touristCount);
             node.AddValue("ctitle", CTitle);
-        }
-
-        //for testing purposes
-        public override bool MeetRequirements()
-        {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("start") == RDTech.State.Available;
-            if (techUnlock)
-                return true;
-            else
-                return false;
         }
     }
     #endregion

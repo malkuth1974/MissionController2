@@ -15,7 +15,7 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC.MCEContracts
 {
     #region Custom Build Space Station
-    public class CustomBuildStation : Contract
+    public class CustomBuildStation : CustomContractBase
     {
         CelestialBody targetBody = null;
         public string ContractPlayerName;
@@ -24,21 +24,18 @@ namespace MissionControllerEC.MCEContracts
         public bool StartSpaceBuild = false;
         ContractParameter Orbit1, crew1;
 
-        protected override bool Generate()
+        protected override bool LegacyPendingFlag
         {
-            if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomBuildStation>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomBuildStation>().Count();
+            get => SaveInfo.BuildSpaceStationOn;
+            set => SaveInfo.BuildSpaceStationOn = value;
+        }
 
-            if (totalContracts >= 1)
-            {
-                return false;
-            }
-            StartSpaceBuild = SaveInfo.BuildSpaceStationOn;
-            if (!StartSpaceBuild)
-            {
-                return false;
-            }
+        protected override string NotificationTitle => ContractPlayerName;
+
+        protected override bool GenerateCustom()
+        {
+            totalContracts = GetCurrentInstanceCount();
+            TotalFinished = GetCompletedInstanceCount();
 
             targetBody = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
             if (targetBody == null)
@@ -67,14 +64,6 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
-        public override bool CanBeCancelled()
-        {
-            return true;
-        }
-        public override bool CanBeDeclined()
-        {
-            return true;
-        }              
         protected override string GetHashString()
         {
             return "Build Space Station In Orbit Of " + targetBody.bodyName + " " + this.MissionSeed;
@@ -95,21 +84,9 @@ namespace MissionControllerEC.MCEContracts
         {
             return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " crew in orbit of " + targetBody.bodyName + ".");
         }
-        protected override void OnOffered()
+
+        protected override string GetCustomCompletedMessage()
         {
-            if (MessageSystem.Instance != null)
-            {
-                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-                MessageSystem.Instance.AddMessage(m);
-            }
-        }
-        protected override void OnAccepted()
-        {
-            SaveInfo.BuildSpaceStationOn = false;
-        }
-        protected override string MessageCompleted()
-        {
-            SaveInfo.BuildSpaceStationOn = false;
             return Localizer.Format("We are impressed with the station you have built.  Good Job!");
         }
 
@@ -128,16 +105,6 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("crew", EmptycrewAmount);
             node.AddValue("ctitle", CTitle);
-        }
-
-        //for testing purposes
-        public override bool MeetRequirements()
-        {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("start") == RDTech.State.Available;
-            if (techUnlock)
-                return true;
-            else
-                return false;
         }
     }
     #endregion
