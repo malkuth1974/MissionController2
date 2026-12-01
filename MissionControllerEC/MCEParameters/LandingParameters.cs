@@ -60,28 +60,25 @@ namespace MissionControllerEC.MCEParameters
             
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active && LaunchTrue)
+            if (Root.ContractState == Contract.State.Active && LaunchTrue && HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
                 if (AllowLandedWet)
                 {
-                    if (HighLogic.LoadedSceneIsFlight && (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
+                    if ((FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
                     {
                         Landing(FlightGlobals.ActiveVessel);
                         //Log.Info("Wet and dry landing accepted for contract");
                     }
-                    else { }
                 }
                 else
                 {
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && FlightGlobals.ActiveVessel.situation != Vessel.Situations.SPLASHED && this.state == ParameterState.Incomplete)
+                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
                     {
                         Landing(FlightGlobals.ActiveVessel);
                         //Log.Info("only dry landing accepted for this contract");
                     }
-                    else { }
                 }
             }
-            else { }
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -100,14 +97,15 @@ namespace MissionControllerEC.MCEParameters
 
         public void Landing(Vessel vessel)
         {
-            if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) && LaunchTrue && FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH)
+            if (vessel != null && vessel.orbit != null && vessel.orbit.referenceBody.Equals(targetBody) && LaunchTrue && vessel.situation != Vessel.Situations.PRELAUNCH)
             {              
                     base.SetComplete();                                                  
             }
-            else { }           
         }
         public void onLaunch(EventReport er)
         {
+            if (FlightGlobals.ActiveVessel == null)
+                return;
             if (FlightGlobals.ActiveVessel.launchTime > this.Root.DateAccepted)
             {
                 LaunchTrue = true;
@@ -175,33 +173,30 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active && LaunchTrue)
+            if (Root.ContractState == Contract.State.Active && LaunchTrue && HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
-                if (HighLogic.LoadedSceneIsFlight)
+                if (FlightGlobals.ActiveVessel.mainBody != null && FlightGlobals.ActiveVessel.mainBody.BiomeMap != null)
                 {
                     currentBiome = FlightGlobals.ActiveVessel.mainBody.BiomeMap.GetAtt(FlightGlobals.ActiveVessel.latitude * Math.PI / 180d, FlightGlobals.ActiveVessel.longitude * Math.PI / 180d).name;
                     GetNotes();
                 }
                 if (AllowLandedWet)
                 {
-                    if (HighLogic.LoadedSceneIsFlight && (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
+                    if ((FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
                         {
                             Landing(FlightGlobals.ActiveVessel);
                             //Log.Info("Wet and dry landing accepted for contract");
                         }
-                    else { }
                 }
                 else
                 {
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && FlightGlobals.ActiveVessel.situation != Vessel.Situations.SPLASHED && this.state == ParameterState.Incomplete)
+                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
                         {
                             Landing(FlightGlobals.ActiveVessel);
                             //Log.Info("only dry landing accepted for this contract");
                         }
-                    else { }
                 }
             }
-            else { }
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -238,6 +233,8 @@ namespace MissionControllerEC.MCEParameters
         }
         public void onLaunch(EventReport er)
         {
+            if (FlightGlobals.ActiveVessel == null)
+                return;
             if (FlightGlobals.ActiveVessel.launchTime > this.Root.DateAccepted)
             {
                 LaunchTrue = true;
@@ -299,38 +296,28 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active)
+            if (Root.ContractState == Contract.State.Active && HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
-                if (HighLogic.LoadedSceneIsFlight)
-                {
-                    currentLat = FlightGlobals.ActiveVessel.latitude;
-                    currentLon = FlightGlobals.ActiveVessel.longitude;
-                    GetNotes();
-                }
+                currentLat = FlightGlobals.ActiveVessel.latitude;
+                currentLon = FlightGlobals.ActiveVessel.longitude;
+                GetNotes();
                 if (AllowLandedWet)
                 {
-                    if (HighLogic.LoadedSceneIsFlight && (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
+                    if ((FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED) && this.state == ParameterState.Incomplete)
                         {
-                            currentLat = FlightGlobals.ActiveVessel.latitude;
-                            currentLon = FlightGlobals.ActiveVessel.longitude;
                             Landing(FlightGlobals.ActiveVessel);
                             //Log.Info("Wet and dry landing accepted for contract");
                         }
-                    else { }
                 }
                 else
                 {
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && FlightGlobals.ActiveVessel.situation != Vessel.Situations.SPLASHED && this.state == ParameterState.Incomplete)
+                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
                         {
-                            currentLat = FlightGlobals.ActiveVessel.latitude;
-                            currentLon = FlightGlobals.ActiveVessel.longitude;
                             Landing(FlightGlobals.ActiveVessel);
                             //Log.Info("only dry landing accepted for this contract");
                         }
-                    else { }
                 }
             }
-            else { }
         }
 
         public void Landing(Vessel vessel)

@@ -54,14 +54,14 @@ namespace MissionControllerEC.MCEParameters
             {
                 if (this.state == ParameterState.Incomplete && VesselAlive == true)
                 {
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.launchTime > this.Root.DateAccepted)
+                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.launchTime > this.Root.DateAccepted)
                     {
                         base.SetComplete();
                     }
                 }
                 else
                 {
-                    if (HighLogic.LoadedSceneIsFlight && HighLogic.LoadedSceneIsFlight && VesselAlive == false)
+                    if (HighLogic.LoadedSceneIsFlight && VesselAlive == false)
                     {
                         base.SetIncomplete();
                         base.SetFailed();
@@ -72,21 +72,21 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnLoad(ConfigNode node)
         {
-            //Tools.ContractLoadCheck(node, ref vesselID, "None Recorded", vesselID, "vesselID");            
+            Tools.ContractLoadCheck(node, ref VesselAlive, true, VesselAlive, "vesselalive");
         }
         protected override void OnSave(ConfigNode node)
         {
-            //node.AddValue("vesselID", vesselID);
+            node.AddValue("vesselalive", VesselAlive);
         }
 
         public void vesselDestroyed(EventReport er)
         {
-            if (er.origin != null && er.origin.vessel == FlightGlobals.ActiveVessel)
+            if (er != null && er.origin != null && er.origin.vessel != null && er.origin.vessel == FlightGlobals.ActiveVessel)
             {
                 VesselAlive = false;
                 Log.Info("Vessel Recorded as destroyed in contract vessleAlive = " + er.origin.vessel.name);
             }
-            else
+            else if (er != null && er.origin != null && er.origin.vessel != null)
             {
                 Log.Info("Vessel is Not active vessel, VesselMustSurvive Event closed: " + er.origin.vessel.name);
             }

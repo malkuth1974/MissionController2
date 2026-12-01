@@ -29,7 +29,6 @@ namespace MissionControllerEC.MCEContracts
             if (HighLogic.LoadedSceneIsFlight) { return false; }
             totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomBuildStation>().Count();
             TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomBuildStation>().Count();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
 
             if (totalContracts >= 1)
             {
@@ -41,15 +40,16 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }
 
-            targetBody = FlightGlobals.Bodies[SaveInfo.BuildSpaceStationIDX];
+            targetBody = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
             if (targetBody == null)
             {
                 Log.Error("Could not find TargetBody for Build Station contract!!");
                 return false;
             }
 
+            SaveInfo.EnsureBuildSpaceStationDefaults();
             ContractPlayerName = SaveInfo.BuildSpaceStationName;
-            EmptycrewAmount = SaveInfo.BuildSpaceStationCrewAmount;
+            EmptycrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount);
             
                 this.Orbit1 = this.AddParameter(new Contracts.Parameters.EnterOrbit(targetBody));
                 Orbit1.SetFunds(2000 * EmptycrewAmount, 2000, targetBody);
@@ -77,7 +77,7 @@ namespace MissionControllerEC.MCEContracts
         }              
         protected override string GetHashString()
         {
-            return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyDisplayName);
+            return "Build Space Station In Orbit Of " + targetBody.bodyName + " " + this.MissionSeed;
         }
         protected override string GetTitle()
         {
@@ -89,19 +89,27 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetNotes()
         {
-            return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyDisplayName + " That can support " + EmptycrewAmount + " crew amount!");
+            return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyName + " That can support " + EmptycrewAmount + " crew!");
         }
         protected override string GetSynopsys()
         {
-            return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " In Orbit Of " + targetBody.bodyDisplayName);
+            return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " crew in orbit of " + targetBody.bodyName + ".");
         }
         protected override void OnOffered()
         {
-            MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + SaveInfo.BuildSpaceStationName + "* Has been accepted, Please check mission control for Information.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
+            if (MessageSystem.Instance != null)
+            {
+                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
+                MessageSystem.Instance.AddMessage(m);
+            }
+        }
+        protected override void OnAccepted()
+        {
+            SaveInfo.BuildSpaceStationOn = false;
         }
         protected override string MessageCompleted()
-        {     
+        {
+            SaveInfo.BuildSpaceStationOn = false;
             return Localizer.Format("We are impressed with the station you have built.  Good Job!");
         }
 

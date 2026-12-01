@@ -1,25 +1,17 @@
-﻿using System.IO;
-using System.Collections;
+﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using UnityEngine;
-using System;
-using KSP.UI.Screens;
 
 namespace MissionControllerEC
 {
     public class MCE_IntergratedSettings : GameParameters.CustomParameterNode
     {
-        
         public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.CAREER; } }
         public override string Title { get { return "Mission Controller Contracts"; } }
         public override string Section { get { return "MissionControllerEC"; } }
         public override string DisplaySection { get { return "MissionControllerEC"; } }
         public override int SectionOrder { get { return 1; } }
         public override bool HasPresets { get { return true; } }
-        public override void SetDifficultyPreset(GameParameters.Preset preset)        { }
+        public override void SetDifficultyPreset(GameParameters.Preset preset) { }
 
         [GameParameters.CustomParameterUI("MCE Satellite Contracts Enabled?", toolTip = "Do you want to play MCE Satellite Missions These use the MCE Part Cores.")]
         public bool SatelliteContracts = true;
@@ -31,27 +23,28 @@ namespace MissionControllerEC
         public bool RepairContracts = true;
         [GameParameters.CustomParameterUI("MCE Early Mission Enabled?", toolTip = "These are missions that come early in career and are biome based around kerbin.")]
         public bool EarlyMCEContracts = true;
-        [GameParameters.CustomParameterUI("MCE Rover Contracts Eanbled?", toolTip = "These are rover random rover missions that MCE will send you on.")]
-        public bool MCERoverContracts = true; 
-
-        
+        [GameParameters.CustomParameterUI("MCE Rover Contracts Enabled?", toolTip = "These are random rover missions that MCE will send you on.")]
+        public bool MCERoverContracts = true;
     }
+
     public class MCE_IntergratedSettings2 : GameParameters.CustomParameterNode
     {
         public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.CAREER; } }
-        public override string Title { get { return "Stock Game Contracts"; } }
+        public override string Title { get { return "Stock & Mod Contract Filters"; } }
         public override string Section { get { return "MissionControllerEC"; } }
         public override string DisplaySection { get { return "MissionControllerEC"; } }
         public override int SectionOrder { get { return 2; } }
         public override bool HasPresets { get { return true; } }
         public override void SetDifficultyPreset(GameParameters.Preset preset) { }
 
+        [GameParameters.CustomStringParameterUI("All-Mod Filter Tip", autoPersistance = false, lines = 2, toolTip = "Use the Mission Controller toolbar button in Space Center -> Contract Filters tab to disable any Stock, MCE, or Mod contract type.")]
+        public string FilterTip = "Open Space Center -> MCE -> 'Contract Filters' to filter ALL Stock & Mod contracts.";
 
         [GameParameters.CustomParameterUI("Rescue Kerbal Contracts Enabled?", toolTip = "Do you want to play the default rescue kerbal contracts?")]
         public bool RescueKerbalContracts = true;
         [GameParameters.CustomParameterUI("Part Test Contracts Enabled?", toolTip = "Do you want to play the default part test contracts?")]
         public bool PartTestContracts = true;
-        [GameParameters.CustomParameterUI("KSP Defualt Satellite Contracts", toolTip = "Do you want to play the default satellite contracts?")]
+        [GameParameters.CustomParameterUI("KSP Default Satellite Contracts", toolTip = "Do you want to play the default satellite contracts?")]
         public bool FPSatelliteContracts = true;
         [GameParameters.CustomParameterUI("Exploration Contracts", toolTip = "Do you want to play the default Exploration contracts?")]
         public bool FPExplorationContracts = true;
@@ -70,12 +63,54 @@ namespace MissionControllerEC
         [GameParameters.CustomParameterUI("Grand Tour Contracts", toolTip = "Do you want to play the default Grand Tour contracts?")]
         public bool FPGrandTourContracts = true;
 
+        /// <summary>
+        /// Dynamic set of disabled Contract type FullNames (Stock, MCE, and any installed mods),
+        /// persisted inside KSP's in-game GameParameters block in persistent.sfs.
+        /// </summary>
+        internal readonly HashSet<string> DisabledContractTypes = new HashSet<string>(StringComparer.Ordinal);
+        internal bool HasSavedDynamicFilter = false;
 
+        public override void OnSave(ConfigNode node)
+        {
+            base.OnSave(node);
+            node.AddValue("hasDynamicFilter", true);
+            foreach (string fullName in DisabledContractTypes)
+            {
+                if (!string.IsNullOrEmpty(fullName))
+                    node.AddValue("disabledContract", fullName);
+            }
+        }
+
+        public override void OnLoad(ConfigNode node)
+        {
+            base.OnLoad(node);
+            DisabledContractTypes.Clear();
+            HasSavedDynamicFilter = false;
+
+            if (node == null)
+                return;
+
+            bool hasDynamic = false;
+            if (node.HasValue("hasDynamicFilter"))
+                bool.TryParse(node.GetValue("hasDynamicFilter"), out hasDynamic);
+            HasSavedDynamicFilter = hasDynamic;
+
+            string[] savedDisabled = node.GetValues("disabledContract");
+            if (savedDisabled != null)
+            {
+                foreach (string entry in savedDisabled)
+                {
+                    if (!string.IsNullOrEmpty(entry))
+                        DisabledContractTypes.Add(entry.Trim());
+                }
+            }
+        }
     }
+
     public class MCE_IntergratedSettings3 : GameParameters.CustomParameterNode
     {
         public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.CAREER; } }
-        public override string Title { get { return "MCE Diffuculty Options"; } }        
+        public override string Title { get { return "MCE Difficulty Options"; } }
         public override string Section { get { return "MissionControllerEC"; } }
         public override string DisplaySection { get { return "MissionControllerEC"; } }
         public override int SectionOrder { get { return 3; } }
@@ -84,14 +119,16 @@ namespace MissionControllerEC
 
         [GameParameters.CustomParameterUI("MCE Revert Cost Enabled?", toolTip = "Do you want to be charged when using revert?")]
         public bool MCERevertAllow = true;
-        [GameParameters.CustomIntParameterUI("Revert Cost",maxValue =100)]
+        [GameParameters.CustomIntParameterUI("Revert Cost", maxValue = 100)]
         public int MCERevertCost = 10;
-        [GameParameters.CustomParameterUI("MCE Vessel Must Surviv Enabled?", toolTip = "If vessel is destroyed in MCE contract you will fail?")]
+        [GameParameters.CustomParameterUI("MCE Stage Recovery Enabled?", toolTip = "Automatically attempt Parachute or Powered (SpaceX) recovery on discarded stages.")]
+        public bool StageRecoveryEnabled = true;
+        [GameParameters.CustomParameterUI("Charge Cleanup Fee on Failed Recovery?", toolTip = "Charge a small range/environmental cleanup fee when a stage recovery attempt fails.")]
+        public bool StageRecoveryFailureCleanupFee = true;
+        [GameParameters.CustomParameterUI("Report Unrecoverable Stages in Mail?", toolTip = "Send an inbox message even when a stage had no recovery hardware.")]
+        public bool StageRecoveryReportUnrecoverable = false;
+        [GameParameters.CustomParameterUI("MCE Vessel Must Survive Enabled?", toolTip = "If vessel is destroyed in MCE contract you will fail?")]
         public bool VesselMustSurvive = true;
-#if false
-        [GameParameters.CustomParameterUI("MCE Debug Mode Enabled?", toolTip = "Debug mode becomes available in MCE Menu Icon (Cheats)?")]
-        public bool MCEDebugMode = false;
-#endif
         [GameParameters.CustomParameterUI("MCE Contract Chance For Other Planets?", toolTip = "Chance of Planets other than Kerbin for Satellite Contracts.  Higher Number Less chance!")]
         public int MCESatOwPercentChance = 60;
         [GameParameters.CustomParameterUI("MCE Contract Repair Chances?", toolTip = "Chance To Get Repair Contracts.  Lower Number More chance!")]
@@ -99,14 +136,14 @@ namespace MissionControllerEC
         [GameParameters.CustomIntParameterUI("Max Number Satellite Contracts At Time", maxValue = 5)]
         public int SatelliteContractNumbers = 2;
         [GameParameters.CustomIntParameterUI("Max Number Science Contracts At Time", maxValue = 5)]
-        public int ScienceContractNumbers= 1;
+        public int ScienceContractNumbers = 1;
         [GameParameters.CustomFloatParameterUI("MCE Contract Payout Multiplier", maxValue = 10)]
         public float MCEContractPayoutMult = 1;
         [GameParameters.CustomIntParameterUI("Orbit Margin Error Contracts", maxValue = 10000)]
         public int MCEErrorOrbits = 5000;
         [GameParameters.CustomIntParameterUI("Inclination Margin Error Contracts", maxValue = 8)]
         public int MCEErrorInclintation = 2;
-        [GameParameters.CustomFloatParameterUI("Eccentric Margin Error Contracts",minValue = 0,maxValue = 2)]
-        public float MCEErrorEccentric = .5f;       
+        [GameParameters.CustomFloatParameterUI("Eccentric Margin Error Contracts", minValue = 0, maxValue = 2)]
+        public float MCEErrorEccentric = .5f;
     }
 }

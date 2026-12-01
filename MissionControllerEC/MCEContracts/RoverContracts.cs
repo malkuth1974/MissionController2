@@ -90,7 +90,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetHashString()
         {
-            return targetBody.bodyName + "#autoLOC_MissionController2_1000180" + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000180 =  Land rover 
+            return targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000180") + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000180 =  Land rover 
         }
         protected override string GetTitle()
         {
@@ -108,11 +108,13 @@ namespace MissionControllerEC.MCEContracts
         protected override string MessageCompleted()
         {
             SaveInfo.RoverLanded = true;
-            SaveInfo.RoverName = FlightGlobals.ActiveVessel.vesselName.Replace("(unloaded)", "");
+            SaveInfo.RoverName = FlightGlobals.ActiveVessel != null
+                ? FlightGlobals.ActiveVessel.vesselName.Replace("(unloaded)", "")
+                : "Rover";
             SaveInfo.SavedRoverLat = RcLatitude;
             SaveInfo.savedRoverLong = RcLongitude;
             SaveInfo.RoverBody = targetBody.flightGlobalsIndex;
-            return "Good job landing on, we will be sending you some more information.  Our scientist on the ground have found a few spots we want you to check out with rover, please check mission control." + targetBody.bodyName;
+            return "Nice landing on " + targetBody.bodyName + "! Our science team is reviewing surface data and will send rover survey waypoint contracts in Mission Control soon.";
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -161,7 +163,7 @@ namespace MissionControllerEC.MCEContracts
             {
                 return false;
             }
-            targetBody = FlightGlobals.Bodies[SaveInfo.RoverBody];
+            targetBody = Tools.GetSafeBody(SaveInfo.RoverBody);
             if (targetBody == null)
             {
                 return false;
@@ -204,31 +206,30 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return "Drive Rover " + RoverName + " To Wapoint And Conduct Science.";
+            return "Drive Rover " + RoverName + " to Waypoint and Conduct Science";
         }
         protected override string GetDescription()
         {
-            return "Drive Rover to Destination waypoint and conduct science";
+            return "Drive your rover to the target survey waypoint on " + targetBody.name + " and gather science measurements.";
         }
         protected override string GetSynopsys()
         {
-            return "You must drive your rover " + RoverName + "located on " + targetBody.name + " to the waypoint and conduct science experiments. If you check " + targetBody.name + " on the map screen you will see the ground waypoint represented by a waypoint marker.  You must get as close " +
-                " to this waypoint as possible for the mission to be a success.";
+            return "Drive rover " + RoverName + " on " + targetBody.name + " to the waypoint marker shown on the map screen and conduct science experiments nearby.";
         }
         protected override string MessageCompleted()
         {
             SaveInfo.RoverLanded = false;
-            return "Good job driving to the waypoint, we will be sending you some more information. If we find any more point of interest to explore we will send you more information via the contracts system.";
+            return "Great job reaching the survey waypoint! Watch Mission Control for future rover assignments.";
         }
         protected override string MessageCancelled()
         {
             SaveInfo.RoverLanded = false;
-            return "Rover Contract has been cancled resseting Rover Contracts";
+            return "Rover contract cancelled; resetting rover mission state.";
         }
         protected override string MessageFailed()
         {
             SaveInfo.RoverLanded = false;
-            return "You failed the rover drive contracts, we are pulling out all support of this mission.  Resseting contracts";
+            return "Rover survey contract failed; resetting rover mission state.";
         }
 
         protected override void OnLoad(ConfigNode node)

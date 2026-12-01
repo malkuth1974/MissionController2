@@ -130,7 +130,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 isEVA(FlightGlobals.ActiveVessel);
             else { }
         }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using static MissionControllerEC.RegisterToolbar;
 
@@ -7,6 +8,30 @@ namespace MissionControllerEC
 {
     class Tools
     {
+        public static CelestialBody GetSafeBody(int index)
+        {
+            if (FlightGlobals.Bodies != null && index >= 0 && index < FlightGlobals.Bodies.Count && FlightGlobals.Bodies[index] != null)
+                return FlightGlobals.Bodies[index];
+
+            return Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+        }
+
+        public static int GetSafeBodyIndex(int index)
+        {
+            CelestialBody body = GetSafeBody(index);
+            return body != null ? body.flightGlobalsIndex : 1;
+        }
+
+        public static int CycleIndex(int current, int delta, int count, int minIndex = 0)
+        {
+            if (count <= minIndex)
+                return minIndex;
+
+            int span = count - minIndex;
+            int offset = ((current - minIndex + delta) % span + span) % span;
+            return minIndex + offset;
+        }
+
         public static int RandomNumber(int range1, int range2)
         {
             range1 = Math.Abs(range1);
@@ -26,7 +51,9 @@ namespace MissionControllerEC
         {
             double NLatitude = BaseLatitude;
             int NegMaxDistance = 0 - MaxDistance;
-            BaseLatitude = NLatitude + UnityEngine.Random.Range(MaxDistance, NegMaxDistance);
+            int minDist = Math.Min(NegMaxDistance, MaxDistance);
+            int maxDist = Math.Max(NegMaxDistance, MaxDistance);
+            BaseLatitude = NLatitude + UnityEngine.Random.Range(minDist, maxDist);
             //Log.Info("Base Latitude is: " + NLatitude + "New Value is: " + BaseLatitude);
             return BaseLatitude;
         }
@@ -251,10 +278,14 @@ namespace MissionControllerEC
 
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value, t backupDefault, string valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile))
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                string i;
-                i = string.Format(node.GetValue(savedFile));
+                string i = node.GetValue(savedFile);
                 value = (t)(object)i;
             }
             catch (Exception ex)
@@ -268,10 +299,14 @@ namespace MissionControllerEC
       
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value, t backupDefault, float valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile))
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                float i;
-                i = float.Parse(node.GetValue(savedFile));
+                float i = float.Parse(node.GetValue(savedFile), CultureInfo.InvariantCulture);
                 value = (t)(object)i;
             }
             catch (Exception ex)
@@ -284,10 +319,14 @@ namespace MissionControllerEC
         }
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value, t backupDefault, int valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile))
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                int i;
-                i = int.Parse(node.GetValue(savedFile));
+                int i = int.Parse(node.GetValue(savedFile), CultureInfo.InvariantCulture);
                 value = (t)(object)i;
             }
             catch (Exception ex)
@@ -299,10 +338,14 @@ namespace MissionControllerEC
         }
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value, t backupDefault, double valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile))
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                double i;
-                i = double.Parse(node.GetValue(savedFile));
+                double i = double.Parse(node.GetValue(savedFile), CultureInfo.InvariantCulture);
                 value = (t)(object)i;
             }
             catch (Exception ex)
@@ -314,10 +357,14 @@ namespace MissionControllerEC
         }
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value, t backupDefault, bool valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile))
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                bool i;
-                i = bool.Parse(node.GetValue(savedFile));
+                bool i = bool.Parse(node.GetValue(savedFile));
                 value = (t)(object)i;
             }
             catch (Exception ex)
@@ -329,18 +376,21 @@ namespace MissionControllerEC
         }
         public static void ContractLoadCheck<t>(ConfigNode node, ref t value,t backupDefault,CelestialBody valueName, string savedFile)
         {
+            if (node == null || !node.HasValue(savedFile) || FlightGlobals.Bodies == null)
+            {
+                value = backupDefault;
+                return;
+            }
             try
             {
-                CelestialBody cb = null;
-                int bodyID = int.Parse(node.GetValue(savedFile));
-                cb = FlightGlobals.Bodies[bodyID];
+                int bodyID = int.Parse(node.GetValue(savedFile), CultureInfo.InvariantCulture);
+                CelestialBody cb = (bodyID >= 0 && bodyID < FlightGlobals.Bodies.Count) ? FlightGlobals.Bodies[bodyID] : null;
                 if (cb == null)
-                    {
-                        //Log.Error("Celestrial Body is null from Node Load have to load Backup Value " + backupDefault);
-                        value = backupDefault;
-                    }
-                    else
-                        value = (t)(object)cb;
+                {
+                    value = backupDefault;
+                }
+                else
+                    value = (t)(object)cb;
                 
             }
             catch (Exception ex)
@@ -372,20 +422,6 @@ namespace MissionControllerEC
                     return __toReturn;
                 }
             }
-
-#if false
-            private static System.Random _randHolder;
-            private static System.Random _random
-            {
-                get
-                {
-                    if (_randHolder == null)
-                        _randHolder = new System.Random();
-
-                    return _randHolder;
-                }
-            }
-#endif
 
             public static T PickOne<T>(Item<T>[] p_itens)
             {

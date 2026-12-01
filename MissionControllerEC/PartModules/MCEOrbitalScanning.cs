@@ -5,9 +5,7 @@ namespace MissionControllerEC.PartModules
     class MCEOrbitalScanning : PartModule
     {
         [KSPField(isPersistant = true)]
-        public static bool doOrbitResearch = false;      
-       
-        Vessel vs = new Vessel();
+        public static bool doOrbitResearch = false;
 
         [KSPField(isPersistant = false, guiActive = true, guiName = "Ionization chamber ready to scan:")]
         private bool probeOrbitResearch = false;
@@ -44,6 +42,9 @@ namespace MissionControllerEC.PartModules
 
         public override void OnUpdate()
         {
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null || this.vessel != FlightGlobals.ActiveVessel)
+                return;
+
             if (doOrbitResearch == true)
             {
                 scanStart = true;

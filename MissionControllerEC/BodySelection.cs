@@ -2,16 +2,21 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-
 using ClickThroughFix;
 
 namespace MissionControllerEC
 {
-    internal class BodySelection:MonoBehaviour
+    internal class BodySelection : MonoBehaviour
     {
         public delegate void CallBackFunction();
 
-        static CallBackFunction callback;
+        internal enum TargetKind
+        {
+            ComSat,
+            LandingOrbit,
+            BuildSpaceStation
+        }
+
         internal enum BodyTypeFilter
         {
             ALL,
@@ -19,35 +24,86 @@ namespace MissionControllerEC
             MOONS
         }
 
-        static internal void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false,
-            bool buildSpaceStation = false)
+        private static BodySelection instance;
+        private static CallBackFunction callback;
+        private static TargetKind activeTarget = TargetKind.ComSat;
+
+        private static readonly int activeWinID = 353465756;
+        private static Rect win = new Rect(100, 100, 300, 600);
+        private static List<CelestialBody> celestialBodies = new List<CelestialBody>();
+        private static CelestialBody selectedBody;
+        private static Vector2 sitesScrollPosition;
+        private static BodyTypeFilter filter = BodyTypeFilter.ALL;
+
+        private int originalBodyIndex;
+        private const string indent = "     ";
+
+        internal static void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false, bool buildSpaceStation = false)
         {
             callback = c;
-            GameObject gameObject = new GameObject();
-            MissionControllerEC.bodySelWin = gameObject.AddComponent<BodySelection>();
 
-            if (comsat)
-                selectedBody = FlightGlobals.Bodies[SaveInfo.comSatBodyName];
             if (landingOrbit)
-                selectedBody = FlightGlobals.Bodies[SaveInfo.LandingOrbitIDX];
-            if (buildSpaceStation)
-                selectedBody = FlightGlobals.Bodies[SaveInfo.BuildSpaceStationIDX];
+                activeTarget = TargetKind.LandingOrbit;
+            else if (buildSpaceStation)
+                activeTarget = TargetKind.BuildSpaceStation;
+            else
+                activeTarget = TargetKind.ComSat;
+
+            if (instance != null)
+            {
+                instance.SyncSelectedBody();
+                return;
+            }
+
+            GameObject gameObject = new GameObject("MCE_BodySelection");
+            instance = gameObject.AddComponent<BodySelection>();
+            MissionControllerEC.bodySelWin = instance;
+            instance.SyncSelectedBody();
         }
 
-        List<CelestialBody> GetAllowableBodies(BodyTypeFilter filter = BodyTypeFilter.ALL)
+        internal static void CloseIfOpen()
+        {
+            if (instance != null)
+            {
+                Destroy(instance.gameObject);
+                instance = null;
+            }
+            MissionControllerEC.bodySelWin = null;
+        }
+
+        private void SyncSelectedBody()
+        {
+            int idx;
+            switch (activeTarget)
+            {
+                case TargetKind.LandingOrbit:
+                    idx = SaveInfo.LandingOrbitIDX;
+                    break;
+                case TargetKind.BuildSpaceStation:
+                    idx = SaveInfo.BuildSpaceStationIDX;
+                    break;
+                default:
+                    idx = SaveInfo.comSatBodyName;
+                    break;
+            }
+
+            originalBodyIndex = Tools.GetSafeBodyIndex(idx);
+            selectedBody = Tools.GetSafeBody(originalBodyIndex);
+        }
+
+        private List<CelestialBody> GetAllowableBodies(BodyTypeFilter bodyFilter = BodyTypeFilter.ALL)
         {
             var allRegisteredBodies = FindObjectsOfType(typeof(CelestialBody)).OfType<CelestialBody>();
-            List<CelestialBody> allowableBodies = allRegisteredBodies.Where(body => {
+            List<CelestialBody> allowableBodies = allRegisteredBodies.Where(body =>
+            {
                 CelestialBody parent = body.orbit != null && body.orbit.referenceBody != null ? body.orbit.referenceBody : null;
-                var isPseudoObject = !body.isStar && (body.orbit == null || Double.IsInfinity(body.sphereOfInfluence));
+                bool isPseudoObject = !body.isStar && (body.orbit == null || Double.IsInfinity(body.sphereOfInfluence));
                 if (isPseudoObject)
                     return false;
 
-                switch (filter)
+                switch (bodyFilter)
                 {
                     case BodyTypeFilter.ALL:
-                        return parent != null && parent.isStar;
-                        //return true;
                     case BodyTypeFilter.PLANETS:
                         return parent != null && parent.isStar;
                     case BodyTypeFilter.MOONS:
@@ -57,8 +113,7 @@ namespace MissionControllerEC
                 }
             }).ToList();
 
-            // This puts all the moons immediately following the parent
-            if (filter == BodyTypeFilter.ALL)
+            if (bodyFilter == BodyTypeFilter.ALL)
             {
                 List<CelestialBody> bodiesAndMoons = new List<CelestialBody>();
                 foreach (var body in allowableBodies)
@@ -74,35 +129,36 @@ namespace MissionControllerEC
                 }
                 return bodiesAndMoons;
             }
-            else
-                return allowableBodies;
+
+            return allowableBodies;
         }
 
-        static int activeWinID = 353465756;
-        static Rect win = new Rect(100,100, 300, 600);
-        static List<CelestialBody> celestialBodies = new List<CelestialBody>();
-        static CelestialBody selectedBody;
-        int originalcomSatBodyName, originalLandingOrbitIDX, originalBuildSpaceStationIDX;
-
-        static Vector2 sitesScrollPosition;
-        static BodyTypeFilter  filter = BodyTypeFilter.ALL;
-
-
-        const string indent = "     ";
-        void Start()
+        private void Awake()
         {
-            originalcomSatBodyName = SaveInfo.comSatBodyName;
-            originalLandingOrbitIDX = SaveInfo.LandingOrbitIDX;
-            originalBuildSpaceStationIDX = SaveInfo.BuildSpaceStationIDX;
+            GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
         }
 
-        void OnGUI()
+        private void OnDestroy()
+        {
+            GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
+            if (instance == this)
+                instance = null;
+            if (MissionControllerEC.bodySelWin == this)
+                MissionControllerEC.bodySelWin = null;
+        }
+
+        private void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> data)
+        {
+            CloseIfOpen();
+        }
+
+        private void OnGUI()
         {
             GUI.skin = HighLogic.Skin;
-            win = ClickThruBlocker.GUILayoutWindow(activeWinID, win, BodySelectionWin, "Body Selection"); //, LifeSupportDisplay.layoutOptions);
+            win = ClickThruBlocker.GUILayoutWindow(activeWinID, win, BodySelectionWin, "Body Selection");
         }
 
-        void BodySelectionWin(int id)
+        private void BodySelectionWin(int id)
         {
             if (celestialBodies.Count == 0)
             {
@@ -127,12 +183,13 @@ namespace MissionControllerEC
                     celestialBodies.Clear();
                 }
             }
+
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Currently selected body:");
-                GUILayout.TextField(selectedBody.bodyDisplayName.Substring(0, selectedBody.bodyDisplayName.Length-2));
-
+                GUILayout.Label("Selected body:");
+                GUILayout.Label(selectedBody != null ? selectedBody.bodyName : "None");
             }
+
             using (new GUILayout.VerticalScope())
             {
                 sitesScrollPosition = GUILayout.BeginScrollView(sitesScrollPosition);
@@ -140,75 +197,65 @@ namespace MissionControllerEC
                 {
                     using (new GUILayout.HorizontalScope())
                     {
+                        string label = indent + b.bodyName;
                         if (filter == BodyTypeFilter.ALL)
                         {
                             CelestialBody parent = b.orbit != null && b.orbit.referenceBody != null ? b.orbit.referenceBody : null;
-                            if (parent != null && parent.isStar)
-                            {
-                                if (GUILayout.Button(indent + b.bodyName, RegisterToolbar.buttonLeft))
-                                {
-                                    selectedBody = b;
-                                    SetSelectedbody(selectedBody);
-                                }
-                            }
-                            else
-                            {
-                                string prefix;
-                                prefix = indent + "   |--> ";
-                                if (GUILayout.Button(prefix + b.bodyName, RegisterToolbar.buttonLeft))
-                                {
-                                    selectedBody = b;
-                                    SetSelectedbody(selectedBody);
-                                }
-                            }
+                            if (parent == null || !parent.isStar)
+                                label = indent + "   |--> " + b.bodyName;
                         }
-                        else
+
+                        if (GUILayout.Button(label, RegisterToolbar.buttonLeft))
                         {
-                            if (GUILayout.Button(indent + b.bodyName, RegisterToolbar.buttonLeft))
-                            {
-                                selectedBody = b;
-                                SetSelectedbody(selectedBody);
-                            }
+                            selectedBody = b;
+                            SetSelectedBody(selectedBody);
                         }
                     }
-
                 }
                 GUILayout.EndScrollView();
+
                 using (new GUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button("Accept"))
                     {
-                        MissionControllerEC.bodySelWin = null;
-                        Destroy(this);
+                        CloseIfOpen();
                     }
                     if (GUILayout.Button("Cancel"))
                     {
-                        SaveInfo.comSatBodyName = originalcomSatBodyName;
-                        SaveInfo.LandingOrbitIDX = originalLandingOrbitIDX;
-                        SaveInfo.BuildSpaceStationIDX = originalBuildSpaceStationIDX;
-                        callback();
-                        MissionControllerEC.bodySelWin = null;
-                        Destroy(this);
+                        ApplyBodyIndex(originalBodyIndex);
+                        callback?.Invoke();
+                        CloseIfOpen();
                     }
                 }
             }
+
             GUI.DragWindow();
         }
 
-
-        void SetSelectedbody(CelestialBody selectedBody)
+        private void SetSelectedBody(CelestialBody body)
         {
-            for (int i = 0; i < FlightGlobals.Bodies.Count; i++)
-            {
-                if (FlightGlobals.Bodies[i] == selectedBody)
-                {
-                    SaveInfo.comSatBodyName = i;
-                    SaveInfo.LandingOrbitIDX = i;
-                    SaveInfo.BuildSpaceStationIDX = i;
-                }
-            }
-            callback();
+            if (body == null)
+                return;
+
+            ApplyBodyIndex(body.flightGlobalsIndex);
+            callback?.Invoke();
         }
 
+        private static void ApplyBodyIndex(int bodyIndex)
+        {
+            int safeIndex = Tools.GetSafeBodyIndex(bodyIndex);
+            switch (activeTarget)
+            {
+                case TargetKind.LandingOrbit:
+                    SaveInfo.LandingOrbitIDX = safeIndex;
+                    break;
+                case TargetKind.BuildSpaceStation:
+                    SaveInfo.BuildSpaceStationIDX = safeIndex;
+                    break;
+                default:
+                    SaveInfo.comSatBodyName = safeIndex;
+                    break;
+            }
+        }
     }
 }

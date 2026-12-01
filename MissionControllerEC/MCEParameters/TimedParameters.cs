@@ -83,7 +83,7 @@ namespace MissionControllerEC.MCEParameters
                     if (param is PeAOrbitGoal p) peAParam = p;
                 }
 
-                if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                 {
                     if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                     {
@@ -168,7 +168,7 @@ namespace MissionControllerEC.MCEParameters
                 if (!setTime)
                 {
                     diff = Planetarium.GetUniversalTime() - savedTime;
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.id.ToString() == vesselID)
+                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id.ToString() == vesselID)
                     {
                         ScreenMessages.PostScreenMessage(
                         "Time Left To Complete: " + Tools.formatTime(missionTime - diff),

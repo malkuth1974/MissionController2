@@ -62,7 +62,16 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000234") + " " + partName;		// #autoLOC_MissionController2_1000234 = Have part type 
+            string baseTitle = Localizer.Format("#autoLOC_MissionController2_1000234") + " " + partName;		// #autoLOC_MissionController2_1000234 = Have part type 
+            if (!string.IsNullOrEmpty(partName2) &&
+                !partName2.Equals("Error Defaults Loaded", StringComparison.Ordinal) &&
+                !partName2.Equals(partName, StringComparison.Ordinal))
+            {
+                baseTitle += " or " + partName2;
+            }
+            if (Optional)
+                baseTitle += " (Optional)";
+            return baseTitle;
         }
 
         protected override void OnRegister()
@@ -111,34 +120,26 @@ namespace MissionControllerEC.MCEParameters
 
         public void CheckPartGoal(Vessel vessel)
         {
+            if (vessel == null)
+                return;
             if (vessel.launchTime > this.Root.DateAccepted)
             {
                 if (vessel.isActiveVessel)
                 {
-                    if (vessel != null)
+                    partCount = 0;
+                    foreach (Part p in vessel.Parts)
                     {
-                        foreach (Part p in vessel.Parts)
+                        if (p?.partInfo != null && (p.partInfo.title.Equals(partName) || p.partInfo.title.Equals(partName2)))
                         {
-                            if (p.partInfo.title.Equals(partName) || p.partInfo.title.Equals(partName2))
-                            {
-                                partCount = 1;
-                            }
-                            else { }
+                            partCount++;
                         }
                     }
-                    if (partCount > 0)
+                    if (partCount > 0 && partCount >= maxPartCount)
                     {
-                        if (partCount >= maxPartCount)
-                        {
-                            base.SetComplete();
-                        }
-                        else { }
+                        base.SetComplete();
                     }
-                    else { }
                 }
-                else { }
             }
-            else { }
         }
         public void flightReady()
         {
@@ -309,22 +310,22 @@ namespace MissionControllerEC.MCEParameters
             this.targetBody = body;
         }
         
+        internal string TargetSatType => satType;
+        internal float TargetFrequency => frequency;
+        internal CelestialBody TargetBody => targetBody;
+
         protected override string GetHashString()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000222") + " " + this.Root.MissionSeed.ToString();		// #autoLOC_MissionController2_1000222 = Set module frequency and Module types and complete contract
+            return "Transmit Data (" + satType + " | Freq: " + frequency.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ") " + this.Root.MissionSeed.ToString();
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000223");		// #autoLOC_MissionController2_1000223 = Send Data Stream and Connect Satellite to Customers
-        }
-        protected override string GetNotes()
-        {
-            return Localizer.Format("#autoLOC_MissionController2_1000224") + " " + Moduletype + " " + Localizer.Format("#autoLOC_MissionController2_1000225") + " " + frequency + " " + Localizer.Format("#autoLOC_MissionController2_1000226") + " " + satType + ".\n\n";		// #autoLOC_MissionController2_1000224 = Set Module type In editor to: 		// #autoLOC_MissionController2_1000225 = \n Frequency to: 		// #autoLOC_MissionController2_1000226 = .\n Use Core Type: 
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "Transmit Data: {0} | Freq: {1:0.0}", satType, frequency);
         }
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
             {
                 if (APReady && PEReady)
                 {
@@ -358,38 +359,27 @@ namespace MissionControllerEC.MCEParameters
         {
             if (SatelliteCalled == true)
             {
-                Log.Info("Satellite Called Checking If satellite has modules");
-                if (testSatType == satType)
+                Log.Info("Satellite Called Checking If satellite has matching type and frequency");
+                if (string.Equals(testSatType, satType, StringComparison.OrdinalIgnoreCase))
                 {
                     Log.Info("Satellite Type matches " + satType);
-                    if (testModuleType == Moduletype)
+                    if (Math.Abs(testFreq - frequency) < 0.05f)
                     {
-                        Log.Info("Satellite Module Matches " + Moduletype);
-                        if (testFreq == frequency)
-                        {
-                            Log.Info("Satellite Frequency matches " + frequency);
-                            base.SetComplete();
-                            SatelliteCalled = false;
-                            APReady = true;
-                            PEReady = true;
-                        }
-                        else 
-                        {
-                            Log.Info("Satellite Frequency Failed " + frequency); 
-                        }
+                        Log.Info("Satellite Frequency matches " + frequency);
+                        base.SetComplete();
+                        SatelliteCalled = false;
+                        APReady = true;
+                        PEReady = true;
                     }
-                    else 
+                    else
                     {
-                        Log.Info("Satellite Module Failed " + Moduletype); 
+                        Log.Info("Satellite Frequency Failed " + frequency);
                     }
                 }
-                else 
+                else
                 {
                     Log.Info("Satellite Type Failed " + satType);
                 }
-            }
-            else
-            {              
             }
         }
 
@@ -414,6 +404,48 @@ namespace MissionControllerEC.MCEParameters
             {
                 //Log.Info("Event fired for OnSatelliteChanged! In SatelliteCoreCheck Parameter");
             }
+        }
+
+        internal static void SubmitPacket(string satType, float moduleType, float freq)
+        {
+            testSatType = satType;
+            testModuleType = moduleType;
+            testFreq = freq;
+            SatelliteCalled = true;
+
+            Vessel activeVessel = FlightGlobals.ActiveVessel;
+            if (HighLogic.LoadedSceneIsFlight &&
+                activeVessel != null &&
+                activeVessel.orbit != null &&
+                APReady &&
+                PEReady &&
+                ContractSystem.Instance != null)
+            {
+                foreach (Contract contract in ContractSystem.Instance.Contracts)
+                {
+                    if (contract == null || contract.ContractState != Contract.State.Active)
+                        continue;
+
+                    foreach (ContractParameter param in contract.AllParameters)
+                    {
+                        if (!SatelliteCalled)
+                            break;
+
+                        if (param is satelliteCoreCheck coreCheck &&
+                            coreCheck.State == ParameterState.Incomplete &&
+                            activeVessel.orbit.referenceBody.Equals(coreCheck.targetBody))
+                        {
+                            coreCheck.checkPartDataPacket();
+                        }
+                    }
+
+                    if (!SatelliteCalled)
+                        break;
+                }
+            }
+
+            // Always clear after transmit attempt so mismatched values never remain armed across contracts/launches.
+            SatelliteCalled = false;
         }
 
         public satelliteCoreCheck(bool n) 
@@ -514,7 +546,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
                 CheckIfOrbit(FlightGlobals.ActiveVessel);
             }
@@ -654,7 +686,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
             {
                 CheckIflanded(FlightGlobals.ActiveVessel);
             }

@@ -1,4 +1,30 @@
 Changelog
+3.4.0.4 (Current Update - UI Overhaul, Stage Recovery, Contract Filters & Fixes)
+	UI Overhaul (ClickThroughBlocker dark slate theme across all MCE windows):
+		- Replaced the custom Unity AssetBundle Satellite Hub UI (mcesatelliteui.dat) with SatelliteCoreWindow:
+		  displays Active Satellite Contract Targets with live READY orbit indicators, 1-click Match syncing,
+		  live Frequency tuning in Flight, Ground Station status (Not Needed / No Lock / Locked), and 1-shot Transmit Data.
+		- Simplified satellite core configuration to Satellite Type (locks at launch) + Frequency (tunable in Flight);
+		  removed Module Type while keeping existing contract saves backward-compatible.
+		- Replaced legacy Custom Contract PopUpGUI windows with unified tabbed ContractBuilderWindow
+		  (ComSat, Landing / Orbit, Space Station, Crew Transfer, Supply, Contract Filters).
+		- Added RevertWindow confirmation dialog with itemized Vessel Value, Simulation Fee %,
+		  Altitude/Orbit surcharges, available Funds warning, and post-revert inbox receipt.
+		- Added StageRecoveryEditorWindow in VAB/SPH to preview per-stage parachute, powered-landing,
+		  and orbital deorbit recovery plus Career progression unlock requirements.
+	New Gameplay Systems:
+		- Added StageRecoveryEngine for automatic parachute & powered booster recovery (with optional range cleanup fees).
+		- Added ContractFilterManager to toggle Stock, MCE, and mod contract types live from Settings or the MCE window.
+		- Added MCEStageRecoveryPatch.cfg / MCEStageRecoveryTag for probe-equipped recoverable stages.
+	Contract & Bug Fixes:
+		- Made Repair Panel / Small Repair Panel optional (+15,000 base bonus Funds) on Com/Nav Satellite contracts and BuildComNetwork.
+		- Updated Satellite Contract completion message (MessageCompleted) to show Payload Type, Frequency, and Ground Station.
+		- Fixed Kerbin Ground Station gating (checks Home body directly) and added <0.05f frequency matching tolerance.
+		- Made satelliteCoreCheck.SubmitPacket check all active incomplete satellite contracts cleanly without leaving stale state.
+		- Fixed orbital parameter range checks, PartGoal part counting, ResourceSupplyGoal resets, RepairPanel crew/RNG bounds,
+		  VesselMustSurvive save/load, duplicate MissionControllerEC lifecycle hooks, and scene toolbar button cleanup.
+		- Fixed typos, formatting, and Localization entries across contract types and cfg files.
+
 3.4.0.4
 	Finished the old coding of Custom Contract Selection for Planetary bodies for all the other
 	Custom contracts that allow you to select Planetary bodies you want to have the contract assigned to.

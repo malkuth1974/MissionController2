@@ -12,7 +12,6 @@ namespace MissionControllerEC.MCEParameters
     #region ApA OrbitGaol
     public class ApAOrbitGoal : ContractParameter
     {
-        Settings st = new Settings("Config.cfg");
         private CelestialBody targetBody;
         private double ApA = 0.0;
         private bool updated = false;
@@ -53,7 +52,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + OrbitType + " Around: " + targetBody.bodyName + "  With APA below: " + ApA.ToString("N0") + ". You have a margin of error of " + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0");
+            return "Enter " + OrbitType + " orbit around " + targetBody.bodyName + " (Target ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -81,7 +80,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 {
                     if (this.state == ParameterState.Incomplete)
                     {
@@ -138,7 +137,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     double minApA = ApA - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
                     double maxApA = ApA + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
-                    if (vessel.orbit.ApA <= minApA && vessel.orbit.ApA >= maxApA)
+                    if (vessel.orbit.ApA < minApA || vessel.orbit.ApA > maxApA)
                     {
                         base.SetIncomplete();
                     }
@@ -158,7 +157,6 @@ namespace MissionControllerEC.MCEParameters
     #region  Sat ApA OrbitGaol
     public class SatApAOrbitGoal : ContractParameter
     {
-        Settings st = new Settings("Config.cfg");
         private CelestialBody targetBody;
         private double ApA = 0.0;
         private bool updated = false;
@@ -190,7 +188,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter "+ OrbitType + " Around: " + targetBody.bodyName + " With APA below: " + ApA.ToString("N0") + ". You have a margin of error of " + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0");
+            return "Enter " + OrbitType + " orbit around " + targetBody.bodyName + " (Target ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -218,7 +216,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 {
                     if (this.state == ParameterState.Incomplete)
                     {
@@ -273,7 +271,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     double minApA = ApA - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
                     double maxApA = ApA + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
-                    if (vessel.orbit.ApA <= minApA && vessel.orbit.ApA >= maxApA)
+                    if (vessel.orbit.ApA < minApA || vessel.orbit.ApA > maxApA)
                     {
                         base.SetIncomplete();
                     }
@@ -316,7 +314,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                 {
                     InOrbit(FlightGlobals.ActiveVessel);
                 }              
@@ -349,7 +347,6 @@ namespace MissionControllerEC.MCEParameters
     #region PeA OrbitGoal
     public class PeAOrbitGoal : ContractParameter
     {
-        Settings st = new Settings("Config.cfg");
         private CelestialBody targetBody;
         private double PeA = 0.0;
         private bool updated = false;
@@ -391,7 +388,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + orbitType + " Around " + targetBody.bodyName + " With PeA above: " + PeA.ToString("N0") + ". You have a margin of error of " + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0");
+            return "Enter " + orbitType + " orbit around " + targetBody.bodyName + " (Target PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -419,7 +416,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 {
                     if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                     {
@@ -483,7 +480,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     double minPeA = PeA - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
                     double maxPeA = PeA + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
-                    if (vessel.orbit.PeA <= minPeA && vessel.orbit.PeA >= maxPeA)
+                    if (vessel.orbit.PeA < minPeA || vessel.orbit.PeA > maxPeA)
                     {
                         base.SetIncomplete();
                     }
@@ -503,7 +500,6 @@ namespace MissionControllerEC.MCEParameters
     #region Sat PeA OrbitGoal
     public class SatPeAOrbitGoal : ContractParameter
     {
-        Settings st = new Settings("Config.cfg");
         private CelestialBody targetBody;
         private double PeA = 0.0;
         private bool updated = false;
@@ -536,7 +532,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + orbitType + " Around " + targetBody.bodyName + " With PeA above: " + PeA.ToString("N0") + ". You have a margin of error of " + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0");
+            return "Enter " + orbitType + " orbit around " + targetBody.bodyName + " (Target PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -564,7 +560,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 {
                     if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                     {
@@ -627,7 +623,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     double minPeA = PeA - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
                     double maxPeA = PeA + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits;
-                    if (vessel.orbit.PeA <= minPeA && vessel.orbit.PeA >= maxPeA)
+                    if (vessel.orbit.PeA < minPeA || vessel.orbit.PeA > maxPeA)
                     {
                         base.SetIncomplete();
                     }
@@ -648,7 +644,6 @@ namespace MissionControllerEC.MCEParameters
 
     public class Inclination : ContractParameter
     {
-        Settings settings = new Settings("Config.cfg");
         CelestialBody targetBody;
         private double InclinationValue = 0.0;
         private bool updated = false;
@@ -708,7 +703,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                 {
                     if (this.state == ParameterState.Incomplete)
                     {
@@ -758,7 +753,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     double maxInclination = InclinationValue + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorInclintation;
                     double minInclination = InclinationValue - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorInclintation;
-                    if (vessel.orbit.inclination >= maxInclination && vessel.orbit.inclination <= minInclination)
+                    if (vessel.orbit.inclination > maxInclination || vessel.orbit.inclination < minInclination)
                         base.SetIncomplete();
                 }
             }
@@ -777,7 +772,6 @@ namespace MissionControllerEC.MCEParameters
 
     public class EccentricGoal : ContractParameter
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody;
         private double eccentricity = 0.0;
         private bool updated = false;
@@ -882,7 +876,7 @@ namespace MissionControllerEC.MCEParameters
             {
                 double maxeccn = eccentricity + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorEccentric;
                 double mineccn = eccentricity - HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorEccentric;
-                if (vessel.situation == Vessel.Situations.ORBITING && vessel.orbit.eccentricity > maxeccn && vessel.orbit.eccentricity < mineccn)
+                if (vessel.situation == Vessel.Situations.ORBITING && (vessel.orbit.eccentricity > maxeccn || vessel.orbit.eccentricity < mineccn))
                     base.SetIncomplete();
             }
         }
@@ -959,7 +953,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                     if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                     {
                         if (this.state == ParameterState.Incomplete)
@@ -1013,7 +1007,7 @@ namespace MissionControllerEC.MCEParameters
             {
                 if (vessel.isActiveVessel)
                 {
-                    if (vessel.orbit.period >= maxOrbitalPeriod && vessel.orbit.period <= minOrbitalPeriod)
+                    if (vessel.orbit.period > maxOrbitalPeriod || vessel.orbit.period < minOrbitalPeriod)
                         base.SetIncomplete();
                 }
             }
@@ -1216,7 +1210,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH)
                 launchAgena(FlightGlobals.ActiveVessel);
             else { }
         }
@@ -1277,7 +1271,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
             {
                 ReadyToCrash = true;
             }
@@ -1357,7 +1351,8 @@ namespace MissionControllerEC.MCEParameters
         {
             this.targetBody = target;
             this.maxheight = maxpeA;
-            this.minheight = minpeA;           
+            this.minheight = minpeA;
+            this.lockOut = lockout;
         }
 
         protected override string GetHashString()
@@ -1373,7 +1368,7 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null)
                 {
                     if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                     {

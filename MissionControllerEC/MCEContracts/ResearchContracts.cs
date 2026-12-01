@@ -16,7 +16,6 @@ namespace MissionControllerEC.MCEContracts
     #region OrbitalScan Contract
     public class MCE_orbital_Scan_Contract : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         public double testpos = 0;
         int crewCount = 0;
@@ -166,7 +165,6 @@ namespace MissionControllerEC.MCEContracts
     #region Lander Scanning Contract
     public class MCE_Lander_Research_Scan : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         int crewCount = 0;
         string partName = "Mass Spectrometry Tube";

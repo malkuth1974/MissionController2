@@ -91,18 +91,11 @@ namespace MissionControllerEC.MCEParameters
         {
             if (Root.ContractState == Contract.State.Active)
             {
-                if (HighLogic.LoadedSceneIsFlight)
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null)
                 {
                     if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                     {                                                                 
-                        if (frequency == checkFrequency)
-                        {
-                            freqPass = true;
-                        }
-                        if (frequency != checkFrequency)
-                        {
-                            freqPass = false;
-                        }
+                        freqPass = Math.Abs(frequency - checkFrequency) < 0.05f;
                         float GroundToVesselAngle = CheckVectorAngle2Objects(FlightGlobals.ActiveVessel,longitude,latitude);
                         if (FlightGlobals.ActiveVessel.orbit.altitude > 1000000)
                         {
@@ -125,7 +118,7 @@ namespace MissionControllerEC.MCEParameters
                                 MCESatelliteCore.GroundStationLockedText = "Locked";
                                 //Log.Info("SetComplete Logitude is " + longitude + " Latitude is " + latitude);
                             }
-                            else { MCESatelliteCore.GroundStationLockedText = "NoLock"; }
+                            else { MCESatelliteCore.GroundStationLockedText = "No Lock"; }
                         }
 
                         if (this.State == ParameterState.Complete && freqPass)
@@ -153,6 +146,11 @@ namespace MissionControllerEC.MCEParameters
             {
                 //Log.Info("Event fired for OnSatelliteChanged! In GroundStation Parameter");
             }
+        }
+
+        internal static void SetActiveFrequency(float freq)
+        {
+            checkFrequency = freq;
         }
 
         public GroundStationPostion(float a)

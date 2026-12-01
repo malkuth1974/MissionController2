@@ -83,31 +83,23 @@ namespace MissionControllerEC.MCEParameters
 
         private void OnResourceCheck(Vessel v)
         {
+            if (v == null)
+                return;
             if (v.launchTime > this.Root.DateAccepted)
             {
-                if (v != null)
+                resources = 0.0;
+                foreach (Part p in v.parts)
                 {
-                    foreach (Part p in v.parts)
+                    if (p != null && p.Resources[targetName] != null)
                     {
-                        if (p.Resources[targetName] != null)
-                        {
-                            resources += p.Resources[targetName].amount;
-                        }
-                        else { }
+                        resources += p.Resources[targetName].amount;
                     }
-                    if (resources > 0)
-                    {
-                        if (resources >= ResourceAmount)
-                        {
-                            base.SetComplete();
-                        }
-                        else { }
-                    }
-                    else { }
                 }
-                else { }
+                if (resources > 0 && resources >= ResourceAmount)
+                {
+                    base.SetComplete();
+                }
             }
-            else { }
         }
         public void flightReady()
         {

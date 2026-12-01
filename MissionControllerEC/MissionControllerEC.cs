@@ -4,6 +4,7 @@ using KSP.UI.Screens;
 using MCE_KacWrapper;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -29,10 +30,12 @@ namespace MissionControllerEC
 
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER || HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.EDITOR)
             {
-                var c = gameObject.AddComponent<MissionControllerEC>();
-                mcechildren.Add(c);
+                if (gameObject.GetComponent<MissionControllerEC>() == null)
+                {
+                    var c = gameObject.AddComponent<MissionControllerEC>();
+                    mcechildren.Add(c);
+                }
             }
-            else { }
         }
 
         public override void OnSave(ConfigNode node)
@@ -71,36 +74,16 @@ namespace MissionControllerEC
         {
             get { return panelPrefab; }
         }
-        private static GameObject panelPrefab2;
-
-        public static GameObject PanelPrefab2
-        {
-            get { return panelPrefab2; }
-        }
-
-
 
         private void Awake()
         {
-            // Mission Controller First use of Custom UI for Repair Panel.  Thanks to Fengist and Dmagic for their guides on how to do this.
-            // I left most of Fengist words below intact to help others if they want to see how I did this.  Minor changes though, but should help.
-            // Oh PS sorry for messy code.  Im like a below amatuer coder. :)
-            //The way I was doing this which does seem to work.  But DMagic's method makes much more sense.
-            //AssetBundle prefabs = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "mycoolui.ksp"));
-            //DMagic's method without the .ksp file extension            
             AssetBundle prefabs = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/mceuipanels.dat"));
             panelPrefab = prefabs.LoadAsset("MCERepairPanel") as GameObject;
-
-            AssetBundle prefabs2 = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/mcesatelliteui.dat"));
-            panelPrefab2 = prefabs2.LoadAsset("MCESatelliteHub") as GameObject;
-
-            ;
         }
         #endregion
     }
 
-    //[KSPAddon(KSPAddon.Startup.MainMenu, true)]
-    [KSPAddon(KSPAddon.Startup.SpaceCentre, true)]
+    // Instantiated per scene (SPACECENTER, FLIGHT, EDITOR) by MissionControllerData ScenarioModule.
     public partial class MissionControllerEC : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         #region Types + variables
@@ -110,131 +93,32 @@ namespace MissionControllerEC
         private static Vector2 Repairdragstart;
         private static Vector2 Repairaltstart;
 
-        public static GameObject SatelliteUICanvas = null;
-        public static GameObject SatFreqText = null;
-        public static GameObject SatTypeText = null;
-        public static GameObject SatModuleText = null;
-        public static GameObject SatGroundLockText = null;
-
-        public static List<MCESatelliteCore> SatelliteUIParts = new List<MCESatelliteCore>();
-        private static Vector2 Satellitedragstart;
-        private static Vector2 Satellitealtstart;
-
         internal static ToolbarControl toolbarControl_MCEButton;
         internal static ToolbarControl toolbarControl_MCERevert;
+        internal static ToolbarControl toolbarControl_MCEEditor;
 
         private int id = new System.Random().Next(int.MaxValue);
-        public static bool RevertHalt = false;
         // Special thanks to Magico13 Of Kerbal Construction Time for showing me how to Get Scenario Persistance.
-        // Some of New GUI Elements learned from Kerbal Forum and piezPiedPy - KSP Trajectories https://github.com/PiezPiedPy/KSPTrajectories/blob/NewGui-Test/Plugin/MainGUI.cs
-        // constants        
-        private const float width = 400f;
-        private const float height = 350f;
-        private const float button_width = 390.0f;
-        private const float button_height = 50.0f;
-
-        private const float Contract_Button_Large_W = 300;
-        private const float Contract_Button_Large_H = 30;
-        private const float Contract_Button_Med_W = 150;
-        private const float Contract_Button_Med_H = 30;
-        private const float Contract_Button_Small_W = 70;
-        private const float Contract_Button_Small_H = 30;
-
         public static AssemblyName assemblyName;
         public static String versionCode;
 
         public static GUIStyle StyleBold, styleBlueBold, styleGreenBold;
-
-        //private static MissionControllerEC instance = null;
-
-        private static bool visible = false;
-
-        private static MultiOptionDialog Mainmulti_dialog;
-        private static MultiOptionDialog CSatmulti_dialog;
-        private static MultiOptionDialog CSupplyMulti_Dialog;
-        private static MultiOptionDialog CCrewMulti_Dialog;
-        private static MultiOptionDialog LandOrbitMulti_Dialg;
-        private static MultiOptionDialog BuildSpaceStation_Dialg;
-
-        private static PopupDialog Main_popup_dialog;
-        private static PopupDialog customSatPop_dialg;
-        private static PopupDialog customSupPop_dialg;
-        private static PopupDialog customCrewPop_Dialg;
-        private static PopupDialog customLandOrbit_dialg;
-        private static PopupDialog BuildSpaceStatPop_dialg;
-
-
-
-        private static DialogGUIBase CustomCrew_button;
-        private static DialogGUIBase CustomSat_button;
-        private static DialogGUIBase BuildBase_button;
-        private static DialogGUIBase BuildStation_button;
-        private static DialogGUIBase CustomSupply_button;
-        private static DialogGUIBase CustomLandOrbit_button;
-        private static DialogGUIBase Main_Exit_button;
-
-        private static DialogGUIBase Custom_Contract_Button1;
-        private static DialogGUIBase Custom_Contract_Button2;
-        private static DialogGUIBase Custom_Contract_Button3;
-        private static DialogGUIBase Custom_Contract_Button3a;
-        private static DialogGUIBase Custom_Contract_Button4;
-        private static DialogGUIBase Custom_Contract_Button5;
-        private static DialogGUIBase Custom_Contract_Button6;
-        private static DialogGUIBase Custom_Contract_Button7;
-        private static DialogGUIBase Custom_Contract_Button8;
-        private static DialogGUIBase Custom_Contract_Button9;
-        private static DialogGUIBase Custom_Contract_Button10;
-        private static DialogGUIBase Custom_Contract_Button10a;
-        private static DialogGUIBase Custom_Contract_Button10b;
-        private static DialogGUIBase Custom_Contract_Button11;
-        private static DialogGUIBase Custom_Contract_Button12;
-        private static DialogGUIBase Custom_Contract_Button13;
-
-        private static DialogGUIToggleButton Custom_Contract_Toggle2;
-
-
-        private static DialogGUIBox Custom_Contract_GuiBox1;
-        private static DialogGUIBox Custom_Contract_GuiBox2;
-        private static DialogGUIBox Custom_Contract_GuiBox3;
-        private static DialogGUIBox Custom_Contract_GuiBox4;
-        private static DialogGUIBox Custom_Contract_GuiBox5;
-        private static DialogGUIBox Custom_Contract_GuiBox6;
-        private static DialogGUIBox Custom_Contract_GuiBox7;
-        private static DialogGUIBox Custom_Contract_GuiBox8;
-        private static DialogGUIBox Custom_Contract_GuiBox9;
-        private static DialogGUIBox Custom_Contract_GuiBox10;
-        private static DialogGUIBox Custom_Contract_GuiBox11;
-        private static DialogGUIBox Custom_Contract_GuiBox12;
-
-        private static DialogGUIBase Custom_Contract_Input;
-        private static DialogGUIBase Custom_Contract_Input2;
+        internal static BodySelection bodySelWin;
 
         Settings settings = new Settings("Config.cfg");
+        private bool isSceneController;
         #endregion
 #region Start/Awake/Instance Stuff
-#if false
-        public static MissionControllerEC Instance
-        {
-            get
-            {
-                return instance;
-            }
-        }
-#endif
-        public MissionControllerEC()
-        {
-            //instance = this;
-            Allocate();
-        }
-
         void Start()
         {
+            if (!isSceneController)
+                return;
+
             Log.Info("MissionControllerEC.Start()");
 
             if (HighLogic.CurrentGame == null)
                 return;
             ProtoScenarioModule scenario = HighLogic.CurrentGame.scenarios.Find(s => s.moduleName == typeof(MissionControllerData).Name);
-            DictCount = settings.SupplyResourceList.Count();
             if (scenario == null)
             {
                 try
@@ -270,28 +154,61 @@ namespace MissionControllerEC
                 //MCE KACWrapper Loaded
                 Debug.Log(KACWrapper.KAC.Alarms.Count);
             }
+
+            RevertWindow.ApplyPendingChargeIfNeeded();
+            if (HighLogic.LoadedSceneIsFlight)
+                StageRecoveryEngine.ResetFlightTracking();
         }
 
         public void Awake()
         {
+            // RepairUICanvas adds MissionControllerEC solely for UI drag callbacks; only the ScenarioModule instance owns scene state & toolbar buttons.
+            isSceneController = GetComponent<MissionControllerData>() != null;
+            if (!isSceneController)
+                return;
+
             assemblyName = Assembly.GetExecutingAssembly().GetName();
             versionCode = assemblyName.Version.Major.ToString() + assemblyName.Version.Minor.ToString();
             loadFiles();
             GameEvents.Contract.onContractsLoaded.Add(this.onContractLoaded);
+            GameEvents.OnGameSettingsApplied.Add(this.OnGameSettingsApplied);
+            GameEvents.onVesselWillDestroy.Add(this.OnVesselWillDestroy);
+            GameEvents.onVesselUnloaded.Add(this.OnVesselUnloaded);
+            GameEvents.onVesselRecovered.Add(this.OnVesselRecovered);
+            GameEvents.onVesselTerminated.Add(this.OnVesselTerminated);
             getSupplyList(false);
-            // create popup dialog and hide it
-            if (Mainmulti_dialog == null)
-                return;
-            Main_popup_dialog = PopupDialog.SpawnPopupDialog(Mainmulti_dialog, true, HighLogic.UISkin, false, "");
-            Hide();
-            //loadTextures();
-            //Debug.LogWarning("[MCE] Textrues called OnAwake");
             MceCreateButtons();
-            //Debug.LogWarning("[MCE] Buttons called OnAwake");
             Log.Info("MCE MissionControllerEC Main Awake called");
             //this creates a callback so that whenever the scene is changed we can destroy the UI
             GameEvents.onGameSceneSwitchRequested.Add(OnRepairSceneChange);
-            GameEvents.onGameSceneSwitchRequested.Add(OnSatelliteSceneChange);
+        }
+
+        private void OnGameSettingsApplied()
+        {
+            ContractFilterManager.SyncFromDifficultySettings();
+            ContractFilterManager.ApplyFilters();
+        }
+
+        private void OnVesselRecovered(ProtoVessel pv, bool quick)
+        {
+            if (pv != null && pv.vesselRef != null)
+                StageRecoveryEngine.MarkVesselIgnored(pv.vesselRef);
+        }
+
+        private void OnVesselTerminated(ProtoVessel pv)
+        {
+            if (pv != null && pv.vesselRef != null)
+                StageRecoveryEngine.MarkVesselIgnored(pv.vesselRef);
+        }
+
+        private void OnVesselWillDestroy(Vessel vessel)
+        {
+            StageRecoveryEngine.TryProcessDestroyedVessel(vessel);
+        }
+
+        private void OnVesselUnloaded(Vessel vessel)
+        {
+            StageRecoveryEngine.TryProcessOrbitalStageUnload(vessel);
         }
 #endregion
 #region GUI Events
@@ -303,11 +220,6 @@ namespace MissionControllerEC
                 RepairUIDestroy();
             }
         }
-        void OnSatelliteSceneChange(GameEvents.FromToAction<GameScenes, GameScenes> fromToScenes)
-        {
-            if (SatelliteUICanvas != null)
-                SatelliteUIDestroy();
-        }
 
         //This actually destroys the UI.  But it also goes through the partmodule's toggle buttons and turns them all off.
         public static void RepairUIDestroy()
@@ -317,15 +229,6 @@ namespace MissionControllerEC
             foreach (RepairPanel thisPart in RepairUIParts)
             {
                 thisPart.openUI = false;
-            }
-        }
-        public static void SatelliteUIDestroy()
-        {
-            SatelliteUICanvas.DestroyGameObject();
-            SatelliteUICanvas = null;
-            foreach (MCESatelliteCore thisPart in SatelliteUIParts)
-            {
-                thisPart.openSatUI = false;
             }
         }
 #endregion
@@ -356,76 +259,7 @@ namespace MissionControllerEC
             Button RepExitToggleButton2 = RepExitButton2.GetComponent<Button>();
             RepExitToggleButton2.onClick.AddListener(RepExitButton2Clicked);
 
-            ConfigNode node = new ConfigNode();
-            var thisnode = RepGetConfig("RepairUI");
-            float xpos = float.Parse(thisnode.GetValue("x"));
-            float ypos = float.Parse(thisnode.GetValue("y"));
-            RepairUICanvas.transform.position = new Vector3(xpos, ypos, RepairUICanvas.transform.position.z);
-        }
-
-        public static void SatelliteShowGUI()
-        {
-            if (SatelliteUICanvas != null)  //if the UI is already showing, don't show another one.
-                return;
-
-            //Load up the UI and show it
-            SatelliteUICanvas = (GameObject)Instantiate(MCEUILoader.PanelPrefab2);
-            SatelliteUICanvas.transform.SetParent(MainCanvasUtil.MainCanvas.transform);
-            SatelliteUICanvas.AddComponent<MissionControllerEC>();
-
-            //Find the game objects that we gave cool names to in Unity
-            //RepairText = (GameObject)GameObject.Find("RepairText");
-            SatFreqText = (GameObject)GameObject.Find("FreqTextHead");
-            SatTypeText = (GameObject)GameObject.Find("MceSatTypeText");
-            SatModuleText = (GameObject)GameObject.Find("MceSatModulText");
-            SatGroundLockText = (GameObject)GameObject.Find("MceGroundStationText");
-
-
-            GameObject SatFreqButton1 = (GameObject)GameObject.Find("FreqFowardButton");
-            Button SatToggleButton1 = SatFreqButton1.GetComponent<Button>();
-            SatToggleButton1.onClick.AddListener(SatFreqButtonClicked);
-
-            GameObject SatFreqButton2 = (GameObject)GameObject.Find("FreqFowardButton2");
-            Button SatToggleButton2 = SatFreqButton2.GetComponent<Button>();
-            SatToggleButton2.onClick.AddListener(SatFreqButtonClicked2);
-
-            GameObject SatFreqButton3 = (GameObject)GameObject.Find("FreqBackButton");
-            Button SatToggleButton3 = SatFreqButton3.GetComponent<Button>();
-            SatToggleButton3.onClick.AddListener(SatFreqButtonClicked3);
-
-            GameObject SatFreqButton4 = (GameObject)GameObject.Find("FreqBackButton2");
-            Button SatToggleButton4 = SatFreqButton4.GetComponent<Button>();
-            SatToggleButton4.onClick.AddListener(SatFreqButtonClicked4);
-
-            GameObject SatTypeButton1 = (GameObject)GameObject.Find("SatTypeFowardButton");
-            Button SatTypeToggleButton1 = SatTypeButton1.GetComponent<Button>();
-            SatTypeToggleButton1.onClick.AddListener(SatTypeButtonClicked1);
-
-            GameObject SatTypeButton2 = (GameObject)GameObject.Find("SatTypeBackButton");
-            Button SatTypeToggleButton2 = SatTypeButton2.GetComponent<Button>();
-            SatTypeToggleButton2.onClick.AddListener(SatTypeButtonClicked2);
-
-            GameObject SatModButton1 = (GameObject)GameObject.Find("ModuleTypeFowardButton");
-            Button SatModToggleButton1 = SatModButton1.GetComponent<Button>();
-            SatModToggleButton1.onClick.AddListener(SatModButtonClicked1);
-
-            GameObject SatModButton2 = (GameObject)GameObject.Find("ModuleTypeBackButton");
-            Button SatModToggleButton2 = SatModButton2.GetComponent<Button>();
-            SatModToggleButton2.onClick.AddListener(SatModButtonClicked2);
-
-            GameObject SatTransmitButton2 = (GameObject)GameObject.Find("TransmitKeyButton");
-            Button SatTransmitToggleButton2 = SatTransmitButton2.GetComponent<Button>();
-            SatTransmitToggleButton2.onClick.AddListener(SattransmitButtonClicked);
-
-            GameObject SatExitButton2 = (GameObject)GameObject.Find("SatExitButton");
-            Button SatExitToggleButton2 = SatExitButton2.GetComponent<Button>();
-            SatExitToggleButton2.onClick.AddListener(SatExitButton2Clicked);
-
-            ConfigNode node = new ConfigNode();
-            var thisnode = SatGetConfig("SatelliteUI");
-            float xpos = float.Parse(thisnode.GetValue("x"));
-            float ypos = float.Parse(thisnode.GetValue("y"));
-            SatelliteUICanvas.transform.position = new Vector3(xpos, ypos, SatelliteUICanvas.transform.position.z);
+            ApplySavedUiPosition(RepairUICanvas, "../PluginData/MceGUILocation.dat", "RepairUI");
         }
 #endregion
 #region Gui buttons
@@ -442,108 +276,15 @@ namespace MissionControllerEC
             rp.EnableRepair();
             ScreenMessages.PostScreenMessage("You Pressed The Enter Button");
         }
-        static void SatFreqButtonClicked()
-        {
-            float a = MCESatelliteCore.frequencyModulation;
-            float b = .50f;
-            float final = a + b;
-            MCESatelliteCore.frequencyModulation = final;
-            if (MCESatelliteCore.frequencyModulation > 50) { MCESatelliteCore.frequencyModulation = 50; }
-        }
-        static void SatFreqButtonClicked2()
-        {
-            MCESatelliteCore.frequencyModulation++;
-            if (MCESatelliteCore.frequencyModulation > 50) { MCESatelliteCore.frequencyModulation = 50; }
-        }
-
-        static void SatFreqButtonClicked3()
-        {
-            float a = MCESatelliteCore.frequencyModulation;
-            float b = .50f;
-            float final = a - b;
-            MCESatelliteCore.frequencyModulation = final;
-            if (MCESatelliteCore.frequencyModulation < 1) { MCESatelliteCore.frequencyModulation = 1; }
-        }
-        static void SatFreqButtonClicked4()
-        {
-            MCESatelliteCore.frequencyModulation--;
-            if (MCESatelliteCore.frequencyModulation < 1) { MCESatelliteCore.frequencyModulation = 1; }
-        }
-        static void SatTypeButtonClicked1()
-        {
-            if (!MCESatelliteCore.ControlsLocked)
-            {
-                MCESatelliteCore.sattypenumber++;
-                if (MCESatelliteCore.sattypenumber > 3) { MCESatelliteCore.sattypenumber = 3; }
-            }
-            else { ScreenMessages.PostScreenMessage("Vessel Has Launced, Controls For Satellite Type And Module Type Are Now Locked!", 15f); }
-        }
-        static void SatTypeButtonClicked2()
-        {
-            if (!MCESatelliteCore.ControlsLocked)
-            {
-                MCESatelliteCore.sattypenumber--;
-                if (MCESatelliteCore.sattypenumber < 0) { MCESatelliteCore.sattypenumber = 0; }
-            }
-            else { ScreenMessages.PostScreenMessage("Vessel Has Launced, Controls For Satellite Type And Module Type Are Now Locked!", 15f); }
-        }
-        static void SatModButtonClicked1()
-        {
-            if (!MCESatelliteCore.ControlsLocked)
-            {
-                MCESatelliteCore.moduleTypeChange++;
-                if (MCESatelliteCore.moduleTypeChange > 4) { MCESatelliteCore.moduleTypeChange = 4; }
-            }
-            else { ScreenMessages.PostScreenMessage("Vessel Has Launced, Controls For Satellite Type And Module Type Are Now Locked!", 15f); }
-        }
-        static void SatModButtonClicked2()
-        {
-            if (!MCESatelliteCore.ControlsLocked)
-            {
-                MCESatelliteCore.moduleTypeChange--;
-                if (MCESatelliteCore.moduleTypeChange < 0) { MCESatelliteCore.moduleTypeChange = 0; }
-            }
-            else { ScreenMessages.PostScreenMessage("Vessel Has Launced, Controls For Satellite Type And Module Type Are Now Locked!", 15f); }
-        }
-        static void SattransmitButtonClicked()
-        {
-            Log.Info("Hey You Pressed Transmit!");
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
-            {
-                MCESatelliteCore.StartDataTransfer = true;
-            }
-            else
-            { ScreenMessages.PostScreenMessage("Not in flight Or Orbit", 10f); Log.Info("You Pressed Transmit Not In Flight"); }
-        }
         static void RepExitButton2Clicked()
         {
             RepairUIDestroy();
-        }
-        static void SatExitButton2Clicked()
-        {
-            SatelliteUIDestroy();
         }
 
         //this function is where we update the text component on the UI.
         public static void RepairUpdateText(string message)
         {
             RepairText.GetComponent<Text>().text = message;
-        }
-        public static void SatFreqUpdateText(string message)
-        {
-            SatFreqText.GetComponent<Text>().text = message;
-        }
-        public static void SatTypeUpdateText(string message)
-        {
-            SatTypeText.GetComponent<Text>().text = message;
-        }
-        public static void SatModTypeUpdateText(string message)
-        {
-            SatModuleText.GetComponent<Text>().text = message;
-        }
-        public static void SatGroundLockUpdateText(string message)
-        {
-            SatGroundLockText.GetComponent<Text>().text = message;
         }
 #endregion
 #region GUI Drag Values
@@ -555,12 +296,6 @@ namespace MissionControllerEC
                 Repairdragstart = new Vector2(data.position.x - Screen.width / 2, data.position.y - Screen.height / 2);
                 Repairaltstart = RepairUICanvas.transform.position;
             }
-            if (SatelliteUICanvas != null)
-            {
-                Satellitedragstart = new Vector2(data.position.x - Screen.width / 2, data.position.y - Screen.height / 2);
-                Satellitealtstart = SatelliteUICanvas.transform.position;
-            }
-
         }
 
         //this event fires while we're dragging. It's constantly moving the UI to a new position
@@ -572,13 +307,6 @@ namespace MissionControllerEC
                 Vector2 dragdist = dpos - Repairdragstart;
                 RepairUICanvas.transform.position = Repairaltstart + dragdist;
             }
-            if (SatelliteUICanvas != null)
-            {
-                Vector2 satdpos = new Vector2(data.position.x - Screen.width / 2, data.position.y - Screen.height / 2);
-                Vector2 satdragdist = satdpos - Satellitedragstart;
-                SatelliteUICanvas.transform.position = Satellitealtstart + satdragdist;
-            }
-
         }
 
         //this event fires when we let go of the mouse and stop dragging
@@ -589,213 +317,87 @@ namespace MissionControllerEC
                 RepSetConfig(RepairUICanvas.transform.position.x, RepairUICanvas.transform.position.y, "RepairUI");
                 Log.Info("Saving RepairUI Position");
             }
-
-            if (SatelliteUICanvas != null)
-            {
-                SatSetConfig(SatelliteUICanvas.transform.position.x, SatelliteUICanvas.transform.position.y, "SatelliteUI");
-                Log.Info("Saving SatelliteUI Position");
-            }
         }
 
         //This function grabs the position of the UI slider
-        public static float RepairSliderPosition()
+        private static float GetSliderValue(string objectName)
         {
-            GameObject slider = (GameObject)GameObject.Find("YouMoveMe");
+            GameObject slider = GameObject.Find(objectName);
+            if (slider == null) return 0f;
             Slider thisSlider = slider.GetComponent<Slider>();
-            return thisSlider.value;
+            return thisSlider != null ? thisSlider.value : 0f;
         }
-        public static float RepairCoolSliderPosition2()
-        {
-            GameObject slider = (GameObject)GameObject.Find("YouMoveMe2");
-            Slider thisSlider = slider.GetComponent<Slider>();
-            return thisSlider.value;
-        }
-        public static float RepairCoolSliderPosition3()
-        {
-            GameObject slider = (GameObject)GameObject.Find("YouMoveMe3");
-            Slider thisSlider = slider.GetComponent<Slider>();
-            return thisSlider.value;
-        }
+        public static float RepairSliderPosition() => GetSliderValue("YouMoveMe");
+        public static float RepairCoolSliderPosition2() => GetSliderValue("YouMoveMe2");
+        public static float RepairCoolSliderPosition3() => GetSliderValue("YouMoveMe3");
 
 #endregion
-#region Old GUI Code Working On Replacing
         void OnDestroy()
         {
-            Log.Info("MissionControllerEC.OnDestroy");
-            if (Main_popup_dialog != null)
-            {
-                SaveInfo.MainGUIWindowPos = new Vector2(
-                ((Screen.width / 2) + Main_popup_dialog.RTrf.position.x) / Screen.width,
-                    ((Screen.height / 2) + Main_popup_dialog.RTrf.position.y) / Screen.height);
-            }
-
-#if false
-            if (MCEButton != null && HighLogic.LoadedScene != GameScenes.SPACECENTER)
-            {
-                ApplicationLauncher.Instance.RemoveModApplication(MCEButton);
-                Log.Error("[MCE] Button OnDestroyed called");
-            }
-            if (MCERevert != null && !HighLogic.LoadedSceneIsFlight)
-            {
-                ApplicationLauncher.Instance.RemoveModApplication(MCERevert);
-                Log.Error("[MCE] Revert OnDestroyed called");
-            }
-#endif
-
-            GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
-            GameEvents.onGameSceneSwitchRequested.Remove(OnRepairSceneChange);
-            GameEvents.onGameSceneSwitchRequested.Remove(OnSatelliteSceneChange);
-
-            //instance = null;
-            Log.Info("MCE MissioniControllerEC Main OnDestroy Called");
-
-            try
-            {
-                Main_popup_dialog.Dismiss();
-            }
-            catch { Log.Info("MCE Main_Popup_dialog already loaded"); }
-
-            Main_popup_dialog = null;
-        }
-        private void Update()
-        {
-            if (!SaveInfo.GUIEnabled)
-            {
-                Hide();
+            if (!isSceneController)
                 return;
-            }
-            else if (SaveInfo.GUIEnabled && !visible)
-            {
-                Show();
-            }
+
+            Log.Info("MissionControllerEC.OnDestroy");
+            GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
+            GameEvents.OnGameSettingsApplied.Remove(this.OnGameSettingsApplied);
+            GameEvents.onVesselWillDestroy.Remove(this.OnVesselWillDestroy);
+            GameEvents.onVesselUnloaded.Remove(this.OnVesselUnloaded);
+            GameEvents.onVesselRecovered.Remove(this.OnVesselRecovered);
+            GameEvents.onVesselTerminated.Remove(this.OnVesselTerminated);
+            GameEvents.onGameSceneSwitchRequested.Remove(OnRepairSceneChange);
+
+            MceDestroyButtons();
+            ContractBuilderWindow.Close();
+            RevertWindow.Close();
+            SatelliteCoreWindow.Close();
+            StageRecoveryEditorWindow.Close();
+            BodySelection.CloseIfOpen();
         }
-
-        private void Allocate()
-        {
-            if (SaveInfo.MainGUIWindowPos.x <= 0 || SaveInfo.MainGUIWindowPos.y <= 0)
-                SaveInfo.MainGUIWindowPos = new Vector2(0.5f, 0.5f);
-
-            CustomSat_button = new DialogGUIButton(Localizer.Format("Send Satellite To Space"), delegate
-            {
-                SaveInfo.InitSaveInfo();
-                ComSatContract();
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            CustomLandOrbit_button = new DialogGUIButton(Localizer.Format("Send A Crew To Orbit Or Landing"), delegate
-            {
-                SaveInfo.InitSaveInfo();
-                LandingOrbitCustomContract();
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            CustomCrew_button = new DialogGUIButton(Localizer.Format("Launch Crew To A Station"), delegate
-            {
-                SaveInfo.InitSaveInfo();
-                CrewTransferContract();
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            CustomSupply_button = new DialogGUIButton(Localizer.Format("Resupply Resources To A Station"), delegate
-            {
-                SaveInfo.InitSaveInfo();
-                ResourceTransferContract();
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            BuildStation_button = new DialogGUIButton(Localizer.Format("Build A Space Station"), delegate
-            {
-                SaveInfo.InitSaveInfo();
-                BuildSpaceStation();
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            BuildBase_button = new DialogGUIButton(Localizer.Format("WithDraw Contract Offers (ALL) Clears Current Contracts"), delegate
-            {
-                SaveInfo.OrbitLandingOn = false;
-                SaveInfo.BuildSpaceStationOn = false;
-                SaveInfo.ComSatContractOn = false;
-                SaveInfo.crewContractOn = false;
-                SaveInfo.supplyContractOn = false;
-                SaveInfo.GUIEnabled = false;
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            Main_Exit_button = new DialogGUIButton(Localizer.Format("Exit Finance Contract Builder"), delegate
-            {
-                SaveInfo.GUIEnabled = false;
-                //MCEButton.SetFalse();
-                toolbarControl_MCEButton.SetFalse();
-                onContractLoaded();
-            }, delegate { return true; }, button_width, button_height, false, MCEGuiElements.ButtonMenuMainSyle);
-
-            Mainmulti_dialog = new MultiOptionDialog(
-               "MissionControllerMain",
-               "",
-               "Finance Contract Builder Menu",
-               MCEGuiElements.MissionControllerSkin,
-               new Rect(SaveInfo.MainGUIWindowPos.x, SaveInfo.MainGUIWindowPos.y, width, height),
-               new DialogGUIBase[]
-               {
-                   new DialogGUIVerticalLayout(CustomSat_button,CustomLandOrbit_button ,CustomCrew_button ,CustomSupply_button,BuildStation_button,BuildBase_button, new DialogGUISpace(5),
-                    Main_Exit_button), new DialogGUISpace(12)
-               });
-        }
-
-        public void Show()
-        {
-            if (Main_popup_dialog != null)
-            {
-                visible = true;
-                Main_popup_dialog.gameObject.SetActive(true);
-            }
-        }
-
-        public void Hide()
-        {
-            if (Main_popup_dialog != null)
-            {
-                visible = false;
-                Main_popup_dialog.gameObject.SetActive(false);
-            }
-        }
-#endregion
 #region Gui Config Save/Load
-        static ConfigNode RepGetConfig(string NodeText)
+        private static string GetUiConfigPath(string relativePath)
         {
-            string CurrentNode = NodeText;
-            string filePath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/MceGUILocation.dat");
-            ConfigNode result = ConfigNode.Load(filePath).GetNode(NodeText);
-            return result;
-        }
-        static ConfigNode SatGetConfig(string NodeText)
-        {
-            string CurrentNode = NodeText;
-            string filePath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/MceGUILocation2.dat");
-            ConfigNode result = ConfigNode.Load(filePath).GetNode(NodeText);
-            return result;
+            return Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), relativePath);
         }
 
-        private static void RepSetConfig(float x, float y, string NodeText)
+        private static void ApplySavedUiPosition(GameObject canvas, string relativePath, string nodeName)
         {
-            string CurrentNode = NodeText;
-            string filePath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/MceGUILocation.dat");
+            if (canvas == null) return;
+            ConfigNode node = GetUiConfig(relativePath, nodeName);
+            if (node == null || !node.HasValue("x") || !node.HasValue("y")) return;
+
+            if (float.TryParse(node.GetValue("x"), NumberStyles.Float, CultureInfo.InvariantCulture, out float xpos) &&
+                float.TryParse(node.GetValue("y"), NumberStyles.Float, CultureInfo.InvariantCulture, out float ypos))
+            {
+                canvas.transform.position = new Vector3(xpos, ypos, canvas.transform.position.z);
+            }
+        }
+
+        private static ConfigNode GetUiConfig(string relativePath, string nodeText)
+        {
+            string filePath = GetUiConfigPath(relativePath);
+            if (!File.Exists(filePath))
+                return null;
+
+            ConfigNode root = ConfigNode.Load(filePath);
+            return root != null ? root.GetNode(nodeText) : null;
+        }
+
+        private static void SetUiConfig(string relativePath, float x, float y, string nodeText)
+        {
+            string filePath = GetUiConfigPath(relativePath);
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+
             ConfigNode thiscfg = new ConfigNode();
-            var thisnode = thiscfg.AddNode(CurrentNode);
-            thisnode.AddValue("x", x);
-            thisnode.AddValue("y", y);
+            var thisnode = thiscfg.AddNode(nodeText);
+            thisnode.AddValue("x", x.ToString(CultureInfo.InvariantCulture));
+            thisnode.AddValue("y", y.ToString(CultureInfo.InvariantCulture));
             thiscfg.Save(filePath);
         }
 
-        private static void SatSetConfig(float x, float y, string NodeText)
-        {
-            string CurrentNode = NodeText;
-            string filePath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/MceGUILocation2.dat");
-            ConfigNode thiscfg = new ConfigNode();
-            var thisnode = thiscfg.AddNode(CurrentNode);
-            thisnode.AddValue("x", x);
-            thisnode.AddValue("y", y);
-            thiscfg.Save(filePath);
-        }
+        static ConfigNode RepGetConfig(string NodeText) => GetUiConfig("../PluginData/MceGUILocation.dat", NodeText);
+        private static void RepSetConfig(float x, float y, string NodeText) => SetUiConfig("../PluginData/MceGUILocation.dat", x, y, NodeText);
 #endregion
     }
 
@@ -863,28 +465,31 @@ namespace MissionControllerEC
         [KSPEvent(externalToEVAOnly = true, unfocusedRange = 4f, guiActiveUnfocused = true, guiIcon = "Engineer CheckSystems", guiName = "Engineer CheckSystems", active = false)]
         public void CheckSystems()
         {
+            if (FlightGlobals.ActiveVessel == null)
+                return;
 
             List<ProtoCrewMember> protoCrewMembers = FlightGlobals.ActiveVessel.GetVesselCrew();
-            foreach (Experience.ExperienceEffect exp in protoCrewMembers[0].experienceTrait.Effects)
+            bool hasEngineer = protoCrewMembers != null && protoCrewMembers.Any(c =>
+                c != null && c.experienceTrait != null && c.experienceTrait.Effects != null &&
+                c.experienceTrait.Effects.Any(exp => exp.ToString() == "Experience.Effects.RepairSkill"));
+
+            if (hasEngineer)
             {
-                if (exp.ToString() == "Experience.Effects.RepairSkill")
-                {
-                    Log.Info("Current kerbal is a Engineer you have passed");
-                    readyRep = true;
-                    Log.Error("Vessel Id For PartModule is " + vesselId + " Name is " + vesselName);
-                    ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000250"), 15f);          // #autoLOC_MissionController2_1000250 = Your engineer has Prepared the vessel for Repair Open the panel, Then conduct the repair
-                    if (GameSlider2)
-                        MissionControllerEC.RepairUpdateText("Purge Air System");
-                    if (GameSlider1)
-                        MissionControllerEC.RepairUpdateText("Purge Battery Coolant");
-                    if (GameSlider3)
-                        MissionControllerEC.RepairUpdateText("Reset The HMI");
-                }
-                else
-                {
-                    Log.Info("Current kerbal is NOT an Engineer you don't pass... Bad boy!");
-                    ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000251"), 15f);      // #autoLOC_MissionController2_1000251 = You need an Engineer to fix this Vessel!
-                }
+                Log.Info("Current kerbal is a Engineer you have passed");
+                readyRep = true;
+                Log.Error("Vessel Id For PartModule is " + vesselId + " Name is " + vesselName);
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000250"), 15f);          // #autoLOC_MissionController2_1000250 = Your engineer has Prepared the vessel for Repair Open the panel, Then conduct the repair
+                if (GameSlider2)
+                    MissionControllerEC.RepairUpdateText("Purge Air System");
+                if (GameSlider1)
+                    MissionControllerEC.RepairUpdateText("Purge Battery Coolant");
+                if (GameSlider3)
+                    MissionControllerEC.RepairUpdateText("Reset The HMI");
+            }
+            else
+            {
+                Log.Info("Current kerbal is NOT an Engineer you don't pass... Bad boy!");
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000251"), 15f);      // #autoLOC_MissionController2_1000251 = You need an Engineer to fix this Vessel!
             }
         }
 
@@ -987,7 +592,7 @@ namespace MissionControllerEC
         public override void OnStart(PartModule.StartState state)
         {
             this.part.force_activate();
-            GameSwitchChange = Tools.RandomNumber(0, 2);
+            GameSwitchChange = Tools.RandomNumber(1, 4);
             GameSwitch();
         }
 
@@ -1031,249 +636,198 @@ namespace MissionControllerEC
 
     public class MCESatelliteCore : PartModule
     {
-#region variables
-        [KSPField(isPersistant = true, guiActive = true)]
-        public static string[] SattypeList = { "Communication", "Navigation", "Weather", "Research" };
+        public static readonly string[] SattypeList = { "Communication", "Navigation", "Weather", "Research" };
+
+        public static string GroundStationLockedText = "Not Needed";
 
         [KSPField(isPersistant = true, guiActive = false)]
-        public static int sattypenumber = 0;
+        public int sattypenumber = 0;
 
         [KSPField(isPersistant = true, guiActive = true, guiName = "MC Data Locked")]
-        private bool dataLocked = false;
+        public bool dataLocked = false;
 
         public bool haveAnimation = false;
         public string animationName = "None";
-        public static bool StartDataTransfer = false;
-        public static string GroundStationLockedText = "Free Roam";
-
-        public static bool ControlsLocked = false;
-
-        public Animation GetSatelliteCoreAnimation
-        {
-            get
-            {
-                return part.FindModelAnimators(animationName)[0];
-            }
-        }
-
-        private void PlaySatelliteCoreAnimation(int speed, float time)
-        {
-            Log.Info("Running animation for MCESatelliteCore");
-            GetSatelliteCoreAnimation[animationName].speed = speed;
-            GetSatelliteCoreAnimation[animationName].normalizedTime = time;
-            GetSatelliteCoreAnimation.Play(animationName);
-        }
 
         [KSPField(guiName = "MC Satellite Panel", guiActiveEditor = true, guiActive = true, isPersistant = false),
         UI_Toggle(controlEnabled = true, disabledText = "Closed", enabledText = "Open", invertButton = false, scene = UI_Scene.All)]
         public bool openSatUI = false;
 
-        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = " MC Satellite Type: ")]
-        public string satTypeDisplay = SattypeList[sattypenumber];
-
-        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "MC Module Type: ")]
-        public string satModuleType = "Select Module Type";
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "MC Satellite Type")]
+        public string satTypeDisplay = "Communication";
 
         [KSPField(isPersistant = true, guiActive = false)]
-        public static float frequencyModulation = 1;
+        public float frequencyModulation = 1f;
 
         [KSPField(isPersistant = true, guiActive = false)]
-        public static float moduleTypeChange = 1;
-#endregion
-#region Methods And Switches
+        public float moduleTypeChange = 1f;
 
-        public void StartDataMCE()
+        public bool AreControlsLocked
         {
-            if (!dataLocked && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+            get
             {
-                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000241"), 10f);		// #autoLOC_MissionController2_1000241 = Sending Data Package, This Part core is now disabled and can't be used again
-                dataStartup();
-                if (haveAnimation)
-                {
-                    PlaySatelliteCoreAnimation(1, 0);
-                    PlaySatelliteCoreAnimation(-1, 1);
-
-                }
-            }
-            else if (dataLocked)
-            {
-                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000242"), 10f);		// #autoLOC_MissionController2_1000242 = This data package has already been sent.  Only 1 data package can be activated per Module
-                StartDataTransfer = false;
-            }
-            else
-            {
-                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000243"), 10f);		// #autoLOC_MissionController2_1000243 = You have to be in orbit to Do a Data Startup
-                StartDataTransfer = false;
+                if (dataLocked)
+                    return true;
+                if (HighLogic.LoadedSceneIsEditor)
+                    return false;
+                Vessel v = vessel != null ? vessel : FlightGlobals.ActiveVessel;
+                return v == null || v.situation != Vessel.Situations.PRELAUNCH;
             }
         }
 
-        public void dataStartup()
+        private void PlaySatelliteCoreAnimation(int speed, float time)
         {
-            MCEParameters.satelliteCoreCheck sc = new MCEParameters.satelliteCoreCheck(false);
-            sc.SetBoolSatelliteCoreValue(true);
-            sc.SetSatelliteCoreCheck(satTypeDisplay, moduleTypeChange, frequencyModulation);
+            if (part == null || string.IsNullOrEmpty(animationName) || animationName == "None")
+                return;
+
+            Animation[] anims = part.FindModelAnimators(animationName);
+            if (anims == null || anims.Length == 0 || anims[0] == null || anims[0][animationName] == null)
+                return;
+
+            Log.Info("Running animation for MCESatelliteCore");
+            anims[0][animationName].speed = speed;
+            anims[0][animationName].normalizedTime = time;
+            anims[0].Play(animationName);
+        }
+
+        public void RefreshDisplay()
+        {
+            sattypenumber = Mathf.Clamp(sattypenumber, 0, SattypeList.Length - 1);
+            frequencyModulation = Mathf.Clamp((float)Math.Round(frequencyModulation, 1), 1f, 50f);
+            satTypeDisplay = SattypeList[sattypenumber];
+        }
+
+        public void AdjustFrequency(float delta)
+        {
+            if (dataLocked)
+                return;
+
+            frequencyModulation = Mathf.Clamp((float)Math.Round(frequencyModulation + delta, 1), 1f, 50f);
+            if (HighLogic.LoadedSceneIsFlight)
+                MCEParameters.GroundStationPostion.SetActiveFrequency(frequencyModulation);
+        }
+
+        public void StepSatelliteType(int delta)
+        {
+            if (AreControlsLocked)
+            {
+                ScreenMessages.PostScreenMessage(
+                    dataLocked
+                        ? Localizer.Format("#autoLOC_MissionController2_1000242")
+                        : "Vessel has launched — Satellite Type is now locked!",
+                    10f);
+                return;
+            }
+
+            sattypenumber = Tools.CycleIndex(sattypenumber, delta, SattypeList.Length);
+            RefreshDisplay();
+        }
+
+        public void ApplyContractTarget(string targetType, float targetFreq)
+        {
+            if (dataLocked)
+            {
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000242"), 10f);
+                return;
+            }
+
+            frequencyModulation = Mathf.Clamp((float)Math.Round(targetFreq, 1), 1f, 50f);
+            if (HighLogic.LoadedSceneIsFlight)
+                MCEParameters.GroundStationPostion.SetActiveFrequency(frequencyModulation);
+
+            int typeIdx = Array.FindIndex(SattypeList, t => string.Equals(t, targetType, StringComparison.OrdinalIgnoreCase));
+            if (!AreControlsLocked && typeIdx >= 0)
+            {
+                sattypenumber = typeIdx;
+                RefreshDisplay();
+            }
+            else if (AreControlsLocked && !string.Equals(satTypeDisplay, targetType, StringComparison.OrdinalIgnoreCase))
+            {
+                ScreenMessages.PostScreenMessage("Frequency synced, but Satellite Type locked at launch.", 8f);
+            }
+        }
+
+        public void TryTransmitData()
+        {
+            if (dataLocked)
+            {
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000242"), 10f);
+                return;
+            }
+
+            Vessel active = vessel != null ? vessel : FlightGlobals.ActiveVessel;
+            if (!HighLogic.LoadedSceneIsFlight || active == null || active.situation != Vessel.Situations.ORBITING)
+            {
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000243"), 10f);
+                return;
+            }
+
+            RefreshDisplay();
+            MCEParameters.GroundStationPostion.SetActiveFrequency(frequencyModulation);
+            MCEParameters.satelliteCoreCheck.SubmitPacket(satTypeDisplay, moduleTypeChange, frequencyModulation);
+
             dataLocked = true;
-            StartDataTransfer = false;
-            GroundStationLockedText = "Free Roam";
-            MissionControllerEC.SatelliteUIDestroy();
-        }
-        private void ModuleTypeSwitch()
-        {
-            switch ((int)moduleTypeChange)
+            openSatUI = false;
+            GroundStationLockedText = "Not Needed";
+
+            ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000241"), 10f);
+            if (haveAnimation)
             {
-                case 1:
-                    satModuleType = "Tv Networks (1)";
-                    break;
-                case 2:
-                    satModuleType = "Phone Systems (2)";
-                    break;
-                case 3:
-                    satModuleType = "Goverment(3)";
-                    break;
-                case 4:
-                    satModuleType = "Deep Space (4)";
-                    break;
-                default:
-                    satModuleType = "Tv Networks (1)";
-                    break;
+                PlaySatelliteCoreAnimation(1, 0);
+                PlaySatelliteCoreAnimation(-1, 1);
             }
-        }
-        private void ModuleTypeSwitch2()
-        {
-            switch ((int)moduleTypeChange)
-            {
-                case 1:
-                    satModuleType = "Civilian GPS(1)";
-                    break;
-                case 2:
-                    satModuleType = "Goverment GPS(2)";
-                    break;
-                case 3:
-                    satModuleType = "Maritime GPS(3)";
-                    break;
-                case 4:
-                    satModuleType = "UAV Operations(4)";
-                    break;
-                default:
-                    satModuleType = "Corperate (4)";
-                    break;
-            }
-        }
-        private void ModuleTypeSwitch3()
-        {
-            switch ((int)moduleTypeChange)
-            {
-                case 1:
-                    satModuleType = "Visible spectrum(1)";
-                    break;
-                case 2:
-                    satModuleType = "Infrared spectrum(2)";
-                    break;
-                case 3:
-                    satModuleType = "Radiation(3)";
-                    break;
-                case 4:
-                    satModuleType = "Radar(4)";
-                    break;
-                default:
-                    satModuleType = "Atmospheric Sounder(4)";
-                    break;
-            }
-        }
-        private void ModuleTypeSwitch4()
-        {
-            switch ((int)moduleTypeChange)
-            {
-                case 1:
-                    satModuleType = "Atmoshperic Studies(1)";
-                    break;
-                case 2:
-                    satModuleType = "Radiation Studies(2)";
-                    break;
-                case 3:
-                    satModuleType = "Zero-G Studies(3)";
-                    break;
-                case 4:
-                    satModuleType = "Bacterial(4)";
-                    break;
-                default:
-                    satModuleType = "Live Specimen(4)";
-                    break;
-            }
+
+            SatelliteCoreWindow.Close();
         }
 
-
-#endregion
-#region Onstart + Fixed
         public override void OnStart(PartModule.StartState state)
         {
-            if (!dataLocked)
+            GroundStationLockedText = "Not Needed";
+            int cfgTypeIdx = Array.IndexOf(SattypeList, satTypeDisplay);
+            if (cfgTypeIdx >= 0)
+                sattypenumber = cfgTypeIdx;
+
+            RefreshDisplay();
+            openSatUI = SatelliteCoreWindow.CurrentTarget == this && !dataLocked;
+
+            BaseField toggleField = Fields[nameof(openSatUI)];
+            if (toggleField != null)
             {
-                Fields[nameof(openSatUI)].uiControlEditor.onFieldChanged = delegate (BaseField a, System.Object b)
-                {
-                    if (MissionControllerEC.SatelliteUICanvas == null)
-                    {
-                        MissionControllerEC.SatelliteShowGUI(); //if the UI doesn't exist, create one and show it.
-                    }
-                    else
-                    {
-                        MissionControllerEC.SatelliteUIDestroy(); //if it does exist. they're closing it so get rid of it.
-                    }
-                };
-                Fields[nameof(openSatUI)].uiControlFlight.onFieldChanged = delegate (BaseField a, System.Object b)
-                {
-                    if (MissionControllerEC.SatelliteUICanvas == null)
-                    {
-                        MissionControllerEC.SatelliteShowGUI(); //if the UI doesn't exist, create one and show it.
-                    }
-                    else
-                    {
-                        MissionControllerEC.SatelliteUIDestroy(); //if it does exist. they're closing it so get rid of it.
-                    }
-                };
+                if (toggleField.uiControlEditor != null)
+                    toggleField.uiControlEditor.onFieldChanged = OnOpenSatUiToggled;
+                if (toggleField.uiControlFlight != null)
+                    toggleField.uiControlFlight.onFieldChanged = OnOpenSatUiToggled;
             }
-            else { ScreenMessages.PostScreenMessage("You Are Locked Out Of This System.  Mission Controlled Locked", 10f); }
         }
-        public void FixedUpdate()
+
+        private void OnOpenSatUiToggled(BaseField field, object oldValue)
         {
-            if (MissionControllerEC.SatelliteUICanvas != null && !dataLocked)
-            { openSatUI = true; }
-            else
-            { openSatUI = false; return; }
-            if (HighLogic.LoadedSceneIsEditor || FlightGlobals.ActiveVessel.situation == Vessel.Situations.PRELAUNCH)
+            if (dataLocked)
             {
-                if (openSatUI && !dataLocked && MissionControllerEC.SatelliteUICanvas != null)
-                {
-                    MissionControllerEC.SatTypeUpdateText(satTypeDisplay.ToString());
-                    MissionControllerEC.SatModTypeUpdateText(satModuleType.ToString());
-                    MissionControllerEC.SatGroundLockUpdateText(GroundStationLockedText);
-                    MCEParameters.GroundStationPostion gs = new MCEParameters.GroundStationPostion(0);
-                    if (satTypeDisplay == "Communication")
-                    {
-                        ModuleTypeSwitch();
-                    }
-                    else if (satTypeDisplay == "Navigation")
-                    {
-                        ModuleTypeSwitch2();
-                    }
-                    else if (satTypeDisplay == "Weather")
-                    {
-                        ModuleTypeSwitch3();
-                    }
-                    else if (satTypeDisplay == "Research")
-                    {
-                        ModuleTypeSwitch4();
-                    }
-                    satTypeDisplay = SattypeList[sattypenumber];
-                    gs.SetGroundStationCheck(frequencyModulation);
-                }
-                ControlsLocked = true;
+                openSatUI = false;
+                ScreenMessages.PostScreenMessage("You Are Locked Out Of This System. Mission Controlled Locked", 10f);
+                return;
             }
-            ControlsLocked = false;
-            MissionControllerEC.SatFreqUpdateText(frequencyModulation.ToString());
-            if (StartDataTransfer) { StartDataMCE(); }
+
+            if (openSatUI)
+            {
+                SatelliteCoreWindow.Open(this);
+            }
+            else if (SatelliteCoreWindow.CurrentTarget == this)
+            {
+                SatelliteCoreWindow.Close();
+            }
         }
-#endregion
+
+        public override void OnUpdate()
+        {
+            bool shouldBeOpen = SatelliteCoreWindow.CurrentTarget == this && !dataLocked;
+            if (openSatUI != shouldBeOpen)
+                openSatUI = shouldBeOpen;
+
+            if (shouldBeOpen && HighLogic.LoadedSceneIsFlight)
+                MCEParameters.GroundStationPostion.SetActiveFrequency(frequencyModulation);
+        }
     }
 
     public class MCE_DataStorage : ConfigNodeStorage
@@ -1323,6 +877,12 @@ namespace MissionControllerEC
         [Persistent] internal int com_Sat_bodyNumber = 1;
         [Persistent] internal bool hardcoreOn = true;
 
+        [Persistent] public bool BuildSpaceStationOn = false;
+        [Persistent] public int BuildSpaceStationIDX = 1;
+        [Persistent] public int BuildSpaceStationCrewAmount = 4;
+        [Persistent] public string BuildSpaceStationName = "Orbital Station Construction";
+        [Persistent] public string BuildSpaceStationDesc = "Construct and place a new space station into orbit around the target body with sufficient crew capacity.";
+
         [Persistent] internal double savedroverLat = 0;
         [Persistent] internal double savedroverlong = 0;
         [Persistent] internal bool roverislanded = false;
@@ -1371,6 +931,18 @@ namespace MissionControllerEC
             SaveInfo.OrbitAllowCivs = OrbitCiviliansOn;
             SaveInfo.LandingOrbitCivilians = LandingOrbitCivilians;
 
+            SaveInfo.BuildSpaceStationOn = BuildSpaceStationOn;
+            SaveInfo.BuildSpaceStationIDX = BuildSpaceStationIDX;
+            SaveInfo.BuildSpaceStationCrewAmount = BuildSpaceStationCrewAmount;
+            SaveInfo.BuildSpaceStationName = BuildSpaceStationName;
+            SaveInfo.BuildSpaceStationDesc = BuildSpaceStationDesc;
+
+            SaveInfo.EnsureComSatDefaults();
+            SaveInfo.EnsureLandingOrbitDefaults();
+            SaveInfo.EnsureBuildSpaceStationDefaults();
+            SaveInfo.EnsureCrewTransferDefaults();
+            SaveInfo.EnsureResourceSupplyDefaults();
+
             SaveInfo.SavedRoverLat = savedroverLat;
             SaveInfo.savedRoverLong = savedroverlong;
             SaveInfo.RoverLanded = roverislanded;
@@ -1418,6 +990,12 @@ namespace MissionControllerEC
             OrbitLandingOn = SaveInfo.OrbitLandingOn;
             OrbitCiviliansOn = SaveInfo.OrbitAllowCivs;
             LandingOrbitCivilians = SaveInfo.LandingOrbitCivilians;
+
+            BuildSpaceStationOn = SaveInfo.BuildSpaceStationOn;
+            BuildSpaceStationIDX = SaveInfo.BuildSpaceStationIDX;
+            BuildSpaceStationCrewAmount = SaveInfo.BuildSpaceStationCrewAmount;
+            BuildSpaceStationName = SaveInfo.BuildSpaceStationName;
+            BuildSpaceStationDesc = SaveInfo.BuildSpaceStationDesc;
 
 
             savedroverLat = SaveInfo.SavedRoverLat;

@@ -27,7 +27,7 @@ namespace MissionControllerEC
         public float vesselResourceTons;
         public int currentContractType = 0;
         public int kerbalNumbers;
-        public float kerbCost, KerbalFlatrate, kerbalMultiplier, RevertTotal, RevertAltitude,RevertOrbit,RevertPlanet;      
+        public float kerbCost, KerbalFlatrate, kerbalMultiplier;      
         public Vessel vessel;
 
 
@@ -40,25 +40,6 @@ namespace MissionControllerEC
         static Tools.MC2RandomWieghtSystem.Item<int>[] RandomSatelliteContractsCheck;
         #endregion
 #region Textures Main Buttons Handling
-#if false
-        public void loadTextures()
-        {
-            if (texture == null)
-            {
-                texture = new Texture2D(36, 36, TextureFormat.RGBA32, false);
-                texture.LoadImage(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "MCEStockToolbar.png")));
-                //Log.Error("MCE Textures Loaded");
-            }
-            if (texture2 == null)
-            {
-                texture2 = new Texture2D(36, 36, TextureFormat.RGBA32, false);
-                texture2.LoadImage(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "MCERevert.png")));
-                //Log.Error("MCE Textures2 Loaded");
-            }           
-            else { /*Log.Info("MCE Textures Already Loaded"); */}
-           
-        }
-#endif
 
         public void loadFiles()
         {           
@@ -67,20 +48,38 @@ namespace MissionControllerEC
             //Log.Error("MCE Settings Loaded");
         }
 
-        public enum Modes2
+        private static void DestroyToolbarButton(ref ToolbarControl button)
         {
-            SANDBOX = 0,
-            CAREER = 1,
-            SCENARIO = 2,
-            SCENARIO_NON_RESUMABLE = 3,
-            SCIENCE_SANDBOX = 4,
-            MISSION = 5,
-            MISSION_BUILDER = 6
+            if (button != null)
+            {
+                Destroy(button);
+                button = null;
+            }
         }
+
+        public void MceDestroyButtons()
+        {
+            DestroyToolbarButton(ref toolbarControl_MCEButton);
+            DestroyToolbarButton(ref toolbarControl_MCERevert);
+            DestroyToolbarButton(ref toolbarControl_MCEEditor);
+        }
+
         public void MceCreateButtons()
         {
-            if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER || HighLogic.CurrentGame.Mode == Game.Modes.SCIENCE_SANDBOX)
+            if (HighLogic.CurrentGame != null &&
+                (HighLogic.CurrentGame.Mode == Game.Modes.CAREER || HighLogic.CurrentGame.Mode == Game.Modes.SCIENCE_SANDBOX))
             {
+                if (HighLogic.LoadedScene != GameScenes.SPACECENTER)
+                    DestroyToolbarButton(ref toolbarControl_MCEButton);
+
+                bool allowRevertButton = HighLogic.LoadedScene == GameScenes.FLIGHT &&
+                    HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCERevertAllow;
+                if (!allowRevertButton)
+                    DestroyToolbarButton(ref toolbarControl_MCERevert);
+
+                if (HighLogic.LoadedScene != GameScenes.EDITOR)
+                    DestroyToolbarButton(ref toolbarControl_MCEEditor);
+
                 if (HighLogic.LoadedScene == GameScenes.SPACECENTER && toolbarControl_MCEButton == null)
                 {
                     toolbarControl_MCEButton = gameObject.AddComponent<ToolbarControl>();
@@ -94,67 +93,67 @@ namespace MissionControllerEC
                         MODNAME);
                 }
 
-                if (HighLogic.LoadedScene == GameScenes.FLIGHT && toolbarControl_MCERevert == null && HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCERevertAllow)
+                if (allowRevertButton && toolbarControl_MCERevert == null)
                 {
                     toolbarControl_MCERevert = gameObject.AddComponent<ToolbarControl>();
                     toolbarControl_MCERevert.AddToAllToolbars(this.RevertPress,
-                        this.KillMCePopups,
+                        this.CloseRevertWindow,
                         ApplicationLauncher.AppScenes.FLIGHT,
                         MODID,
                          "MCEFlight_Button",
                          Path.Combine("Missioncontroller/PluginData/MCERevert"),
                          Path.Combine("Missioncontroller/PluginData/MCERevert-24"),
                         MODNAME);
+                }
 
-                    //Log.Error("creating MCERevert Buttons");
+                if (HighLogic.LoadedScene == GameScenes.EDITOR && toolbarControl_MCEEditor == null)
+                {
+                    toolbarControl_MCEEditor = gameObject.AddComponent<ToolbarControl>();
+                    toolbarControl_MCEEditor.AddToAllToolbars(this.OpenStageRecoveryEditor,
+                        this.CloseStageRecoveryEditor,
+                        ApplicationLauncher.AppScenes.VAB | ApplicationLauncher.AppScenes.SPH,
+                        MODID,
+                         "MCEEditor_Button",
+                         "Missioncontroller/PluginData/MCEStockToolbar",
+                         "Missioncontroller/PluginData/MCEStockToolbar-24",
+                        MODNAME);
                 }
-            } else
+            }
+            else
             {
-                if (toolbarControl_MCERevert != null)
-                {
-                    Destroy(toolbarControl_MCERevert);
-                    toolbarControl_MCERevert = null;
-                }
-                if (toolbarControl_MCEButton != null)
-                {
-                    Destroy(toolbarControl_MCEButton);
-                    toolbarControl_MCEButton = null;
-                }
+                MceDestroyButtons();
             }
         }
         private void MCEOn()
         {
             SaveInfo.GUIEnabled = true;
+            ContractBuilderWindow.Open(toolbarControl_MCEButton);
         }
 
         private void MCEOff()
         {
             SaveInfo.GUIEnabled = false;
+            ContractBuilderWindow.Close();
         }
 
-#if false
-        public void MceDestroyButtons()
+        internal void RevertPress()
         {
-            if (MCEButton != null)
-            {
-                ApplicationLauncher.Instance.RemoveModApplication(MCEButton);
-                //Log.Info("MCEButton Deleted With MCEDestroyButtons");
-            }           
-            if (MCERevert != null)
-            {
-                ApplicationLauncher.Instance.RemoveModApplication(MCERevert);
-                //Log.Info("MCERevert Deleted With MCEDestroyButtons");
-            }
-            else { /*Log.Info("MCE destroy buttons failed"); */}
+            RevertWindow.Open(toolbarControl_MCERevert);
         }
-#endif
-        public void GuiDestroy(Vector2 value, PopupDialog popupinfo)
-        {            
-            value = new Vector2(
-                ((Screen.width / 2) + popupinfo.RTrf.position.x) / Screen.width,
-                ((Screen.height / 2) + popupinfo.RTrf.position.y) / Screen.height);
-            //Log.Error("GuiDestroy Info Save as is:  " + value.ToString());
-           
+
+        internal void CloseRevertWindow()
+        {
+            RevertWindow.Close();
+        }
+
+        internal void OpenStageRecoveryEditor()
+        {
+            StageRecoveryEditorWindow.Open(toolbarControl_MCEEditor);
+        }
+
+        internal void CloseStageRecoveryEditor()
+        {
+            StageRecoveryEditorWindow.Close();
         }
 #endregion
 #region Methods Etc
@@ -197,160 +196,15 @@ namespace MissionControllerEC
         {
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
             {
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().RescueKerbalContracts && ContractSystem.ContractTypes.Contains(typeof(Contracts.Templates.RecoverAsset)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(Contracts.Templates.RecoverAsset));
-                        //Log.Info("Removed RescueKerbal Type Contracts from Gererating");
-                    }
-
-                    catch { /*Log.Error("could not run NoRescueKerbalContracts Returned Null");*/ }
-                }
-
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPExplorationContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.ExplorationContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.ExplorationContract));
-                        //Log.Info("Removed Exploration Type Contracts");
-                    }
-
-                    catch { Log.Error("could not run Exploration Contracts Returned Null"); }
-                }
-
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPCometGo && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.CometSampleContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.CometSampleContract));
-                        //Log.Info("Removed Comet Type Contracts");
-                    }
-
-                    catch { Log.Error("could not run Comet Contracts Returned Null"); }
-                }
-
-
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPSatelliteContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.SatelliteContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.SatelliteContract));
-                        //Log.Info("Removed FinePrint Satellite Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Satellite Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPBaseContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.BaseContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.BaseContract));
-                        //Log.Info("Removed FinePrint Satellite Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Satellite Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPStationContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.StationContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.StationContract));
-                        //Log.Info("Removed FinePrint Satellite Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Satellite Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPISRUContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.ISRUContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.ISRUContract));
-                        //Log.Info("Removed FinePrint Satellite Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Satellite Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPTouricsmContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.TourismContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.TourismContract));
-                        //Log.Info("Removed FinePrint Satellite Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Satellite Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPSurveyContracts && ContractSystem.ContractTypes.Contains(typeof(FinePrint.Contracts.SurveyContract)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(FinePrint.Contracts.SurveyContract));
-                        //Log.Info("Removed FinePrint Survey Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run FinePrint Survey Contracts Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().PartTestContracts && ContractSystem.ContractTypes.Contains(typeof(Contracts.Templates.PartTest)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(Contracts.Templates.PartTest));
-                        //Log.Info("Removed PartTest Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run NoPartTest Returned Null"); }
-                }
-                if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings2>().FPGrandTourContracts && ContractSystem.ContractTypes.Contains(typeof(Contracts.Templates.GrandTour)))
-                {
-                    try
-                    {
-                        ContractSystem.ContractTypes.Remove(typeof(Contracts.Templates.GrandTour));
-                        //Log.Info("Removed PartTest Type Contracts from Gererating");
-                    }
-
-                    catch { Log.Error("could not run NoPartTest Returned Null"); }
-                }
-                Log.Info("MCE Remove Contracts loaded");
+                ContractFilterManager.ResetForGameLoad();
+                Log.Info("MCE Contract filters applied");
             }
-            else { Log.Info("MCE Debug Log, No Contracts Loaded at this time, need Game Save Loaded"); }
-
-            
-        }
-        
-        public void GetRefundCost()
-        {            
-            vessel = FlightGlobals.ActiveVessel;
-            if (vessel == null || vessel.situation == Vessel.Situations.PRELAUNCH) { Log.Info("No Active vessel for Part Calculation"); }
             else
             {
-                foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
-                {
-                    float dryCost, fuelCost;
-                    ShipConstruction.GetPartCosts(pps, pps.partInfo, out dryCost, out fuelCost);
-                    dryCost = dryCost < 0 ? 0 : dryCost;
-                    fuelCost = fuelCost < 0 ? 0 : fuelCost;
-                    RevertTotal += dryCost + fuelCost;                   
-                }
-                if (vessel.situation == Vessel.Situations.ORBITING)
-                {
-                    Math.Round(RevertOrbit = RevertTotal / 85);
-                    Log.Info("Revert Orbit = " + RevertOrbit);
-                }
-                if (vessel.altitude <= 10000 & vessel.situation != Vessel.Situations.ORBITING)
-                {
-                    Math.Round(RevertAltitude = RevertTotal / 90);
-                    Log.Info("Revert Altitude Below 10k = " + RevertAltitude);
-                }
-                if (vessel.altitude > 10001 & vessel.situation != Vessel.Situations.ORBITING)
-                {
-                    Math.Round(RevertAltitude = RevertTotal / 95);
-                    Log.Info("Revert Altitude Above 10K = " + RevertAltitude);
-                }
+                Log.Info("MCE Debug Log, No Contracts Loaded at this time, need Game Save Loaded");
             }
-            Log.Info("Revert Cost Of Vessel Is " + RevertTotal);
         }
-
+        
         public void getSupplyList(bool stationOnly)
         {
             bool boolStation = stationOnly;
@@ -383,75 +237,6 @@ namespace MissionControllerEC
                 }
             }
         }
-
-        public void SendRevertMessage()
-        {
-            MessageSystem.Message m = new MessageSystem.Message("Revert Charges", "Your Charges For Using Revert System is\n\n" + "Altitude Charge: " + RevertAltitude + "\n\n" + "Orbit Charge: " + RevertOrbit + "\n\n" + " Veseel simulation Cost: " + RevertTotal + "\n\n" + "Total Charges: " + Math.Round(RevertAltitude + RevertOrbit + RevertTotal), MessageSystemButton.MessageButtonColor.ORANGE, MessageSystemButton.ButtonIcons.MESSAGE);
-            MessageSystem.Instance.AddMessage(m);
-
-        }
-
-        //public void GetEvaTypeKerbal()
-        //{
-        //    List<ProtoCrewMember> protoCrewMembers = FlightGlobals.ActiveVessel.GetVesselCrew();
-        //    foreach (Experience.ExperienceEffect exp in protoCrewMembers[0].experienceTrait.Effects)
-        //    {
-        //        if (exp.ToString() == "Experience.Effects.RepairSkill")
-        //        {
-        //            Log.Info("Current kerbal is a Engineer you have passed");
-        //        }
-        //        else
-        //        {
-        //            Log.Info("Current kerbal is NOT an Engineer you don't pass... Bad boy!");
-        //        }
-        //    }
-        //}
-        //public void SetVesselLaunchCurrentTime()
-        //{
-        //    Log.Info("Old LaunchTime was: " + Tools.ConvertDays(FlightGlobals.ActiveVessel.launchTime));
-        //    double currentTime = Planetarium.GetUniversalTime();
-        //    FlightGlobals.ActiveVessel.launchTime = currentTime;
-        //    Log.Info("New LaunchTime Is: " + Tools.ConvertDays(FlightGlobals.ActiveVessel.launchTime));
-        //}
-        public void GetContractList()
-        {
-            if (ContractSystem.Instance != null)
-            {
-                foreach (Contract cs in ContractSystem.Instance.ContractsFinished)
-                {
-                    Type test = cs.GetType();
-                    if (test.Name == "WorldFirstContract")
-                    {
-                        Debug.LogWarning(cs.Title);
-                    }                   
-                }
-
-            }
-            else
-            {
-                //Log.Info("Contract Instance Not found, list not loading");
-            }  
-            if (ProgressTracking.Instance != null)
-            {
-                
-            }         
-        }
-        //public void GetLongAndLat(Vessel v)
-        //{
-        //    double longitude;
-        //    double latitude;
-        //    longitude = v.longitude;
-        //    latitude = v.latitude;
-        //    Log.Error("Current longitude is " + longitude + " Current latitude is " + latitude);
-        //}
-        //public void setOrbitLandNodes()
-        //{
-        //    SaveInfo.OrbitNamesList.Add("Landing");
-        //    SaveInfo.OrbitNamesList.Add("Orbit");
-        //    SaveInfo.OrbitNamesList.Add("SubTraject");
-        //    SaveInfo.OrbitNamesList.Add("Flyby");
-
-        //}
 #endregion
     }
 

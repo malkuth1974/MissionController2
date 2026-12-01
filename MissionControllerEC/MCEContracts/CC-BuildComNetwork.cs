@@ -1,4 +1,5 @@
-﻿using Contracts;
+﻿using System;
+using Contracts;
 using KSP.Localization;
 using KSP.UI.Screens;
 using MissionControllerEC.MCEParameters;
@@ -11,7 +12,6 @@ namespace MissionControllerEC.MCEContracts
     public class BuildComNetwork : Contract
     {
         CelestialBody targetBody = null;
-        Settings settings = new Settings("Config.cfg");
         public double MinOrb, MaxOrb, contractAOP;
         public string ContractPlayerName;
         public string partName = "Repair Panel";
@@ -33,18 +33,22 @@ namespace MissionControllerEC.MCEContracts
 
                 return false;
             }
-            settings.Load();
             StartNetwork = SaveInfo.ComSatContractOn;
             if (!StartNetwork)
             {
                 return false;
             }
-            targetBody = FlightGlobals.Bodies[SaveInfo.comSatBodyName];
+            targetBody = Tools.GetSafeBody(SaveInfo.comSatBodyName);
+            if (targetBody == null)
+            {
+                return false;
+            }
+            SaveInfo.EnsureComSatDefaults();
             ContractPlayerName = SaveInfo.ComSatContractName;
-            MinOrb = SaveInfo.comSatminOrbital;
-            double minorb2 = SaveInfo.comSatmaxOrbital - 1000;
-            MaxOrb = SaveInfo.comSatmaxOrbital;
-            sattime = Tools.RandomNumber(1000,8000);
+            MinOrb = Math.Max(-90, Math.Min(90, SaveInfo.comSatminOrbital));
+            MaxOrb = Math.Max(targetBody.atmosphereDepth + 1000, SaveInfo.comSatmaxOrbital);
+            double minorb2 = Math.Max(targetBody.atmosphereDepth + 500, MaxOrb - 1000);
+            sattime = Tools.RandomNumber(1000, 8000);
             double timemultiplier = Tools.ConvertDays(sattime);
 
             this.Orbittime = this.AddParameter(new TimeCountdownOrbits(targetBody, sattime,true),null);
@@ -52,18 +56,21 @@ namespace MissionControllerEC.MCEContracts
             Orbittime.SetReputation(3, targetBody);
 
             this.AddParameter(new ApAOrbitGoal(targetBody, MaxOrb, "Equatorial"), null);
-            this.AddParameter(new PeAOrbitGoal(targetBody, minorb2, "Equatorail"), null);
+            this.AddParameter(new PeAOrbitGoal(targetBody, minorb2, "Equatorial"), null);
             this.AddParameter(new Inclination(targetBody, MinOrb), null);
             
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             if (parttechUnlock)
             {
-                this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                repairGoal.Optional = true;
+                repairGoal.SetFunds(15000f * payMult, targetBody);
             }
             this.AddParameter(new GetCrewCount(crewCount), null);
             base.SetExpiry(3f, 15f);
             base.SetDeadlineYears(1f, targetBody);
             base.SetReputation(25f, 40f, targetBody);
-            base.SetFunds(12000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);       
+            base.SetFunds(12000f * payMult, 75000f * payMult, 75000f * payMult, targetBody);       
                 return true;
         }
 
@@ -99,8 +106,11 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnOffered()
         {
-            MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + SaveInfo.ComSatContractName + "* Has been accepted, Please check mission control for Information.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
+            if (MessageSystem.Instance != null)
+            {
+                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
+                MessageSystem.Instance.AddMessage(m);
+            }
         }
 
         protected override void OnAccepted()

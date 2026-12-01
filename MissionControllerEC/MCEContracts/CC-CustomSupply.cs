@@ -17,7 +17,6 @@ namespace MissionControllerEC.MCEContracts
     #region Custom Supply Contract
     public class CustomSupply : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         public string vesselName, vesselId, ResourceName, ContractPlayerName;
         public bool StartSupply;
@@ -31,7 +30,6 @@ namespace MissionControllerEC.MCEContracts
             if (HighLogic.LoadedSceneIsFlight) { return false; }
             totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomSupply>().Count();
             TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomSupply>().Count();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
 
             if (totalContracts >= 1)
             {
@@ -42,15 +40,24 @@ namespace MissionControllerEC.MCEContracts
             {
                 return false;
             }
-            targetBody = FlightGlobals.Bodies[SaveInfo.SupplyBodyIDX];
+            SaveInfo.EnsureResourceSupplyDefaults();
+            targetBody = Tools.GetSafeBody(SaveInfo.SupplyBodyIDX);
             if (targetBody == null)
             {
-                targetBody = Planetarium.fetch.Home;
+                return false;
             }
             vesselName = SaveInfo.SupplyVesName;
             vesselId = SaveInfo.SupplyVesId;
+            if (string.IsNullOrEmpty(vesselId) || vesselId == "none" || vesselId == "None Loaded")
+            {
+                return false;
+            }
             ResourceName = SaveInfo.ResourceName;
-            resourcesAmount = SaveInfo.supplyAmount;
+            if (string.IsNullOrEmpty(ResourceName) || ResourceName == "None Loaded")
+            {
+                return false;
+            }
+            resourcesAmount = Math.Max(1.0, SaveInfo.supplyAmount);
 
             ContractPlayerName = SaveInfo.SupplyContractName;
 
@@ -79,7 +86,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetHashString()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000272") + " " + vesselName + " " + Localizer.Format("#autoLOC_MissionController2_1000273") + " " + targetBody + " " + Localizer.Format("#autoLOC_MissionController2_1000274") + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000272 = Supply your base or station (		// #autoLOC_MissionController2_1000273 = ) with supplies. Location is 		// #autoLOC_MissionController2_1000274 =  - Total Done: 
+            return Localizer.Format("#autoLOC_MissionController2_1000272") + " " + vesselName + " " + Localizer.Format("#autoLOC_MissionController2_1000273") + " " + targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000274") + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000272 = Supply your base or station (		// #autoLOC_MissionController2_1000273 = ) with supplies. Location is 		// #autoLOC_MissionController2_1000274 =  - Total Done: 
         }
         protected override string GetTitle()
         {
@@ -88,7 +95,7 @@ namespace MissionControllerEC.MCEContracts
         protected override string GetDescription()
         {
 
-            return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractDescription_Set") + " " + targetBody.name;
+            return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractDescription_Set") + " " + targetBody.bodyName;
         }
         protected override string GetNotes()
         {
@@ -100,8 +107,15 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnOffered()
         {
-            MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + SaveInfo.SupplyContractName + "* Has been accepted, Please check mission control for Information.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
+            if (MessageSystem.Instance != null)
+            {
+                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
+                MessageSystem.Instance.AddMessage(m);
+            }
+        }
+        protected override void OnAccepted()
+        {
+            SaveInfo.supplyContractOn = false;
         }
         protected override string MessageCompleted()
         {

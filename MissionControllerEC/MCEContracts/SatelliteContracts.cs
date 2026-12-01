@@ -16,7 +16,6 @@ namespace MissionControllerEC.MCEContracts
     public class MCE_Satellite_Contracts : Contract
     {
         #region fields
-        Settings st = new Settings("Config.cfg");
         //MissionControllerEC mc; // = new MissionControllerEC();
         CelestialBody targetBody = Planetarium.fetch.Home;            
         public int crewCount = 0, partAmount = 1, scipartamount = 1, scipartcount = 1, trackStationNumber = 0, PolarStationNumber = 0;
@@ -36,88 +35,77 @@ namespace MissionControllerEC.MCEContracts
 
         public  MCE_Satellite_Contracts()
         {
-#if false
-            mc = MissionControllerEC.Instance;
-            if (mc == null)
-            {
-                Log.Info("MCE_Satellite_Contracts allocating MissionControllerED");
-                mc = new MissionControllerEC();
-            }
-#endif
         }
 #region switch 1      
         public void SatTypeValue()
         {
-       
             switch (SaveInfo.SatelliteTypeChoice)
             {
                 case 0:
                     satType = "Communications";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000096");		// #autoLOC_MissionController2_1000096 = Communications link up will need this amount of time to Be established\n 
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000097") +		// #autoLOC_MissionController2_1000097 = Communications satellites provide a worldwide linkup of radio, telephone, and television. The first (Earth) communications satellite was Echo 1 ; launched in 1960, it was a large metallized 
-                              Localizer.Format("#autoLOC_MissionController2_1000098") +		// #autoLOC_MissionController2_1000098 = balloon that reflected radio signals striking it. This passive mode of operation quickly gave way to the active or repeater mode, in which complex electronic equipment aboard the satellite 
-                              Localizer.Format("#autoLOC_MissionController2_1000099");		// #autoLOC_MissionController2_1000099 = receives a signal from the earth, amplifies it, and transmits it to another point on the earth, in this case Kerbin.
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000100");		// #autoLOC_MissionController2_1000100 = You can set Satellite Type the frequency and module type in the editor with Tweak Sliders. Set these values before takeoff, They cannot be changed after the vessel is launched!\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000101") + 		// #autoLOC_MissionController2_1000101 = You must bring the satellite to the specified orbit(Below The ApA, And Above The PeA) with Module type And Frequency. Set your satellite values in the Editor before taking Off, 
-                               Localizer.Format("#autoLOC_MissionController2_1000102") + 		// #autoLOC_MissionController2_1000102 = Once you get to your assigned orbital height transmit the Data packet to customers to complete the objectives. Be warned, you only have 1 shot to send the packet. If it's incorrect, you will have to 
-                               Localizer.Format("#autoLOC_MissionController2_1000103");		// #autoLOC_MissionController2_1000103 = launch a new vessel
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000096");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000097") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000098") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000099");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000100");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000101") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000102") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000103");
                     break;
                 case 1:
                     satType = "Weather";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000104");		// #autoLOC_MissionController2_1000104 = To study our target weather patterns we need this amount of Obital time\n 
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000105") +		// #autoLOC_MissionController2_1000105 = Weather satellites, or meteorological satellites, provide kerbin scientist continuous, up-to-date information about large-scale atmospheric conditions such as cloud cover and temperature profiles. 
-                              Localizer.Format("#autoLOC_MissionController2_1000106") +		// #autoLOC_MissionController2_1000106 = Tiros 1, the first such (Earth) satellite, was launched in 1960; it transmitted infrared television pictures of the earth's cloud cover and was able to detect the development of hurricanes and to chart 
-                              "their paths.";
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000107");		// #autoLOC_MissionController2_1000107 = You can set set Satellite Type the frequency and module type in the editor with Tweak Sliders. Set these values before takeoff, They cannot be changed after the vessel is launched!\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000108") +		// #autoLOC_MissionController2_1000108 = You must bring the  satellite to the specified orbit (Below The ApA, And Above The PeA) with Module type And Frequency. Set your satellite values in the Editor before taking Off, 
-                               Localizer.Format("#autoLOC_MissionController2_1000109") +		// #autoLOC_MissionController2_1000109 = Once you get to your assigned orbital height transmit the Data packet to customers to complete the objectives. Be warned, you only have 1 shot to send the packet. If it's incorrect, you will have to 
-                               Localizer.Format("#autoLOC_MissionController2_1000110");		// #autoLOC_MissionController2_1000110 = launch a new vessel
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000104");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000105") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000106");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000107");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000108") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000109") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000110");
                     break;
                 case 2:
                     satType = "Navigational";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000111");		// #autoLOC_MissionController2_1000111 = To establish Naviagational aids we need this amount of time\n 
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000112") +		// #autoLOC_MissionController2_1000112 = Navigation satellites were developed primarily to satisfy the need for a navigation system that nuclear submarines could use to update their inertial navigation system. This led 
-                                Localizer.Format("#autoLOC_MissionController2_1000113") +		// #autoLOC_MissionController2_1000113 = the (Earth) U.S. navy to establish the Transit program in 1958; the system was declared operational in 1962 after the launch of Transit 5A. Transit satellites provided a constant signal by which 
-                                Localizer.Format("#autoLOC_MissionController2_1000114") +		// #autoLOC_MissionController2_1000114 = aircraft and ships could determine their positions with great accuracy.\n\n
-                                Localizer.Format("#autoLOC_MissionController2_1000115");		// #autoLOC_MissionController2_1000115 = In kerbin society these satellites help with the day to day needs of most travel options for kerbin Land, Sea, Air Based navigation.
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000117");		// #autoLOC_MissionController2_1000117 = You can set set Satellite Type the frequency and module type in the editor with Tweak Sliders. Set these values before takeoff, They cannot be changed after the vessel is launched!\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000118") +		// #autoLOC_MissionController2_1000118 = You must bring the satellite to the specified orbit (Below The ApA, And Above The PeA) with Module type And Frequency. Set your satellite values in the Editor before taking Off, 
-                               Localizer.Format("#autoLOC_MissionController2_1000119") +		// #autoLOC_MissionController2_1000119 = Once you get to your assigned orbital height transmit the Data packet to customers to complete the objectives. Be warned, you only have 1 shot to send the packet. If it's incorrect, you will have to 
-                               Localizer.Format("#autoLOC_MissionController2_1000120");		// #autoLOC_MissionController2_1000120 = launch a new vessel
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000111");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000112") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000113") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000114") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000115");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000117");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000118") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000119") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000120");
                     break;
                 case 3:
                     satType = "Research";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000121");		// #autoLOC_MissionController2_1000121 = Our research, test will take about this amount of time to complete\n 
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000122");		// #autoLOC_MissionController2_1000122 = Research satellites are designed to test different scientific studies while in the freedom of space. Away for the problems of Kerbin Ground studies
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000123");		// #autoLOC_MissionController2_1000123 = You can set set Satellite Type the frequency and module type in the editor with Tweak Sliders. Set these values before takeoff, They cannot be changed after the vessel is launched!\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000124") +		// #autoLOC_MissionController2_1000124 = You must bring the satellite to the specified orbit (Below The ApA, And Above The PeA) with Module type And Frequency. Set your satellite values in the Editor before taking Off, 
-                               Localizer.Format("#autoLOC_MissionController2_1000125") +		// #autoLOC_MissionController2_1000125 = Once you get to your assigned orbital height transmit the Data packet to customers to complete the objectives. Be warned, you only have 1 shot to send the packet. If it's incorrect, you will have to 
-                               Localizer.Format("#autoLOC_MissionController2_1000126");		// #autoLOC_MissionController2_1000126 = launch a new vessel
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000121");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000122");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000123");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000124") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000125") +
+                                     Localizer.Format("#autoLOC_MissionController2_1000126");
                     break;
                 case 4:
                     satType = "Network Communications";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000127");		// #autoLOC_MissionController2_1000127 = Establish communications network around Kerbin
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000128") +		// #autoLOC_MissionController2_1000128 = Launch 6 Communication satellites to orbit and build a satellite network that connects all the Ground stations around Kerbin. All 6 satellites have to be pointed at a certain Ground station to be counted 
-                        Localizer.Format("#autoLOC_MissionController2_1000129");		// #autoLOC_MissionController2_1000129 = as part of the network.\n\n It's possible to launch multiple satellites with one vessel. If you do this, be sure to not use Symmetry mode when adding the Satellite cores. If you use Symmetry mode the frequencies will all be set to the same thing when adjusting them!
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000130") +		// #autoLOC_MissionController2_1000130 = You have to launch 6 different satellites.  All 6 satellites have different frequencies.  But all other settings in the Satellite Cores are the same.  The Ground stations are connected by \n
-                                Localizer.Format("#autoLOC_MissionController2_1000131") +		// #autoLOC_MissionController2_1000131 = individual frequencies, and have been placed in order for easy access and completion\n\n
-                                Localizer.Format("#autoLOC_MissionController2_1000132") +		// #autoLOC_MissionController2_1000132 = PLEASE NOTE: There is no such thing as a KeoStationary Orbit around the polar regions, you won't be able to Keep  the lines of sight at all times with polar stations.  You can still connect to them \n
-                                Localizer.Format("#autoLOC_MissionController2_1000133");		// #autoLOC_MissionController2_1000133 = to finish the polar objectives.  Those objectives will remain locked and won't disconnect. Like the Equatorial Ground stations will.\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000134");		// #autoLOC_MissionController2_1000134 = Set up all satellite cores with right frequencies.  All cores have a different set of frequencies to adjust in each vessel.  Failure to do this will result in having to launch more vessels.
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000127");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000128") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000129");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000130") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000131") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000132") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000133");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000134");
                     break;
                 case 5:
                     satType = "Network Navigation System";
-                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000135");		// #autoLOC_MissionController2_1000135 = Establish navigation network around Kerbin
-                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000136") +		// #autoLOC_MissionController2_1000136 = Launch 6 Communication satellites to orbit and build a satellite network that connects all the Ground stations around Kerbin. All 6 satellites have to be pointed at a certain Ground station to be counted 
-                        Localizer.Format("#autoLOC_MissionController2_1000137");		// #autoLOC_MissionController2_1000137 = as part of the network.\n\n It's possible to launch multiple satellites with one vessel. If you do this, be sure to not use Symmetry mode when adding the Satellite cores. If you use Symmetry mode the frequencies will all be set to the same thing when adjusting them!
-                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000138") +		// #autoLOC_MissionController2_1000138 = You have to launch 6 different satellites.  All 6 satellites have different frequencies.  But all other settings in the Satellite Cores are the same.  The Ground stations are connected by \n
-                                Localizer.Format("#autoLOC_MissionController2_1000139") +		// #autoLOC_MissionController2_1000139 = individual frequencies, and have been placed in order for easy access and completion\n\n
-                                Localizer.Format("#autoLOC_MissionController2_1000140") +		// #autoLOC_MissionController2_1000140 = PLEASE NOTE: There is no such thing as a KeoStationary Orbit around the polar regions, you won't be able to Keep  the lines of sight at all times with polar stations.  You can still connect to them \n
-                                Localizer.Format("#autoLOC_MissionController2_1000141");		// #autoLOC_MissionController2_1000141 = to finish the polar objectives.  Those objectives will remain locked and won't disconnect. Like the Equatorial Ground stations will.\n\n
-                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000142");		// #autoLOC_MissionController2_1000142 = Set up all satellite cores with right frequencies.  All cores have a different set of frequencies to adjust in each vessel.  Failure to do this will result in having to launch more vessels.
+                    TOSName = Localizer.Format("#autoLOC_MissionController2_1000135");
+                    satStoryDef = Localizer.Format("#autoLOC_MissionController2_1000136") +
+                                  Localizer.Format("#autoLOC_MissionController2_1000137");
+                    contractNotes = Localizer.Format("#autoLOC_MissionController2_1000138") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000139") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000140") +
+                                    Localizer.Format("#autoLOC_MissionController2_1000141");
+                    contractSynops = Localizer.Format("#autoLOC_MissionController2_1000142");
                     break;
             }
-            
         }
 #endregion
 #region Switch 2
@@ -143,7 +131,7 @@ namespace MissionControllerEC.MCEContracts
                 case 4:
                     trackStationNumber = -164;
                     PolarStationNumber = 0;
-                    StationName = "Crator Station";
+                    StationName = "Crater Station";
                     break;
                 case 5:
                     trackStationNumber = 0;
@@ -192,18 +180,18 @@ namespace MissionControllerEC.MCEContracts
                 }
             }
             //Setting up the ground stations (random)
-            int stationNumber = SaveInfo.rnd.Next(1,4);
+            int stationNumber = SaveInfo.rnd.Next(1, 5);
             SetTrackStationNumber(stationNumber);
             MissionControllerEC.CheckRandomSatelliteContractTypes();
             
             //Just checking to make sure the player has the Tech to do these contracts.
             bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
             
-            // Setting up the Satellite types/Freq/Modules
+            // Setting up the Satellite types/Freq
             SatTypeValue();
             int frequencyTest = SaveInfo.rnd.Next(12, 40);
             frequency = (float)frequencyTest - .5f;
-            moduletype = SaveInfo.rnd.Next(1, 4);
+            moduletype = 1f;
 
             //Just the random seed number used for Orbits in fineprint.. Effects Random Nubmers for Altitudes...
             //Random Diffuculty for alltitude.
@@ -230,10 +218,10 @@ namespace MissionControllerEC.MCEContracts
                     o = FinePrint.Utilities.OrbitUtilities.GenerateOrbit(MissionSeed, targetBody, FinePrint.Utilities.OrbitType.POLAR, .4, 1, 1);
                     FinePrint.Utilities.OrbitUtilities.ValidateOrbit(MissionSeed, ref o, FinePrint.Utilities.OrbitType.POLAR, .1, 0);
 
-                    stationNumber = Tools.RandomNumber(5, 6);
+                    stationNumber = Tools.RandomNumber(5, 7);
                     SetTrackStationNumber(stationNumber);
                     this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.POLAR,o.inclination,o.eccentricity,o.semiMajorAxis,o.LAN,o.argumentOfPeriapsis,o.meanAnomalyAtEpoch,o.epoch, targetBody, 3), null);
-                    if (randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)  // We don't want a Ground station Parameter for anything other than Kerbin.  
+                    if (targetBody == Planetarium.fetch.Home)  // Ground stations only exist on Kerbin.
                     {
                         this.AddParameter(new GroundStationPostion(StationName, trackStationNumber, PolarStationNumber, frequency, true), null);
                     }
@@ -243,7 +231,7 @@ namespace MissionControllerEC.MCEContracts
                 {
                     //This is default Orbit that is Equatorial in nature. Uses default orbit and does not have to be rebuilt.  Repeats this pattern for all Satellite Types
                     this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.EQUATORIAL, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 4), null);
-                    if (randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)
+                    if (targetBody == Planetarium.fetch.Home)
                     {
                         this.AddParameter(new GroundStationPostion(StationName, trackStationNumber, PolarStationNumber, frequency, false), null);
                     }
@@ -283,10 +271,10 @@ namespace MissionControllerEC.MCEContracts
                 {
                     o = FinePrint.Utilities.OrbitUtilities.GenerateOrbit(MissionSeed, targetBody, FinePrint.Utilities.OrbitType.POLAR, .1, 0, 0);
                     FinePrint.Utilities.OrbitUtilities.ValidateOrbit(MissionSeed, ref o, FinePrint.Utilities.OrbitType.POLAR, .1, 0);
-                    stationNumber = Tools.RandomNumber(5, 6);
+                    stationNumber = Tools.RandomNumber(5, 7);
                     SetTrackStationNumber(stationNumber);
                     this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.POLAR, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 3), null);
-                    if (randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)
+                    if (targetBody == Planetarium.fetch.Home)
                     {
                         this.AddParameter(new GroundStationPostion(StationName, trackStationNumber, PolarStationNumber, frequency, true), null);
                     }
@@ -296,7 +284,7 @@ namespace MissionControllerEC.MCEContracts
                 {
                     
                     this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.EQUATORIAL, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 4), null);
-                    if (randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)
+                    if (targetBody == Planetarium.fetch.Home)
                     {
                         this.AddParameter(new GroundStationPostion(StationName, trackStationNumber, PolarStationNumber, frequency, false), null);
                     }
@@ -327,7 +315,7 @@ namespace MissionControllerEC.MCEContracts
                 }
                 this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency, moduletype, targetBody), null);
             }
-            else if (SaveInfo.SatelliteTypeChoice == 4 && randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)
+            else if (SaveInfo.SatelliteTypeChoice == 4 && targetBody == Planetarium.fetch.Home)
             {
                
                 SatTypeName = "Communication";              
@@ -347,7 +335,7 @@ namespace MissionControllerEC.MCEContracts
                 this.AddParameter(new GroundStationPostion("Heart Station", 106, 0, frequency + 2, false), null);
                 ContractParameter Network4 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 3, moduletype, targetBody), null);
                 Network4.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-                this.AddParameter(new GroundStationPostion("Crator Station", -164, 0, frequency + 3, false), null);
+                this.AddParameter(new GroundStationPostion("Crater Station", -164, 0, frequency + 3, false), null);
                 ContractParameter Network5 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 4, moduletype, targetBody), null);
                 Network5.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("North Pole Station", 0, 89, frequency + 4, true), null);
@@ -355,7 +343,7 @@ namespace MissionControllerEC.MCEContracts
                 Network6.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("South Pole Station", 0, -89, frequency + 5, true), null);
             }
-            else if (SaveInfo.SatelliteTypeChoice == 5 && randomTargetBody < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCESatOwPercentChance)
+            else if (SaveInfo.SatelliteTypeChoice == 5 && targetBody == Planetarium.fetch.Home)
             {
               
                 SatTypeName = "Navigation";
@@ -375,7 +363,7 @@ namespace MissionControllerEC.MCEContracts
                 this.AddParameter(new GroundStationPostion("Heart Station", 106, 0, frequency + 2, false), null);
                 ContractParameter Network4 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 3, moduletype, targetBody), null);
                 Network4.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-                this.AddParameter(new GroundStationPostion("Crator Station", -164, 0, frequency + 3,false), null);
+                this.AddParameter(new GroundStationPostion("Crater Station", -164, 0, frequency + 3,false), null);
                 ContractParameter Network5 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 4, moduletype, targetBody), null);
                 Network5.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("North Pole Station", 0, 89, frequency + 4, true), null);
@@ -389,9 +377,14 @@ namespace MissionControllerEC.MCEContracts
                 Debug.LogWarning("Failed to load satellite contracts on Generation");
                 return false;
             }            
-            if (parttechUnlock)
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            bool isComOrNavMission = SaveInfo.SatelliteTypeChoice == 0 || SaveInfo.SatelliteTypeChoice == 2 || SaveInfo.SatelliteTypeChoice == 4 || SaveInfo.SatelliteTypeChoice == 5;
+            bool repairEnabled = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings>().RepairContracts;
+            if (parttechUnlock && repairEnabled && isComOrNavMission)
             {
-                this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                repairGoal.Optional = true;
+                repairGoal.SetFunds(15000f * payMult, targetBody);
             }           
             if (HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().VesselMustSurvive == true)
             {
@@ -402,25 +395,25 @@ namespace MissionControllerEC.MCEContracts
             base.SetExpiry(3f, 10f);
             base.SetDeadlineYears(3f, targetBody);
 
-            // Simple Height check for Contract Payouts.  Sure I could do it better.. But it seems to work.
+            // Simple Height check for Contract Payouts.
             if (o.ApA < minSMA + 500000)
             {
-                base.SetFunds(2500 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 30000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 30000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                base.SetFunds(2500 * payMult, 30000 * payMult, 30000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 1of4");
             }
-            if (o.ApA > minSMA + 500000 && o.ApA < minSMA + 800000)
+            else if (o.ApA < minSMA + 800000)
             {
-                base.SetFunds(5500 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 65000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 65000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                base.SetFunds(5500 * payMult, 65000 * payMult, 65000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 2of4");
             }
-            if (o.ApA > minSMA + 800000 && o.ApA < minSMA + 2000000)
+            else if (o.ApA < minSMA + 2000000)
             {
-                base.SetFunds(10500 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000* HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                base.SetFunds(10500 * payMult, 75000 * payMult, 75000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 3of4");
             }
             else
-            {               
-                 base.SetFunds(12500 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 95000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 95000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+            {
+                base.SetFunds(12500 * payMult, 95000 * payMult, 95000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 4of4");
             }
 
@@ -465,7 +458,23 @@ namespace MissionControllerEC.MCEContracts
             SaveInfo.SatelliteContractModule = 0;
             SaveInfo.SatelliteContractFrequency = -1;
             //Log.Info("values for satellites have been reset");
-            return Localizer.Format("#autoLOC_MissionController2_1000147") + " " + satType + " " + Localizer.Format("#autoLOC_MissionController2_1000148") + " " + targetBody.bodyName;		// #autoLOC_MissionController2_1000147 = You have successfully delivered our 		// #autoLOC_MissionController2_1000148 =  satellite to orbit around 
+            string summary = Localizer.Format("#autoLOC_MissionController2_1000147") + " " + satType + " " + Localizer.Format("#autoLOC_MissionController2_1000148") + " " + targetBody.bodyName + ".";		// #autoLOC_MissionController2_1000147 = You have successfully delivered our 		// #autoLOC_MissionController2_1000148 =  satellite to orbit around 
+
+            if (frequency > 0f)
+            {
+                bool isNetwork = satType != null && satType.StartsWith("Network", StringComparison.OrdinalIgnoreCase);
+                string freqText = isNetwork
+                    ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}-{1:0.0}", frequency, frequency + 5f)
+                    : string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}", frequency);
+                summary += string.Format(System.Globalization.CultureInfo.InvariantCulture, "\n\nPayload: {0} | Frequency: {1}", SatTypeName, freqText);
+            }
+
+            if (this.GetParameter<GroundStationPostion>() != null && !string.IsNullOrEmpty(StationName) && StationName != "None")
+            {
+                summary += "\nGround Station: " + StationName;
+            }
+
+            return summary;
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -543,7 +552,6 @@ namespace MissionControllerEC.MCEContracts
 
     public class EarlyContracts : Contract
     {
-        Settings settings = new Settings("config.cfg");
         public int crew = 1;
         CelestialBody targetBody; 
         public string BiomeName;
@@ -570,7 +578,7 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }
             if (HighLogic.LoadedSceneIsFlight) { return false; }
-            BiomeNumber = Tools.RandomNumber(0, 8);
+            BiomeNumber = Tools.RandomNumber(0, 9);
             switch (BiomeNumber)
             {
                 case 0:

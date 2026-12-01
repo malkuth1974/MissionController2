@@ -17,11 +17,10 @@ namespace MissionControllerEC.MCEContracts
     #region Custom Crew Transfer Contract
     public class CustomCrewTransfer : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         public string vesselName, vesselId, ContractPlayerName;
         public bool Startcrewtrans;
-        public int crewAmount, totalContracts, TotalFinished;
+        public int crewAmount, touristCount, totalContracts, TotalFinished;
         public double crewTime;
         public string CTitle = "Supply your Station Or Base with ";
         ContractParameter ctrans1, ctrans2, ctrans3;
@@ -31,7 +30,6 @@ namespace MissionControllerEC.MCEContracts
             if (HighLogic.LoadedSceneIsFlight) { return false; }
             totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomCrewTransfer>().Count();
             TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomCrewTransfer>().Count();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
 
             if (totalContracts >= 1)
             {
@@ -43,15 +41,21 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }
 
-            targetBody = FlightGlobals.Bodies[SaveInfo.crewBodyIDX];
+            SaveInfo.EnsureCrewTransferDefaults();
+            targetBody = Tools.GetSafeBody(SaveInfo.crewBodyIDX);
             if (targetBody == null)
             {
-                targetBody = Planetarium.fetch.Home;
+                return false;
             }
             vesselName = SaveInfo.crewVesName;
             vesselId = SaveInfo.crewVesid;
-            crewAmount = SaveInfo.crewAmount;
-            crewTime = SaveInfo.crewTime;
+            if (string.IsNullOrEmpty(vesselId) || vesselId == "none" || vesselId == "None Loaded")
+            {
+                return false;
+            }
+            touristCount = SaveInfo.transferTouristTrue ? Math.Max(0, Math.Min(6, SaveInfo.transferTouristAmount)) : 0;
+            crewAmount = touristCount > 0 ? Math.Max(0, SaveInfo.crewAmount) : Math.Max(1, SaveInfo.crewAmount);
+            crewTime = Math.Max(0, SaveInfo.crewTime);
             double timemultiplier = Tools.ConvertDays(crewTime);
 
             ContractPlayerName = SaveInfo.crewTransferName;
@@ -64,7 +68,7 @@ namespace MissionControllerEC.MCEContracts
             ctrans2.SetReputation(3, targetBody);
             this.AddParameter(new GetCrewCount(crewAmount), null);
 
-            if (SaveInfo.transferTouristTrue == true)
+            if (touristCount > 0)
             {
                 SaveInfo.TourisNames2.Clear();
                 Tools.CivilianName2();
@@ -72,8 +76,7 @@ namespace MissionControllerEC.MCEContracts
 
                 foreach (string name in SaveInfo.TourisNames2)
                 {
-
-                    if (test <= SaveInfo.transferTouristAmount)
+                    if (test <= touristCount)
                     {
                         FinePrint.Contracts.Parameters.KerbalTourParameter Kerbaltour2 = new FinePrint.Contracts.Parameters.KerbalTourParameter(name, ProtoCrewMember.Gender.Female);
                         this.AddParameter(Kerbaltour2);
@@ -82,9 +85,7 @@ namespace MissionControllerEC.MCEContracts
                         Kerbaltour2.AddParameter(new LandOnBody(Planetarium.fetch.Home));
                         test++;
                     }
-
                 }
-
             }
 
             this.ctrans3 = this.AddParameter(new LandingParameters(Planetarium.fetch.Home, true), null);
@@ -108,7 +109,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnAccepted()
         {
-            Tools.SpawnCivilianKerbMCE2(SaveInfo.transferTouristAmount);
+            SaveInfo.crewContractOn = false;
+            if (touristCount > 0)
+                Tools.SpawnCivilianKerbMCE2(touristCount);
         }
         protected override void OnCancelled()
         {
@@ -139,7 +142,7 @@ namespace MissionControllerEC.MCEContracts
         protected override string GetDescription()
         {
 
-            return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractDescription_Set ");
+            return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractDescription_Set");
         }
         protected override string GetNotes()
         {
@@ -151,8 +154,11 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnOffered()
         {
-            MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + SaveInfo.crewTransferName + "* Has been accepted, Please check mission control for Information.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
+            if (MessageSystem.Instance != null)
+            {
+                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
+                MessageSystem.Instance.AddMessage(m);
+            }
         }
         protected override string MessageCompleted()
         {
@@ -169,6 +175,7 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref vesselId, "defaults", vesselId, "vesselid");
             Tools.ContractLoadCheck(node, ref ContractPlayerName, "Woops Defaults Loaded Error", ContractPlayerName, "contractplayername");
             Tools.ContractLoadCheck(node, ref crewAmount, 1, crewAmount, "crew");
+            Tools.ContractLoadCheck(node, ref touristCount, 0, touristCount, "touristcount");
             Tools.ContractLoadCheck(node, ref crewTime, 10000, crewTime, "time");
             Tools.ContractLoadCheck(node, ref CTitle, "Defaults Loaded Error", CTitle, "ctitle");
         }
@@ -181,6 +188,7 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("vesselid", vesselId);
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("crew", crewAmount);
+            node.AddValue("touristcount", touristCount);
             node.AddValue("time", crewTime);
             node.AddValue("ctitle", CTitle);
         }

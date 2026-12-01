@@ -1,66 +1,55 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 namespace MissionControllerEC
 {
     public static class SaveInfo
     {
-        public static Vector2 MainGUIWindowPos;
-        public static Vector2 CustomSatWindowPos;
-        public static Vector2 CustomTransWindowPos;
-        public static Vector2 CustomCrewTransWindowPos;
-        public static Vector2 DebugWindowPos;
-        public static Vector2 CustomLandingOrbitWinPos;
-        public static Vector2 CustomBuildStationWinPos;
-
         public static bool GUIEnabled;
 
         public static bool SatContractReady = false;
 
         public static bool ComSatContractOn = false;
-        public static double comSatmaxOrbital = 0;
+        public static double comSatmaxOrbital = 100000;
         public static double comSatminOrbital = 0;
-        public static string ComSatContractName = "None";
+        public static string ComSatContractName = "Custom ComSat Deployment";
         public static int comSatBodyName = 1;
 
         public static bool supplyContractOn = false;
-        public static int SupplyBodyIDX;
+        public static int SupplyBodyIDX = 1;
         public static string SupplyVesName = "None Loaded";
         public static string SupplyVesId = "None Loaded";
-        public static string ResourceName = "None Loaded";
-        public static string SupplyContractName = "uninitialized";
-        public static double supplyAmount = 0;
+        public static string ResourceName = "LiquidFuel";
+        public static string SupplyContractName = "Station Resupply Mission";
+        public static double supplyAmount = 500;
 
         public static string crewVesName = "none";
         public static string crewVesid = "none";
-        public static int crewBodyIDX;
+        public static int crewBodyIDX = 1;
         public static bool crewContractOn = false;
-        public static int crewAmount = 0;
-        public static double crewTime = 0;
+        public static int crewAmount = 1;
+        public static double crewTime = 21600;
         public static double sattime = 0;
-        public static string crewTransferName = "uninitialized";
+        public static string crewTransferName = "Station Crew Rotation";
         public static int transferTouristAmount = 0;
         public static bool transferTouristTrue = false;
-        public static string TransferCrewDesc = "uninitialized.";
+        public static string TransferCrewDesc = "Launch a crew vehicle to dock with the target station or base and complete the scheduled rotation.";
 
-        public static string LandingOrbitName = "uninitialized";
-        public static string LandingOrbitDesc = "uninitialized";
+        public static string LandingOrbitName = "Custom Exploration Mission";
+        public static string LandingOrbitDesc = "Fly a crewed spacecraft to the target body and complete the designated orbital or landing objectives.";
         public static int LandingOrbitIDX = 1;
-        public static bool IsOrbitOrLanding = false;
+        public static bool IsOrbitOrLanding = true;
         public static bool OrbitLandingOn = false;
         public static bool OrbitAllowCivs = false;
         public static int LandingOrbitCrew = 1;
         public static int LandingOrbitCivilians = 0;
 
-        public static string BuildSpaceStationName = "uninitialized";
+        public static string BuildSpaceStationName = "Orbital Station Construction";
         public static int BuildSpaceStationIDX = 1;
-        public static string BuildSpaceStationDesc = "uninitialized";
+        public static string BuildSpaceStationDesc = "Construct and place a new space station into orbit around the target body with sufficient crew capacity.";
         public static bool BuildSpaceStationOn = false;
-        public static int BuildSpaceStationCrewAmount = 1;
-
+        public static int BuildSpaceStationCrewAmount = 4;
 
         public static bool RepairContractGeneratedOn = false;
         public static bool RepairStationContractGeneratedOn = false;
@@ -76,84 +65,205 @@ namespace MissionControllerEC
         public static bool RoverLanded = false;
         public static string RoverName = "Rover Name";
         public static int RoverBody = 6;
-        public static string SatelliteConDesc = "uninitialized";
-        public static string ResourceTransferConDesc = "uninitialized";
+        public static string SatelliteConDesc = "Deploy a communications satellite into the requested orbit and inclination.";
+        public static string ResourceTransferConDesc = "Deliver the requested propellant or life-support resources to the target station or base.";
 
         public static List<string> TourisNames = new List<string>();
         public static List<string> TourisNames2 = new List<string>();
-        public static List<string> OrbitNamesList = new List<string>();
-
-        public static Dictionary<int, string> CustOrbLnd =
-            new Dictionary<int, string>();
 
         public static System.Random rnd = new System.Random();
 
-        const string CONTRACTDESCR = "Place Contract Description Here";
-        const string CONTRACTNAME = "Place Contract Name Here";
-
-        const string BUILDSPACESTATIONNAME = "Fill In Name Of Station";
-        const string BUILDSPACESTATIONDESCR = "Description of Mission";
-
-
-        const string NONE = "None";
-        public static bool ComSatValid { get { return (ComSatContractName != NONE && SatelliteConDesc != CONTRACTDESCR); } }
-        public static bool LandingOrbitValid { get { return LandingOrbitName != CONTRACTNAME && LandingOrbitDesc != CONTRACTDESCR; } }
-        public static bool BuildSpaceStationValid { get { return (BuildSpaceStationName != BUILDSPACESTATIONNAME && BuildSpaceStationDesc != BUILDSPACESTATIONDESCR); } }
-        public static bool ResourceSupplyValid {  get { return SupplyContractName != CONTRACTNAME && ResourceTransferConDesc != CONTRACTDESCR; } }
-        public static bool CrewTransferValid {  get { return crewTransferName != CONTRACTNAME && TransferCrewDesc != CONTRACTDESCR; } }
-        public static void InitSaveInfo()
+        private static readonly HashSet<string> PlaceholderValues = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            comSatmaxOrbital = 0;
+            "",
+            "None",
+            "none",
+            "uninitialized",
+            "uninitialized.",
+            "Place Contract Description Here",
+            "Place Contract Name Here",
+            "Fill In Name Of Station",
+            "Description of Mission",
+            "Place Title Here",
+            "Title Here",
+            "Place Description Here"
+        };
+
+        public static bool IsMissingText(string value)
+        {
+            return string.IsNullOrEmpty(value) || PlaceholderValues.Contains(value.Trim());
+        }
+
+        public static bool ComSatValid
+        {
+            get { return !string.IsNullOrWhiteSpace(ComSatContractName) && !string.IsNullOrWhiteSpace(SatelliteConDesc); }
+        }
+
+        public static bool LandingOrbitValid
+        {
+            get { return !string.IsNullOrWhiteSpace(LandingOrbitName) && !string.IsNullOrWhiteSpace(LandingOrbitDesc); }
+        }
+
+        public static bool BuildSpaceStationValid
+        {
+            get { return !string.IsNullOrWhiteSpace(BuildSpaceStationName) && !string.IsNullOrWhiteSpace(BuildSpaceStationDesc); }
+        }
+
+        public static bool ResourceSupplyValid
+        {
+            get
+            {
+                return !string.IsNullOrWhiteSpace(SupplyContractName)
+                    && !string.IsNullOrWhiteSpace(ResourceTransferConDesc)
+                    && !string.IsNullOrWhiteSpace(SupplyVesId)
+                    && SupplyVesId != "None Loaded"
+                    && SupplyVesId != "none"
+                    && supplyAmount >= 1;
+            }
+        }
+
+        public static bool CrewTransferValid
+        {
+            get
+            {
+                return !string.IsNullOrWhiteSpace(crewTransferName)
+                    && !string.IsNullOrWhiteSpace(TransferCrewDesc)
+                    && !string.IsNullOrWhiteSpace(crewVesid)
+                    && crewVesid != "none"
+                    && (crewAmount > 0 || (transferTouristTrue && transferTouristAmount > 0));
+            }
+        }
+
+        public static void EnsureComSatDefaults()
+        {
+            comSatBodyName = Tools.GetSafeBodyIndex(comSatBodyName);
+            CelestialBody body = Tools.GetSafeBody(comSatBodyName);
+            double minHeight = (body != null ? body.atmosphereDepth : 70000) + 1000;
+            if (comSatmaxOrbital < minHeight)
+                comSatmaxOrbital = minHeight + 29000;
+            comSatminOrbital = Math.Max(-90, Math.Min(90, comSatminOrbital));
+
+            if (IsMissingText(ComSatContractName))
+                ComSatContractName = (body != null ? body.bodyName + " " : "") + "ComSat Deployment";
+            if (IsMissingText(SatelliteConDesc))
+                SatelliteConDesc = "Deploy a communications satellite into the specified orbit around " + (body != null ? body.bodyName : "the target body") + ".";
+        }
+
+        public static void ResetComSatDefaults()
+        {
+            ComSatContractOn = false;
+            comSatBodyName = Planetarium.fetch != null ? Planetarium.fetch.Home.flightGlobalsIndex : 1;
+            CelestialBody body = Tools.GetSafeBody(comSatBodyName);
+            comSatmaxOrbital = (body != null ? body.atmosphereDepth : 70000) + 30000;
             comSatminOrbital = 0;
-            ComSatContractName = NONE;
-            SatelliteConDesc = CONTRACTDESCR;
+            ComSatContractName = (body != null ? body.bodyName + " " : "") + "ComSat Deployment";
+            SatelliteConDesc = "Deploy a communications satellite into the specified orbit around " + (body != null ? body.bodyName : "the target body") + ".";
+        }
 
-            comSatBodyName = 1;
+        public static void EnsureLandingOrbitDefaults()
+        {
+            LandingOrbitIDX = Tools.GetSafeBodyIndex(LandingOrbitIDX);
+            CelestialBody body = Tools.GetSafeBody(LandingOrbitIDX);
+            LandingOrbitCivilians = Math.Max(0, Math.Min(6, LandingOrbitCivilians));
+            LandingOrbitCrew = OrbitAllowCivs && LandingOrbitCivilians > 0
+                ? Math.Max(0, LandingOrbitCrew)
+                : Math.Max(1, LandingOrbitCrew);
 
-            //public static int SupplyBodyIDX;
-            SupplyVesName = "None Loaded";
-            SupplyVesId = "None Loaded";
-            ResourceName = "None Loaded";
-            SupplyContractName = CONTRACTNAME;
-            supplyAmount = 0;
+            if (IsMissingText(LandingOrbitName))
+                LandingOrbitName = (body != null ? body.bodyName + " " : "") + (IsOrbitOrLanding ? "Orbital Expedition" : "Surface Landing");
+            if (IsMissingText(LandingOrbitDesc))
+                LandingOrbitDesc = "Send a crewed vessel to " + (body != null ? body.bodyName : "the target body") + " and complete the mission objectives.";
+        }
 
-            crewVesName = "none";
-            crewVesid = "none";
-            //public static int crewBodyIDX;
-            crewAmount = 1;
-            crewTime = 0;
-            crewTransferName = CONTRACTNAME;
-            transferTouristAmount = 0;
-            TransferCrewDesc = CONTRACTDESCR;
-
-            LandingOrbitName = CONTRACTNAME;
-            LandingOrbitDesc = CONTRACTDESCR;
-            LandingOrbitIDX = 1;
-            IsOrbitOrLanding = false;
+        public static void ResetLandingOrbitDefaults()
+        {
             OrbitLandingOn = false;
+            LandingOrbitIDX = Planetarium.fetch != null ? Planetarium.fetch.Home.flightGlobalsIndex : 1;
+            IsOrbitOrLanding = true;
             OrbitAllowCivs = false;
             LandingOrbitCrew = 1;
             LandingOrbitCivilians = 0;
+            CelestialBody body = Tools.GetSafeBody(LandingOrbitIDX);
+            LandingOrbitName = (body != null ? body.bodyName + " " : "") + "Orbital Expedition";
+            LandingOrbitDesc = "Send a crewed vessel to " + (body != null ? body.bodyName : "the target body") + " and complete the mission objectives.";
+        }
 
-            BuildSpaceStationName = BUILDSPACESTATIONNAME;
-            BuildSpaceStationIDX = 1;
-            BuildSpaceStationDesc = BUILDSPACESTATIONDESCR;
+        public static void EnsureBuildSpaceStationDefaults()
+        {
+            BuildSpaceStationIDX = Tools.GetSafeBodyIndex(BuildSpaceStationIDX);
+            CelestialBody body = Tools.GetSafeBody(BuildSpaceStationIDX);
+            BuildSpaceStationCrewAmount = Math.Max(1, BuildSpaceStationCrewAmount);
+
+            if (IsMissingText(BuildSpaceStationName))
+                BuildSpaceStationName = (body != null ? body.bodyName + " " : "") + "Orbital Station";
+            if (IsMissingText(BuildSpaceStationDesc))
+                BuildSpaceStationDesc = "Launch and place a new space station around " + (body != null ? body.bodyName : "the target body") + ".";
+        }
+
+        public static void ResetBuildSpaceStationDefaults()
+        {
             BuildSpaceStationOn = false;
-            BuildSpaceStationCrewAmount = 1;
+            BuildSpaceStationIDX = Planetarium.fetch != null ? Planetarium.fetch.Home.flightGlobalsIndex : 1;
+            BuildSpaceStationCrewAmount = 4;
+            CelestialBody body = Tools.GetSafeBody(BuildSpaceStationIDX);
+            BuildSpaceStationName = (body != null ? body.bodyName + " " : "") + "Orbital Station";
+            BuildSpaceStationDesc = "Launch and place a new space station around " + (body != null ? body.bodyName : "the target body") + ".";
+        }
 
+        public static void EnsureCrewTransferDefaults()
+        {
+            crewBodyIDX = Tools.GetSafeBodyIndex(crewBodyIDX);
+            crewTime = Math.Max(0, crewTime);
+            transferTouristAmount = Math.Max(0, Math.Min(6, transferTouristAmount));
+            crewAmount = transferTouristTrue && transferTouristAmount > 0
+                ? Math.Max(0, crewAmount)
+                : Math.Max(1, crewAmount);
 
-            SatelliteTypeChoice = 0;
+            if (IsMissingText(crewTransferName) || string.Equals(crewTransferName, "crew transfer", StringComparison.OrdinalIgnoreCase))
+                crewTransferName = "Station Crew Rotation";
+            if (IsMissingText(TransferCrewDesc))
+                TransferCrewDesc = "Launch a crew transfer mission to dock with the selected station or base.";
+        }
 
+        public static void ResetCrewTransferDefaults()
+        {
+            crewContractOn = false;
+            crewAmount = 1;
+            crewTime = 21600;
+            transferTouristTrue = false;
+            transferTouristAmount = 0;
+            crewTransferName = "Station Crew Rotation";
+            TransferCrewDesc = "Launch a crew transfer mission to dock with the selected station or base.";
+        }
 
-            SatelliteContractType = "none";
-            SatelliteContractFrequency = -1;
-            SatelliteContractModule = 0;
-            SavedRoverLat = 0;
-            savedRoverLong = 0;
-            RoverName = "Rover Name";
-            RoverBody = 6;
-            ResourceTransferConDesc = CONTRACTDESCR;
+        public static void EnsureResourceSupplyDefaults(string fallbackResource = "LiquidFuel")
+        {
+            SupplyBodyIDX = Tools.GetSafeBodyIndex(SupplyBodyIDX);
+            supplyAmount = Math.Max(100, supplyAmount);
+            if (IsMissingText(ResourceName) || ResourceName == "None Loaded")
+                ResourceName = fallbackResource;
+            if (IsMissingText(SupplyContractName))
+                SupplyContractName = "Station Resupply Mission";
+            if (IsMissingText(ResourceTransferConDesc))
+                ResourceTransferConDesc = "Deliver the requested resources to the selected station or base.";
+        }
 
+        public static void ResetResourceSupplyDefaults(string defaultResource = "LiquidFuel")
+        {
+            supplyContractOn = false;
+            ResourceName = defaultResource;
+            supplyAmount = 500;
+            SupplyContractName = "Station Resupply Mission";
+            ResourceTransferConDesc = "Deliver the requested resources to the selected station or base.";
+        }
+
+        public static void InitSaveInfo()
+        {
+            ResetComSatDefaults();
+            ResetLandingOrbitDefaults();
+            ResetBuildSpaceStationDefaults();
+            ResetCrewTransferDefaults();
+            ResetResourceSupplyDefaults();
         }
     }
 }

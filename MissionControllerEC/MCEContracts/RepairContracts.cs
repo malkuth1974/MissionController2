@@ -17,7 +17,6 @@ namespace MissionControllerEC.MCEContracts
     #region Repair Goal Contract
     public class MCE_Repair_Goal : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         public int planetIDX = 1;
         public string vesselID, vesselName;
@@ -32,17 +31,22 @@ namespace MissionControllerEC.MCEContracts
 
         public void findVeselWithRepairPart()
         {
+            if (FlightGlobals.Vessels == null) return;
             foreach (Vessel vs in FlightGlobals.Vessels)
             {
+                if (vs == null || vs.protoVessel == null || vs.protoVessel.protoPartSnapshots == null || vs.mainBody == null)
+                    continue;
                 foreach (ProtoPartSnapshot p in vs.protoVessel.protoPartSnapshots)
                 {
+                    if (p == null || p.modules == null) continue;
                     foreach (ProtoPartModuleSnapshot m in p.modules)
                     {
-                        if (m.moduleName.Equals("RepairPanel"))
+                        if (m != null && m.moduleName.Equals("RepairPanel"))
                         {
                             if (vs.vesselType == VesselType.Probe)
                             {
-                                repairvesselList.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), vs.orbit.ApA, vs.mainBody.flightGlobalsIndex));
+                                double apA = vs.orbit != null ? vs.orbit.ApA : 0.0;
+                                repairvesselList.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex));
                                 Log.Info("Added Vessel " + vs.name + " To repair list for selection.");
                             }
                             else
@@ -111,25 +115,22 @@ namespace MissionControllerEC.MCEContracts
             switch (randomString)
             {
                 case 0:
-                    repairSynopsysText = "A section of the satellite has started to leak a small amount of fuel.  You are to EVA to the satellites repair panel and conduct repairs.";
+                    repairSynopsysText = "A section of the satellite has started to leak a small amount of fuel. EVA to the satellite's Repair Panel and seal the fault.";
                     break;
                 case 1:
-                    repairSynopsysText = "A small bus switch that controls the Satellites heating unit has malfunctioned.  EVA to the Repair Panel and try to bypass the switch with its backup.";
+                    repairSynopsysText = "A bus switch controlling the satellite's heating unit has malfunctioned. EVA to the Repair Panel and switch over to the backup circuit.";
                     break;
                 case 2:
-                    repairSynopsysText = "After launch of the satellite, ground control operators noticed a software glitch in the satellites operating system.  EVA to the Repair Panel to update the software.";
+                    repairSynopsysText = "Ground controllers detected a software glitch in the satellite's onboard computer. EVA to the Repair Panel to upload the patch.";
                     break;
                 case 3:
-                    repairSynopsysText = " A small fragment dislodged one of the solar panel housing units.  The solar panel is considered lost and needs to be disengaged from the satellite systems.  EVA to the Repair Panel to start repairs.";
+                    repairSynopsysText = "Debris damaged one of the solar array hinges, leaving it offline. EVA to the Repair Panel to isolate the damaged wing and rebalance power.";
                     break;
                 case 4:
-                    repairSynopsysText = "The port side ABS unit has malfunctioned on this satellite.  EVA to the Repair Panel and conduct repairs to replace the defective component.";
+                    repairSynopsysText = "The port attitude control unit has malfunctioned. EVA to the Repair Panel to recalibrate and bypass the faulty unit.";
                     break;
-                case 5:
-                    repairSynopsysText = "Ground control operators noticed that the pitch control of the satellite sometimes fires off for no reason.  Satellite TV users are getting upset that they are losing satellite reception.  EVA to the Repair Panel to correct the issue.";
-                    break;
-                case 6:
-                    repairSynopsysText = "Ground control operators noticed that the pitch control of the satellite sometimes fires off for no reason.  Satellite TV users are getting upset that they are losing satellite reception.  EVA to the Repair Panel to correct the issue.";
+                default:
+                    repairSynopsysText = "Ground control noticed spurious pitch-thruster firings disrupting satellite reception. EVA to the Repair Panel to correct the control fault.";
                     break;
             }
         }
@@ -164,8 +165,8 @@ namespace MissionControllerEC.MCEContracts
             if (randomChance < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEReapairPercent)
             { return false; }
             repairTextSelection();
-            targetBody = FlightGlobals.Bodies[planetIDX];
-            if (targetBody = null)
+            targetBody = Tools.GetSafeBody(planetIDX);
+            if (targetBody == null)
             {
                 targetBody = Planetarium.fetch.Home;
             }
@@ -257,7 +258,7 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref repairSynopsysText, "Synopsys Not Loaded", repairSynopsysText, "repairsynop");
-            targetBody = FlightGlobals.Bodies[planetIDX];
+            targetBody = Tools.GetSafeBody(planetIDX);
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -289,7 +290,6 @@ namespace MissionControllerEC.MCEContracts
     #region Repair Station Contract
     public class MCE_Repair_Station : Contract
     {
-        Settings st = new Settings("Config.cfg");
         CelestialBody targetBody = null;
         public int planetIDX = 1;
         public string vesselID;
@@ -305,17 +305,22 @@ namespace MissionControllerEC.MCEContracts
 
         public void findVeselWithRepairPartAndStation()
         {
+            if (FlightGlobals.Vessels == null) return;
             foreach (Vessel vs in FlightGlobals.Vessels)
             {
+                if (vs == null || vs.protoVessel == null || vs.protoVessel.protoPartSnapshots == null || vs.mainBody == null)
+                    continue;
                 foreach (ProtoPartSnapshot p in vs.protoVessel.protoPartSnapshots)
                 {
+                    if (p == null || p.modules == null) continue;
                     foreach (ProtoPartModuleSnapshot m in p.modules)
                     {
-                        if (m.moduleName.Equals("RepairPanel"))
+                        if (m != null && m.moduleName.Equals("RepairPanel"))
                         {
                             if (vs.vesselType == VesselType.Station)
                             {
-                                repairvesselListStations.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), vs.orbit.ApA, vs.mainBody.flightGlobalsIndex));
+                                double apA = vs.orbit != null ? vs.orbit.ApA : 0.0;
+                                repairvesselListStations.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex));
 
                             }
                             else
@@ -356,26 +361,25 @@ namespace MissionControllerEC.MCEContracts
             switch (randomString)
             {
                 case 0:
-                    stationRepSynopse = "A solar panel section overloaded last night.  We shut down a small area of the panel, but you need to reprogram the system to compensate for the new energy output.";
+                    stationRepSynopse = "A solar panel section overloaded last night. We isolated the damaged array, and we need you to reprogram the power bus to compensate.";
                     break;
                 case 1:
-                    stationRepSynopse = "The four Main Bus Switching Units (MBSUs), control the routing of power from the the solar array wings to the rest of Station " + vesselName + "." +
-                    " Yesterday MBSU-1, while still routing power correctly, ceased responding.  We need you to reset the system from the Repair Panel.";
+                    stationRepSynopse = "Main Bus Switching Unit MBSU-1 aboard " + vesselName + " ceased responding. EVA to the Repair Panel to reset the power routing system.";
                     break;
                 case 2:
-                    stationRepSynopse = "An incorrect command sequence caused the current altitude maintenance rocket control system to misfire during an altitude re-boost maneuver.  Fix the issue by using the Repair Panel outside.";
+                    stationRepSynopse = "An incorrect command sequence caused the altitude maintenance thrusters to misfire during a re-boost. Repair the controller via the Repair Panel.";
                     break;
                 case 3:
-                    stationRepSynopse = "There is a failure in Cooling Loop A (starboard side).  One of two external cooling loops failed, leaving the station with only half of its normal cooling capacity and zero redundancy in some systems.  The repair panel can be used to adjust for this issue and get the system back online.";
+                    stationRepSynopse = "Cooling Loop A (starboard side) has failed, halving station cooling capacity. Use the Repair Panel to rebalance thermal loops and restore redundancy.";
                     break;
                 case 4:
-                    stationRepSynopse = "A replacement sequential shunt unit (SSU) for a 3A power system needs to be powered up so it can start to help the station's power situation.  Conduct an EVA, locate the Repair Panel, and perform the operations.";
+                    stationRepSynopse = "A replacement sequential shunt unit (SSU) for Power Bus 3A needs to be initialized. EVA to the Repair Panel and bring the unit online.";
                     break;
                 case 5:
-                    stationRepSynopse = " You need to Replace a failed Space-to-Ground Transmitter Receiver Controller and the Mobile Base Camera Light Pan-Tilt Assembly near the Repair panel.  Conduct an EVA, locate the Repair Panel, and perform the repairs.";
+                    stationRepSynopse = "A Space-to-Ground Transmitter controller and camera pan-tilt assembly failed near the Repair Panel. Conduct an EVA and repair both systems.";
                     break;
-                case 6:
-                    stationRepSynopse = " fuel leak has been detected!  We have isolated the leak from Mission Control but the system needs recalibrated to return to normal operation.  Conduct an EVA, locate the Repair Panel, and fix the issue.";
+                default:
+                    stationRepSynopse = "A fuel leak has been isolated from Mission Control, but the feed lines must be recalibrated on-site via the Repair Panel.";
                     break;
             }
         }
@@ -402,8 +406,8 @@ namespace MissionControllerEC.MCEContracts
             findVeselWithRepairPartAndStation();
             chooseVesselRepairStationFromList();
             randomString = Tools.RandomNumber(0, 7);
-            targetBody = FlightGlobals.Bodies[planetIDX];
-            if (targetBody = null)
+            targetBody = Tools.GetSafeBody(planetIDX);
+            if (targetBody == null)
             {
                 targetBody = Planetarium.fetch.Home;
             }
@@ -416,7 +420,7 @@ namespace MissionControllerEC.MCEContracts
             { return false; }
             repairStationSelect();
 
-            this.AddParameter(new EvaGoal(FlightGlobals.Bodies[planetIDX]), null);
+            this.AddParameter(new EvaGoal(targetBody), null);
             this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName), null);
             repairgoal2.SetFunds(2000, targetBody);
             repairgoal2.SetReputation(10, targetBody);
@@ -448,17 +452,19 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetDescription()
         {
-            //those 3 strings appear to do nothing
-            return "Space Station " + vesselName + " is experiencing issues and needs attention.  You are to conduct an EVA, locate the Repair Panel, and perform repairs to resolve the issues.\n\n" +
-                "How To Conduct Repairs:\n\n" +
-                "1. You need an Engineer kerbal to conduct repairs.\n2. Conduct an EVA." +
-                "3. Go to the nearest Repair Panel and Open the Repair Panel and Select Test System.\n5. Once system is tested and passes, select Repair. All done!";
+            return "Space Station " + vesselName + " is experiencing system issues and needs an on-site EVA repair.\n\n" +
+                "How to conduct repairs:\n" +
+                "1. Send an Engineer Kerbal.\n" +
+                "2. Conduct an EVA and move close to the Repair Panel.\n" +
+                "3. Open the Repair Panel door and run Engineer CheckSystems.\n" +
+                "4. Complete the diagnostic test, then click Start Repairs.";
         }
         protected override string GetNotes()
         {
-            return "How To Conduct Repairs:\n\n" +
-                "1. You need an Engineer to conduct repairs.\n2. Conduct an EVA.\n" +
-                "3. Go to the nearest Repair Panel and Open the Repair Panel and Select Test System.\n5. Once system is tested and passes, select Repair. All done!";
+            return "How to conduct repairs:\n" +
+                "1. Send an Engineer Kerbal.\n" +
+                "2. EVA to the Repair Panel and click Open Door.\n" +
+                "3. Run Engineer CheckSystems, complete the test, then click Start Repairs.";
         }
         protected override string GetSynopsys()
         {
@@ -481,7 +487,7 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref stationRepSynopse, "Synopse Not loaded", stationRepSynopse, "stationsynop");
-            targetBody = FlightGlobals.Bodies[planetIDX];
+            targetBody = Tools.GetSafeBody(planetIDX);
         }
         protected override void OnSave(ConfigNode node)
         {

@@ -1,0 +1,1211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KSP.Localization;
+using KSP.UI.Screens;
+using MissionControllerEC.PartModules;
+using UnityEngine;
+
+namespace MissionControllerEC
+{
+    internal enum RecoveryMethod
+    {
+        None = 0,
+        Parachute = 1,
+        PoweredLanding = 2
+    }
+
+    internal struct RequirementItem
+    {
+        public string Label;
+        public string Detail;
+        public bool IsMet;
+    }
+
+    internal class StageRecoveryProgression
+    {
+        public int VabLevel;
+        public int VabMaxLevel;
+        public int PadLevel;
+        public int PadMaxLevel;
+        public int TrackingLevel;
+        public int TrackingMaxLevel;
+        public int RecoveryTechScore;
+        public int MaxTechScore;
+
+        public bool ParachuteUnlocked;
+        public bool PoweredUnlocked;
+        public bool OrbitalDeorbitUnlocked;
+
+        public readonly List<RequirementItem> ParachuteRequirements = new List<RequirementItem>();
+        public readonly List<RequirementItem> PoweredRequirements = new List<RequirementItem>();
+        public readonly List<RequirementItem> OrbitalRequirements = new List<RequirementItem>();
+        public readonly List<RequirementItem> BonusTechItems = new List<RequirementItem>();
+    }
+
+    internal class StageSnapshot
+    {
+        public string StageLabel;
+        public int StageNumber;
+        public int PartCount;
+        public double DryMassTons;
+        public double FuelMassTons;
+        public double TotalMassTons => DryMassTons + FuelMassTons;
+        public double DryCost;
+        public double FuelCost;
+        public double GrossValue => DryCost + FuelCost;
+
+        public int ParachuteCount;
+        public double TotalChuteCapacityTons;
+
+        public bool HasProbeCore;
+        public int LandingLegCount;
+        public int ControllableEngineCount;
+        public double TotalEngineThrustKn;
+        public double WeightedIspSec;
+        public double EngineFuelMassTons;
+        public double MaxEngineFuelMassTons;
+        public double DistanceFromKscKm;
+        public bool IsHomeBody = true;
+
+        public bool IsOrbitalReentry;
+        public double DeorbitDeltaV;
+        public bool AutoDeorbitArmed;
+        public readonly List<MCEStageRecoveryTag> EditorTagModules = new List<MCEStageRecoveryTag>();
+    }
+
+    internal class StageRecoveryAssessment
+    {
+        public StageSnapshot Snapshot;
+        public RecoveryMethod SelectedMethod;
+        public string MethodLabel;
+        public string StatusReason;
+
+        public double TerminalVelocityMs;
+        public double LandingTwr;
+        public double AvailableDeltaV;
+        public double RequiredDeltaV = 300.0;
+        public double MinFuelReservePercent;
+
+        public bool CanAttemptParachute;
+        public bool CanAttemptPowered;
+        public double ParachuteReliabilityPct;
+        public double PoweredReliabilityPct;
+        public double ActiveReliabilityPct;
+
+        public double RecoveryTransportFee;
+        public double ManpowerFee;
+        public double CleanupAndSafetyFee;
+        public double RefurbishmentFee;
+        public double TotalCharges => RecoveryTransportFee + ManpowerFee + CleanupAndSafetyFee + RefurbishmentFee;
+        public double EstimatedNetRecovery;
+        public double FailureCleanupFee;
+    }
+
+    /// <summary>
+    /// Shared calculation engine for both the HAB (VAB) Stage Recovery Planner
+    /// and automatic Flight atmospheric stage recovery via onVesselWillDestroy.
+    /// </summary>
+    internal static class StageRecoveryEngine
+    {
+        private const double KerbinSurfaceGravity = 9.81;
+        private const double StandardGravity = 9.80665;
+        private const double SafeTerminalVelocityMs = 7.5;
+        private const double MaxSurvivableTerminalVelocityMs = 11.5;
+        private const double MinPoweredTwr = 1.15;
+        private const double RequiredPoweredDeltaV = 300.0;
+        private const double OrbitalLandingReserveDeltaV = 350.0;
+        private const double TargetReentryPeriapsisMeters = 20000.0;
+        private const double EstimatedLkoDeorbitDeltaV = 60.0;
+
+        private static readonly HashSet<Guid> IgnoredVesselIds = new HashSet<Guid>();
+        private static readonly HashSet<Guid> ProcessedVesselIds = new HashSet<Guid>();
+
+        private static readonly string[] ParachuteRequiredTechs = { "start", "survivability" };
+        private static readonly string[] PoweredRequiredTechs = { "heavyRocketry", "landing", "advFlightControl" };
+        private static readonly string[] BonusTechNodes =
+        {
+            "stability",
+            "flightControl",
+            "advRocketry",
+            "advLanding",
+            "heavyLanding",
+            "heavierRocketry",
+            "unmannedTech",
+            "specializedControl"
+        };
+
+        internal static void MarkVesselIgnored(Vessel vessel)
+        {
+            if (vessel != null)
+                IgnoredVesselIds.Add(vessel.id);
+        }
+
+        internal static void ResetFlightTracking()
+        {
+            IgnoredVesselIds.Clear();
+            ProcessedVesselIds.Clear();
+        }
+
+        internal static StageRecoveryProgression GetProgressionStatus()
+        {
+            StageRecoveryProgression prog = new StageRecoveryProgression();
+
+            prog.VabMaxLevel = GetMaxFacilityLevels(SpaceCenterFacility.VehicleAssemblyBuilding, "SpaceCenter/VehicleAssemblyBuilding");
+            prog.PadMaxLevel = GetMaxFacilityLevels(SpaceCenterFacility.LaunchPad, "SpaceCenter/LaunchPad");
+            prog.TrackingMaxLevel = GetMaxFacilityLevels(SpaceCenterFacility.TrackingStation, "SpaceCenter/TrackingStation");
+
+            float vabNorm = GetNormalizedFacilityLevel(SpaceCenterFacility.VehicleAssemblyBuilding, "SpaceCenter/VehicleAssemblyBuilding");
+            float padNorm = GetNormalizedFacilityLevel(SpaceCenterFacility.LaunchPad, "SpaceCenter/LaunchPad");
+            float trkNorm = GetNormalizedFacilityLevel(SpaceCenterFacility.TrackingStation, "SpaceCenter/TrackingStation");
+
+            prog.VabLevel = NormalizedToLevel(vabNorm, prog.VabMaxLevel);
+            prog.PadLevel = NormalizedToLevel(padNorm, prog.PadMaxLevel);
+            prog.TrackingLevel = NormalizedToLevel(trkNorm, prog.TrackingMaxLevel);
+
+            bool isSandbox = HighLogic.CurrentGame == null || HighLogic.CurrentGame.Mode == Game.Modes.SANDBOX;
+            if (isSandbox)
+            {
+                prog.VabLevel = prog.VabMaxLevel;
+                prog.PadLevel = prog.PadMaxLevel;
+                prog.TrackingLevel = prog.TrackingMaxLevel;
+            }
+
+            // Parachute Requirements: VAB >= 2, LaunchPad >= 2, first 2 parachute tiers
+            bool vab2 = prog.VabLevel >= Math.Min(2, prog.VabMaxLevel);
+            bool pad2 = prog.PadLevel >= Math.Min(2, prog.PadMaxLevel);
+            prog.ParachuteRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("VAB (HAB) Level {0}/{1}", prog.VabLevel, prog.VabMaxLevel),
+                Detail = "Requires Level 2+ for recovery staging & crane support",
+                IsMet = vab2
+            });
+            prog.ParachuteRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("LaunchPad Level {0}/{1}", prog.PadLevel, prog.PadMaxLevel),
+                Detail = "Requires Level 2+ for booster recovery operations",
+                IsMet = pad2
+            });
+
+            bool chuteTechOk = true;
+            foreach (string techId in ParachuteRequiredTechs)
+            {
+                bool unlocked = IsTechAvailable(techId, isSandbox);
+                if (!unlocked) chuteTechOk = false;
+                prog.ParachuteRequirements.Add(new RequirementItem
+                {
+                    Label = "Tech: " + GetTechDisplayTitle(techId),
+                    Detail = techId == "start" ? "Tier 1 Parachutes (Mk16)" : "Tier 2 Parachutes (Mk2-R / Mk12-R)",
+                    IsMet = unlocked
+                });
+            }
+            prog.ParachuteUnlocked = vab2 && pad2 && chuteTechOk;
+
+            // Powered (SpaceX) Requirements: Final VAB, Final LaunchPad, bigger engines + landing legs + guidance
+            bool vabFinal = prog.VabLevel >= prog.VabMaxLevel;
+            bool padFinal = prog.PadLevel >= prog.PadMaxLevel;
+            prog.PoweredRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("VAB (HAB) Final Level {0}/{1}", prog.VabLevel, prog.VabMaxLevel),
+                Detail = "Requires Final Level VAB for propulsive booster refurbishment",
+                IsMet = vabFinal
+            });
+            prog.PoweredRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("LaunchPad Final Level {0}/{1}", prog.PadLevel, prog.PadMaxLevel),
+                Detail = "Requires Final Level Pad & Drone-Ship integration",
+                IsMet = padFinal
+            });
+
+            bool poweredTechOk = true;
+            foreach (string techId in PoweredRequiredTechs)
+            {
+                bool unlocked = IsTechAvailable(techId, isSandbox);
+                if (!unlocked) poweredTechOk = false;
+                string detail = techId == "heavyRocketry"
+                    ? "Heavy Booster Engines"
+                    : techId == "landing"
+                        ? "Landing Legs (LT-1) & Recovery Gear"
+                        : "Automated Guidance & Telemetry";
+                prog.PoweredRequirements.Add(new RequirementItem
+                {
+                    Label = "Tech: " + GetTechDisplayTitle(techId),
+                    Detail = detail,
+                    IsMet = unlocked
+                });
+            }
+            prog.PoweredUnlocked = vabFinal && padFinal && poweredTechOk;
+
+            // Orbital 2nd-Stage Auto-Deorbit Requirements: Radar Center (Tracking Station) Level 3/3 + Unmanned Tech + a landing method
+            bool trackingFinal = prog.TrackingLevel >= prog.TrackingMaxLevel;
+            bool unmannedTechOk = IsTechAvailable("unmannedTech", isSandbox);
+            bool anyTouchdownUnlocked = prog.ParachuteUnlocked || prog.PoweredUnlocked;
+
+            prog.OrbitalRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("Tracking Station (Radar Center) Final Level {0}/{1}", prog.TrackingLevel, prog.TrackingMaxLevel),
+                Detail = "Requires Level 3/3 Radar Center for orbital de-orbit telemetry & guidance",
+                IsMet = trackingFinal
+            });
+            prog.OrbitalRequirements.Add(new RequirementItem
+            {
+                Label = "Tech: " + GetTechDisplayTitle("unmannedTech"),
+                Detail = "Autonomous orbital de-orbit flight computer",
+                IsMet = unmannedTechOk
+            });
+            prog.OrbitalRequirements.Add(new RequirementItem
+            {
+                Label = "Touchdown Recovery Method Unlocked",
+                Detail = "Requires Parachute or Powered Landing unlocked for atmospheric touchdown",
+                IsMet = anyTouchdownUnlocked
+            });
+            prog.OrbitalDeorbitUnlocked = trackingFinal && unmannedTechOk && anyTouchdownUnlocked;
+
+            // Bonus science progression score
+            prog.MaxTechScore = BonusTechNodes.Length;
+            foreach (string techId in BonusTechNodes)
+            {
+                bool unlocked = IsTechAvailable(techId, isSandbox);
+                if (unlocked) prog.RecoveryTechScore++;
+                prog.BonusTechItems.Add(new RequirementItem
+                {
+                    Label = "Bonus Tech: " + GetTechDisplayTitle(techId),
+                    Detail = "Improves automated landing reliability",
+                    IsMet = unlocked
+                });
+            }
+
+            return prog;
+        }
+
+        private static int GetMaxFacilityLevels(SpaceCenterFacility facility, string facilityId)
+        {
+            // Stock KSP facilities have 3 tiers (Lv 1..3), while GetFacilityLevelCount can report
+            // 1 or 2 when facility GameObjects aren't loaded in the Editor/Flight scenes.
+            int countByEnum = ScenarioUpgradeableFacilities.GetFacilityLevelCount(facility);
+            int countById = ScenarioUpgradeableFacilities.GetFacilityLevelCount(facilityId);
+            int maxCount = Math.Max(countByEnum, countById);
+            return Math.Max(3, maxCount);
+        }
+
+        private static float GetNormalizedFacilityLevel(SpaceCenterFacility facility, string facilityId)
+        {
+            float level = ScenarioUpgradeableFacilities.GetFacilityLevel(facility);
+            level = Mathf.Max(level, ScenarioUpgradeableFacilities.GetFacilityLevel(facilityId));
+
+            ScenarioUpgradeableFacilities.ProtoUpgradeable proto;
+            if (ScenarioUpgradeableFacilities.protoUpgradeables != null &&
+                ScenarioUpgradeableFacilities.protoUpgradeables.TryGetValue(facilityId, out proto) &&
+                proto != null)
+            {
+                level = Mathf.Max(level, proto.GetLevel());
+                if (proto.configNode != null && proto.configNode.HasValue("lvl"))
+                {
+                    float cfgLvl;
+                    if (float.TryParse(
+                        proto.configNode.GetValue("lvl"),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out cfgLvl))
+                    {
+                        level = Mathf.Max(level, cfgLvl);
+                    }
+                }
+            }
+
+            return Mathf.Clamp01(level);
+        }
+
+        private static int NormalizedToLevel(float normalized, int maxLevel)
+        {
+            if (maxLevel <= 1)
+                return 1;
+
+            int level = (int)Math.Round(normalized * (maxLevel - 1), MidpointRounding.AwayFromZero) + 1;
+            return Math.Max(1, Math.Min(maxLevel, level));
+        }
+
+        private static bool IsTechAvailable(string techId, bool isSandbox)
+        {
+            if (isSandbox || ResearchAndDevelopment.Instance == null)
+                return true;
+
+            return ResearchAndDevelopment.GetTechnologyState(techId) == RDTech.State.Available;
+        }
+
+        private static string GetTechDisplayTitle(string techId)
+        {
+            if (ResearchAndDevelopment.Instance != null)
+            {
+                string title = ResearchAndDevelopment.GetTechnologyTitle(techId);
+                if (!string.IsNullOrEmpty(title))
+                    return Localizer.Format(title);
+            }
+
+            switch (techId)
+            {
+                case "start": return "Start";
+                case "survivability": return "Survivability";
+                case "heavyRocketry": return "Heavy Rocketry";
+                case "heavierRocketry": return "Heavier Rocketry";
+                case "landing": return "Landing";
+                case "advLanding": return "Advanced Landing";
+                case "heavyLanding": return "Heavy Landing";
+                case "advFlightControl": return "Advanced Flight Control";
+                case "unmannedTech": return "Unmanned Tech";
+                case "specializedControl": return "Specialized Control";
+                default: return techId;
+            }
+        }
+
+        internal static double CalculateDeorbitDeltaV(Orbit orbit, CelestialBody body)
+        {
+            if (orbit == null || body == null || orbit.eccentricity >= 1.0 || orbit.semiMajorAxis <= 0.0)
+                return EstimatedLkoDeorbitDeltaV;
+
+            double targetPeR = body.Radius + TargetReentryPeriapsisMeters;
+            if (orbit.PeR <= targetPeR)
+                return 0.0;
+
+            double rAp = Math.Max(body.Radius + 1000.0, orbit.ApR);
+            double mu = body.gravParameter;
+            double vAp = Math.Sqrt(Math.Max(0.0, mu * ((2.0 / rAp) - (1.0 / orbit.semiMajorAxis))));
+            double newA = (rAp + targetPeR) * 0.5;
+            double vNew = Math.Sqrt(Math.Max(0.0, mu * ((2.0 / rAp) - (1.0 / newA))));
+            return Math.Max(15.0, Math.Round(vAp - vNew, 1));
+        }
+
+        internal static StageRecoveryAssessment AnalyzeSnapshot(
+            StageSnapshot snap,
+            StageRecoveryProgression prog,
+            double surfaceGravity = KerbinSurfaceGravity)
+        {
+            double requiredPoweredDv = snap.IsOrbitalReentry
+                ? snap.DeorbitDeltaV + OrbitalLandingReserveDeltaV
+                : RequiredPoweredDeltaV;
+
+            StageRecoveryAssessment result = new StageRecoveryAssessment
+            {
+                Snapshot = snap,
+                RequiredDeltaV = requiredPoweredDv
+            };
+
+            if (snap.ParachuteCount > 0 && snap.TotalChuteCapacityTons > 0)
+            {
+                result.TerminalVelocityMs = 7.0 * Math.Sqrt(snap.TotalMassTons / snap.TotalChuteCapacityTons);
+            }
+            else
+            {
+                result.TerminalVelocityMs = 999.0;
+            }
+
+            if (snap.TotalEngineThrustKn > 0 && snap.TotalMassTons > 0)
+            {
+                result.LandingTwr = snap.TotalEngineThrustKn / (snap.TotalMassTons * surfaceGravity);
+            }
+
+            if (snap.WeightedIspSec > 0 && snap.DryMassTons > 0 && snap.EngineFuelMassTons > 0)
+            {
+                double massWithLandingFuel = snap.DryMassTons + snap.EngineFuelMassTons;
+                result.AvailableDeltaV = snap.WeightedIspSec * StandardGravity * Math.Log(massWithLandingFuel / snap.DryMassTons);
+            }
+
+            bool hasPoweredHardware = snap.HasProbeCore && snap.LandingLegCount > 0 && snap.ControllableEngineCount > 0;
+            double minCalcDv = requiredPoweredDv;
+            if (snap.ParachuteCount > 0 && (!prog.PoweredUnlocked || !hasPoweredHardware))
+                minCalcDv = snap.IsOrbitalReentry ? snap.DeorbitDeltaV : 0.0;
+
+            if (snap.WeightedIspSec > 0 && snap.DryMassTons > 0 && snap.MaxEngineFuelMassTons > 0 && minCalcDv > 0)
+            {
+                double neededPropMass = snap.DryMassTons * (Math.Exp(minCalcDv / (snap.WeightedIspSec * StandardGravity)) - 1.0);
+                result.MinFuelReservePercent = Math.Min(100.0, Math.Max(0.0, (neededPropMass / snap.MaxEngineFuelMassTons) * 100.0));
+            }
+
+            double orbitalPenalty = snap.IsOrbitalReentry ? 4.0 : 0.0;
+            bool orbitalGateOk = !snap.IsOrbitalReentry ||
+                                 (prog.OrbitalDeorbitUnlocked &&
+                                  snap.HasProbeCore &&
+                                  snap.ControllableEngineCount > 0 &&
+                                  result.AvailableDeltaV >= snap.DeorbitDeltaV);
+
+            // Parachute reliability (capped lower than Powered landing)
+            if (snap.ParachuteCount > 0 && result.TerminalVelocityMs <= MaxSurvivableTerminalVelocityMs)
+            {
+                double vtFactor = result.TerminalVelocityMs <= SafeTerminalVelocityMs
+                    ? 1.0
+                    : Math.Max(0.25, 1.0 - ((result.TerminalVelocityMs - SafeTerminalVelocityMs) / (MaxSurvivableTerminalVelocityMs - SafeTerminalVelocityMs)) * 0.65);
+
+                double baseChuteRel = 60.0 * vtFactor;
+                double vabBonus = Math.Max(0, prog.VabLevel - 1) * 5.0; // +5% at L2, +10% at L3
+                double sciBonus = Math.Min(12.0, prog.RecoveryTechScore * 1.5);
+                result.ParachuteReliabilityPct = Math.Min(84.0, Math.Max(15.0, Math.Round(baseChuteRel + vabBonus + sciBonus - orbitalPenalty, 1)));
+                result.CanAttemptParachute = snap.IsHomeBody && prog.ParachuteUnlocked && orbitalGateOk;
+            }
+
+            // Powered SpaceX landing reliability
+            bool hasPoweredPerformance = result.LandingTwr >= MinPoweredTwr && result.AvailableDeltaV >= requiredPoweredDv;
+            if (hasPoweredHardware && hasPoweredPerformance)
+            {
+                double basePowRel = 82.0;
+                double marginBonus = Math.Min(4.0, Math.Max(0.0, (result.LandingTwr - MinPoweredTwr) * 4.0))
+                                   + Math.Min(3.0, Math.Max(0.0, (result.AvailableDeltaV - requiredPoweredDv) / 100.0));
+                double sciBonus = Math.Min(6.0, prog.RecoveryTechScore * 0.75);
+                result.PoweredReliabilityPct = Math.Min(95.0, Math.Round(basePowRel + marginBonus + sciBonus - orbitalPenalty, 1));
+                result.CanAttemptPowered = snap.IsHomeBody && prog.PoweredUnlocked && (!snap.IsOrbitalReentry || prog.OrbitalDeorbitUnlocked);
+            }
+
+            // Prefer Powered SpaceX landing if eligible; otherwise Parachutes
+            if (result.CanAttemptPowered)
+            {
+                result.SelectedMethod = RecoveryMethod.PoweredLanding;
+                result.MethodLabel = snap.IsOrbitalReentry ? "Orbital De-orbit + Powered Landing" : "Powered Landing (SpaceX)";
+                result.ActiveReliabilityPct = result.PoweredReliabilityPct;
+                result.StatusReason = snap.IsOrbitalReentry
+                    ? string.Format("De-orbit {0:N0} m/s + TWR {1:0.00}, Δv {2:N0} m/s, {3} Leg(s)", snap.DeorbitDeltaV, result.LandingTwr, result.AvailableDeltaV, snap.LandingLegCount)
+                    : string.Format("TWR {0:0.00}, Δv {1:N0} m/s, {2} Leg(s)", result.LandingTwr, result.AvailableDeltaV, snap.LandingLegCount);
+                ComputePoweredCharges(result, prog);
+            }
+            else if (result.CanAttemptParachute)
+            {
+                result.SelectedMethod = RecoveryMethod.Parachute;
+                result.RequiredDeltaV = snap.IsOrbitalReentry ? snap.DeorbitDeltaV : 0.0;
+                result.MethodLabel = snap.IsOrbitalReentry ? "Orbital De-orbit + Parachutes" : "Parachute Recovery";
+                result.ActiveReliabilityPct = result.ParachuteReliabilityPct;
+                result.StatusReason = snap.IsOrbitalReentry
+                    ? string.Format("De-orbit {0:N0} m/s, {1} Chute(s), Est. Vt {2:0.0} m/s", snap.DeorbitDeltaV, snap.ParachuteCount, result.TerminalVelocityMs)
+                    : string.Format("{0} Chute(s), Est. Vt {1:0.0} m/s", snap.ParachuteCount, result.TerminalVelocityMs);
+                ComputeParachuteCharges(result, prog);
+            }
+            else
+            {
+                result.SelectedMethod = RecoveryMethod.None;
+                result.MethodLabel = "Unrecoverable";
+                result.StatusReason = BuildUnrecoverableReason(snap, prog, result);
+            }
+
+            result.FailureCleanupFee = Math.Min(2500.0, Math.Round(snap.GrossValue * 0.05));
+            return result;
+        }
+
+        private static string BuildUnrecoverableReason(StageSnapshot snap, StageRecoveryProgression prog, StageRecoveryAssessment eval)
+        {
+            if (!snap.IsHomeBody)
+                return "Off-world stage (only Kerbin stages can be recovered).";
+
+            if (snap.IsOrbitalReentry)
+            {
+                if (!prog.OrbitalDeorbitUnlocked)
+                    return "Orbital de-orbit locked (needs Radar Center Lv3 + Unmanned Tech + a landing method).";
+                if (!snap.HasProbeCore)
+                    return "Orbital de-orbit requires a Probe Core on this stage.";
+                if (snap.ControllableEngineCount == 0)
+                    return "Orbital de-orbit requires a controllable liquid engine.";
+                if (eval.AvailableDeltaV < snap.DeorbitDeltaV)
+                    return string.Format("Insufficient fuel to de-orbit ({0:N0} / {1:N0} m/s Δv).", eval.AvailableDeltaV, snap.DeorbitDeltaV);
+            }
+
+            if (snap.ControllableEngineCount > 0 && (snap.HasProbeCore || snap.LandingLegCount > 0))
+            {
+                if (!prog.PoweredUnlocked && snap.ParachuteCount == 0)
+                    return "Powered landing locked (needs Final VAB + Final LaunchPad + Heavy Rocketry / Landing / Adv. Flight Control).";
+                if (prog.PoweredUnlocked)
+                {
+                    if (!snap.HasProbeCore)
+                        return "Powered landing requires a Probe Core on this stage.";
+                    if (snap.LandingLegCount == 0 && snap.ParachuteCount == 0)
+                        return "Powered landing requires Landing Legs on this stage.";
+                    if (eval.LandingTwr < MinPoweredTwr && snap.ParachuteCount == 0)
+                        return string.Format("Powered TWR too low ({0:0.00} < {1:0.00}).", eval.LandingTwr, MinPoweredTwr);
+                    if (eval.AvailableDeltaV < eval.RequiredDeltaV && snap.ParachuteCount == 0)
+                        return string.Format("Insufficient fuel for landing burn ({0:N0} / {1:N0} m/s Δv).", eval.AvailableDeltaV, eval.RequiredDeltaV);
+                }
+            }
+
+            if (snap.ParachuteCount > 0)
+            {
+                if (!prog.ParachuteUnlocked)
+                    return "Parachute recovery locked (needs VAB Lv2, LaunchPad Lv2, Start & Survivability tech).";
+                return string.Format("Not enough parachutes (Est. Vt {0:0.0} m/s > {1:0.0} m/s).", eval.TerminalVelocityMs, MaxSurvivableTerminalVelocityMs);
+            }
+
+            if (!prog.ParachuteUnlocked && !prog.PoweredUnlocked)
+                return "Recovery locked (upgrade VAB & LaunchPad to Lv2 and research Survivability).";
+
+            return "No parachutes or SpaceX powered-landing hardware on stage.";
+        }
+
+        private static void ComputeParachuteCharges(StageRecoveryAssessment eval, StageRecoveryProgression prog)
+        {
+            StageSnapshot snap = eval.Snapshot;
+            double distFactor = Math.Min(0.25, snap.DistanceFromKscKm / 4000.0);
+            double vabDiscount = prog.VabLevel >= 3 ? 0.85 : prog.VabLevel >= 2 ? 0.92 : 1.0;
+            double reentryTpsPct = snap.IsOrbitalReentry ? 0.05 : 0.0;
+
+            eval.RecoveryTransportFee = Math.Round((snap.GrossValue * (0.08 + distFactor * 0.70)) + snap.TotalMassTons * 35.0);
+            eval.ManpowerFee = Math.Round((450.0 + snap.PartCount * 35.0) * vabDiscount);
+            eval.CleanupAndSafetyFee = Math.Round(snap.DryCost * 0.04 + snap.ParachuteCount * 160.0);
+            eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.13 + reentryTpsPct) * vabDiscount);
+
+            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue - eval.TotalCharges));
+        }
+
+        private static void ComputePoweredCharges(StageRecoveryAssessment eval, StageRecoveryProgression prog)
+        {
+            StageSnapshot snap = eval.Snapshot;
+            double distFactor = Math.Min(0.25, snap.DistanceFromKscKm / 4000.0);
+            double vabDiscount = prog.VabLevel >= 3 ? 0.85 : 1.0;
+            double reentryTpsPct = snap.IsOrbitalReentry ? 0.05 : 0.0;
+
+            eval.RecoveryTransportFee = Math.Round((snap.GrossValue * (0.03 + distFactor * 0.35)) + snap.TotalMassTons * 20.0);
+            eval.ManpowerFee = Math.Round((300.0 + snap.PartCount * 20.0) * vabDiscount);
+            eval.CleanupAndSafetyFee = Math.Round(220.0 + snap.DryCost * 0.015);
+            eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.08 + reentryTpsPct) * vabDiscount);
+
+            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue - eval.TotalCharges));
+        }
+
+        #region Editor Ship Tree Analysis
+
+        private struct EditorStageSeed
+        {
+            public Part RootPart;
+            public int DecouplerStage;
+        }
+
+        internal static List<StageRecoveryAssessment> AnalyzeEditorShip(ShipConstruct ship, double fuelReserveFraction, bool orbitalMode = false)
+        {
+            List<StageRecoveryAssessment> results = new List<StageRecoveryAssessment>();
+            if (ship == null || ship.Parts == null || ship.Parts.Count == 0)
+                return results;
+
+            StageRecoveryProgression prog = GetProgressionStatus();
+            Part root = ship.Parts[0];
+
+            List<EditorStageSeed> stageSeeds = new List<EditorStageSeed>();
+            CollectStageSeeds(root, stageSeeds);
+
+            stageSeeds.Sort((a, b) => b.DecouplerStage.CompareTo(a.DecouplerStage));
+
+            foreach (EditorStageSeed seed in stageSeeds)
+            {
+                List<Part> stageParts = new List<Part>();
+                CollectStageParts(seed.RootPart, stageParts);
+                if (stageParts.Count == 0)
+                    continue;
+
+                StageSnapshot snap = BuildEditorSnapshot(stageParts, seed.DecouplerStage, fuelReserveFraction, orbitalMode);
+                if (snap.GrossValue < 250 && snap.ParachuteCount == 0 && snap.ControllableEngineCount == 0)
+                    continue;
+
+                results.Add(AnalyzeSnapshot(snap, prog, KerbinSurfaceGravity));
+            }
+
+            return results;
+        }
+
+        private static bool IsStageDecoupler(Part p)
+        {
+            if (p == null) return false;
+            ModuleDecouple dec = p.FindModuleImplementing<ModuleDecouple>();
+            if (dec != null && dec.stagingEnabled)
+                return true;
+            ModuleAnchoredDecoupler anc = p.FindModuleImplementing<ModuleAnchoredDecoupler>();
+            if (anc != null && anc.stagingEnabled)
+                return true;
+            return false;
+        }
+
+        private static void CollectStageSeeds(Part node, List<EditorStageSeed> seeds)
+        {
+            if (node == null || node.children == null)
+                return;
+
+            foreach (Part child in node.children)
+            {
+                if (child == null) continue;
+                if (IsStageDecoupler(child))
+                {
+                    if (child.children != null && child.children.Count > 0)
+                    {
+                        foreach (Part subChild in child.children)
+                        {
+                            seeds.Add(new EditorStageSeed
+                            {
+                                RootPart = subChild,
+                                DecouplerStage = child.inverseStage
+                            });
+                        }
+                    }
+                }
+                CollectStageSeeds(child, seeds);
+            }
+        }
+
+        private static void CollectStageParts(Part node, List<Part> collected)
+        {
+            if (node == null) return;
+            collected.Add(node);
+
+            if (node.children == null) return;
+            foreach (Part child in node.children)
+            {
+                if (child == null) continue;
+                if (IsStageDecoupler(child))
+                    continue;
+                CollectStageParts(child, collected);
+            }
+        }
+
+        private static StageSnapshot BuildEditorSnapshot(List<Part> parts, int stageNum, double fuelReserveFraction, bool orbitalMode)
+        {
+            StageSnapshot snap = new StageSnapshot
+            {
+                StageNumber = stageNum,
+                StageLabel = string.Format("Stage {0}", stageNum),
+                PartCount = parts.Count,
+                DistanceFromKscKm = 80.0,
+                IsHomeBody = true,
+                IsOrbitalReentry = orbitalMode,
+                DeorbitDeltaV = orbitalMode ? EstimatedLkoDeorbitDeltaV : 0.0
+            };
+
+            HashSet<string> enginePropellants = new HashSet<string>(StringComparer.Ordinal);
+            double thrustIspWeight = 0;
+
+            foreach (Part p in parts)
+            {
+                if (p == null || p.partInfo == null) continue;
+
+                snap.DryMassTons += Math.Max(0f, p.mass);
+
+                double fullResCost = 0;
+                double currentResCost = 0;
+                double currentResMass = 0;
+
+                if (p.Resources != null)
+                {
+                    foreach (PartResource r in p.Resources)
+                    {
+                        if (r == null || r.info == null) continue;
+                        fullResCost += r.maxAmount * r.info.unitCost;
+                        currentResMass += r.amount * r.info.density;
+                        currentResCost += r.amount * r.info.unitCost;
+                    }
+                }
+
+                double partTotalCost = Math.Max(0f, p.partInfo.cost + p.GetModuleCosts(p.partInfo.cost, ModifierStagingSituation.CURRENT));
+                double partDryCost = Math.Max(0.0, partTotalCost - fullResCost);
+
+                snap.DryCost += partDryCost;
+                snap.FuelCost += currentResCost * fuelReserveFraction;
+                snap.FuelMassTons += currentResMass * fuelReserveFraction;
+
+                List<ModuleParachute> chutes = p.FindModulesImplementing<ModuleParachute>();
+                if (chutes != null)
+                {
+                    foreach (ModuleParachute ch in chutes)
+                    {
+                        snap.ParachuteCount++;
+                        double cap = (ch.fullyDeployedDrag / 500.0) * (Math.Max(0.05, p.mass) / 0.1) * 2.5;
+                        snap.TotalChuteCapacityTons += Math.Max(0.4, cap);
+                    }
+                }
+
+                List<ModuleCommand> cmds = p.FindModulesImplementing<ModuleCommand>();
+                if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
+                    snap.HasProbeCore = true;
+
+                List<MCEStageRecoveryTag> tags = p.FindModulesImplementing<MCEStageRecoveryTag>();
+                if (tags != null)
+                {
+                    foreach (MCEStageRecoveryTag tag in tags)
+                    {
+                        snap.EditorTagModules.Add(tag);
+                        if (tag.autoDeorbitRecover)
+                            snap.AutoDeorbitArmed = true;
+                    }
+                }
+
+                List<ModuleWheelBase> wheels = p.FindModulesImplementing<ModuleWheelBase>();
+                if (wheels != null)
+                    snap.LandingLegCount += wheels.Count(w => w.wheelType == WheelType.LEG);
+
+                List<ModuleEngines> engines = p.FindModulesImplementing<ModuleEngines>();
+                if (engines != null)
+                {
+                    foreach (ModuleEngines eng in engines)
+                    {
+                        if (eng.throttleLocked)
+                            continue;
+
+                        snap.ControllableEngineCount++;
+                        double thrust = Math.Max(0f, eng.maxThrust);
+                        double isp = eng.atmosphereCurve != null ? Math.Max(1f, eng.atmosphereCurve.Evaluate(1f)) : 280.0;
+                        snap.TotalEngineThrustKn += thrust;
+                        thrustIspWeight += thrust * isp;
+
+                        if (eng.propellants != null)
+                        {
+                            foreach (Propellant prop in eng.propellants)
+                            {
+                                if (prop != null && !string.IsNullOrEmpty(prop.name))
+                                    enginePropellants.Add(prop.name);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (snap.TotalEngineThrustKn > 0)
+                snap.WeightedIspSec = thrustIspWeight / snap.TotalEngineThrustKn;
+
+            foreach (Part p in parts)
+            {
+                if (p?.Resources == null) continue;
+                foreach (PartResource r in p.Resources)
+                {
+                    if (r?.info == null) continue;
+                    if (enginePropellants.Contains(r.info.name))
+                    {
+                        snap.MaxEngineFuelMassTons += r.maxAmount * r.info.density;
+                        snap.EngineFuelMassTons += r.amount * r.info.density * fuelReserveFraction;
+                    }
+                }
+            }
+
+            return snap;
+        }
+
+        #endregion
+
+        #region Flight Stage Recovery (onVesselWillDestroy)
+
+        internal static void TryProcessDestroyedVessel(Vessel vessel)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null)
+                return;
+
+            MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
+            if (settings == null || !settings.StageRecoveryEnabled)
+                return;
+
+            if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER && HighLogic.CurrentGame.Mode != Game.Modes.SCIENCE_SANDBOX)
+                return;
+
+            if (vessel == FlightGlobals.ActiveVessel)
+                return;
+
+            if (IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
+                return;
+
+            if (vessel.loaded || vessel.GetCrewCount() > 0)
+                return;
+
+            if (vessel.vesselType == VesselType.Flag ||
+                vessel.vesselType == VesselType.SpaceObject ||
+                vessel.vesselType == VesselType.Unknown)
+                return;
+
+            if (vessel.mainBody == null || !vessel.mainBody.atmosphere)
+                return;
+
+            if (vessel.altitude <= 0 || vessel.altitude > vessel.mainBody.atmosphereDepth)
+                return;
+
+            StageSnapshot snap = BuildFlightSnapshot(vessel);
+            if (snap == null || snap.PartCount == 0 || snap.GrossValue < 200)
+                return;
+
+            StageRecoveryProgression prog = GetProgressionStatus();
+            double gravity = Math.Max(0.1, vessel.mainBody.GeeASL * KerbinSurfaceGravity);
+            StageRecoveryAssessment eval = AnalyzeSnapshot(snap, prog, gravity);
+
+            bool hasAttemptHardware = snap.ParachuteCount > 0 || (snap.ControllableEngineCount > 0 && snap.HasProbeCore);
+            if (eval.SelectedMethod == RecoveryMethod.None)
+            {
+                if (settings.StageRecoveryReportUnrecoverable || hasAttemptHardware)
+                    SendRecoveryMail(eval, false, 0.0, true);
+                return;
+            }
+
+            double roll = SaveInfo.rnd.NextDouble() * 100.0;
+            bool succeeded = roll < eval.ActiveReliabilityPct;
+            bool isCareer = HighLogic.CurrentGame.Mode == Game.Modes.CAREER && Funding.Instance != null;
+
+            double netDelta = 0.0;
+            if (succeeded)
+            {
+                netDelta = eval.EstimatedNetRecovery;
+                if (isCareer && netDelta > 0)
+                {
+                    Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    ScreenMessages.PostScreenMessage(
+                        string.Format("Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
+                        6f,
+                        ScreenMessageStyle.UPPER_CENTER);
+                }
+            }
+            else if (isCareer && settings.StageRecoveryFailureCleanupFee && eval.FailureCleanupFee > 0)
+            {
+                netDelta = -eval.FailureCleanupFee;
+                Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                ScreenMessages.PostScreenMessage(
+                    string.Format("Stage Recovery Failed ({0}): -${1:N0} Cleanup", eval.MethodLabel, eval.FailureCleanupFee),
+                    6f,
+                    ScreenMessageStyle.UPPER_CENTER);
+            }
+
+            SendRecoveryMail(eval, succeeded, netDelta, false);
+        }
+
+        private static StageSnapshot BuildFlightSnapshot(Vessel vessel)
+        {
+            if (vessel.protoVessel == null || vessel.protoVessel.protoPartSnapshots == null)
+                return null;
+
+            bool isHome = Planetarium.fetch != null && vessel.mainBody == Planetarium.fetch.Home;
+            double distKm = 0.0;
+            if (isHome && SpaceCenter.Instance != null)
+            {
+                Vector3d nrm = vessel.mainBody.GetRelSurfaceNVector(vessel.latitude, vessel.longitude);
+                distKm = Math.Max(0.0, SpaceCenter.Instance.GreatCircleDistance(nrm) / 1000.0);
+            }
+
+            StageSnapshot snap = new StageSnapshot
+            {
+                StageLabel = !string.IsNullOrEmpty(vessel.vesselName) ? vessel.vesselName : "Discarded Stage",
+                StageNumber = 0,
+                PartCount = vessel.protoVessel.protoPartSnapshots.Count,
+                DistanceFromKscKm = distKm,
+                IsHomeBody = isHome
+            };
+
+            HashSet<string> enginePropellants = new HashSet<string>(StringComparer.Ordinal);
+            double thrustIspWeight = 0;
+
+            foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
+            {
+                if (pps == null || pps.partInfo == null) continue;
+
+                float dryCost, fuelCost;
+                ShipConstruction.GetPartCosts(pps, pps.partInfo, out dryCost, out fuelCost);
+                snap.DryCost += Math.Max(0f, dryCost);
+                snap.FuelCost += Math.Max(0f, fuelCost);
+                snap.DryMassTons += Math.Max(0f, pps.mass);
+
+                if (pps.resources != null && PartResourceLibrary.Instance != null)
+                {
+                    foreach (ProtoPartResourceSnapshot res in pps.resources)
+                    {
+                        if (res == null) continue;
+                        PartResourceDefinition def = PartResourceLibrary.Instance.GetDefinition(res.resourceName);
+                        if (def != null)
+                            snap.FuelMassTons += Math.Max(0.0, res.amount) * def.density;
+                    }
+                }
+
+                Part prefab = pps.partInfo.partPrefab;
+                if (prefab == null) continue;
+
+                List<ModuleParachute> chutes = prefab.FindModulesImplementing<ModuleParachute>();
+                if (chutes != null)
+                {
+                    foreach (ModuleParachute ch in chutes)
+                    {
+                        snap.ParachuteCount++;
+                        double cap = (ch.fullyDeployedDrag / 500.0) * (Math.Max(0.05, pps.mass) / 0.1) * 2.5;
+                        snap.TotalChuteCapacityTons += Math.Max(0.4, cap);
+                    }
+                }
+
+                List<ModuleCommand> cmds = prefab.FindModulesImplementing<ModuleCommand>();
+                if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
+                    snap.HasProbeCore = true;
+
+                List<ModuleWheelBase> wheels = prefab.FindModulesImplementing<ModuleWheelBase>();
+                if (wheels != null)
+                    snap.LandingLegCount += wheels.Count(w => w.wheelType == WheelType.LEG);
+
+                List<ModuleEngines> engines = prefab.FindModulesImplementing<ModuleEngines>();
+                if (engines != null)
+                {
+                    foreach (ModuleEngines eng in engines)
+                    {
+                        if (eng.throttleLocked)
+                            continue;
+
+                        snap.ControllableEngineCount++;
+                        double thrust = Math.Max(0f, eng.maxThrust);
+                        double isp = eng.atmosphereCurve != null ? Math.Max(1f, eng.atmosphereCurve.Evaluate(1f)) : 280.0;
+                        snap.TotalEngineThrustKn += thrust;
+                        thrustIspWeight += thrust * isp;
+
+                        if (eng.propellants != null)
+                        {
+                            foreach (Propellant prop in eng.propellants)
+                            {
+                                if (prop != null && !string.IsNullOrEmpty(prop.name))
+                                    enginePropellants.Add(prop.name);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (snap.TotalEngineThrustKn > 0)
+                snap.WeightedIspSec = thrustIspWeight / snap.TotalEngineThrustKn;
+
+            if (PartResourceLibrary.Instance != null)
+            {
+                foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
+                {
+                    if (pps?.resources == null) continue;
+                    foreach (ProtoPartResourceSnapshot res in pps.resources)
+                    {
+                        if (res == null || !enginePropellants.Contains(res.resourceName)) continue;
+                        PartResourceDefinition def = PartResourceLibrary.Instance.GetDefinition(res.resourceName);
+                        if (def != null)
+                        {
+                            snap.MaxEngineFuelMassTons += Math.Max(0.0, res.maxAmount) * def.density;
+                            snap.EngineFuelMassTons += Math.Max(0.0, res.amount) * def.density;
+                        }
+                    }
+                }
+            }
+
+            return snap;
+        }
+
+        /// <summary>
+        /// Handles Option B: when an armed orbital 2nd stage leaves physics range in Kerbin orbit,
+        /// calculates the vis-viva de-orbit burn + landing, recovers it, or aborts safely if short on Δv/unlocks.
+        /// </summary>
+        internal static void TryProcessOrbitalStageUnload(Vessel vessel)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null)
+                return;
+
+            MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
+            if (settings == null || !settings.StageRecoveryEnabled)
+                return;
+
+            if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER && HighLogic.CurrentGame.Mode != Game.Modes.SCIENCE_SANDBOX)
+                return;
+
+            if (vessel == FlightGlobals.ActiveVessel || vessel.loaded || vessel.GetCrewCount() > 0)
+                return;
+
+            if (IgnoredVesselIds.Contains(vessel.id) || ProcessedVesselIds.Contains(vessel.id))
+                return;
+
+            if (vessel.mainBody == null || Planetarium.fetch == null || vessel.mainBody != Planetarium.fetch.Home)
+                return;
+
+            if (vessel.situation != Vessel.Situations.ORBITING || vessel.orbit == null || vessel.orbit.PeA < vessel.mainBody.atmosphereDepth)
+                return;
+
+            if (!IsVesselArmedForOrbitalRecovery(vessel))
+                return;
+
+            StageSnapshot snap = BuildFlightSnapshot(vessel);
+            if (snap == null || snap.PartCount == 0)
+                return;
+
+            snap.IsOrbitalReentry = true;
+            snap.DeorbitDeltaV = CalculateDeorbitDeltaV(vessel.orbit, vessel.mainBody);
+
+            StageRecoveryProgression prog = GetProgressionStatus();
+            double gravity = Math.Max(0.1, vessel.mainBody.GeeASL * KerbinSurfaceGravity);
+            StageRecoveryAssessment eval = AnalyzeSnapshot(snap, prog, gravity);
+
+            if (eval.SelectedMethod == RecoveryMethod.None)
+            {
+                DisarmOrbitalTag(vessel);
+                SendOrbitalAbortedMail(snap, eval);
+                return;
+            }
+
+            ProcessedVesselIds.Add(vessel.id);
+            IgnoredVesselIds.Add(vessel.id);
+
+            double roll = SaveInfo.rnd.NextDouble() * 100.0;
+            bool succeeded = roll < eval.ActiveReliabilityPct;
+            bool isCareer = HighLogic.CurrentGame.Mode == Game.Modes.CAREER && Funding.Instance != null;
+
+            double netDelta = 0.0;
+            if (succeeded)
+            {
+                netDelta = eval.EstimatedNetRecovery;
+                if (isCareer && netDelta > 0)
+                {
+                    Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    ScreenMessages.PostScreenMessage(
+                        string.Format("Orbital Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
+                        6f,
+                        ScreenMessageStyle.UPPER_CENTER);
+                }
+            }
+            else if (isCareer && settings.StageRecoveryFailureCleanupFee && eval.FailureCleanupFee > 0)
+            {
+                netDelta = -eval.FailureCleanupFee;
+                Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                ScreenMessages.PostScreenMessage(
+                    string.Format("Orbital Stage Failed ({0}): -${1:N0} Cleanup", eval.MethodLabel, eval.FailureCleanupFee),
+                    6f,
+                    ScreenMessageStyle.UPPER_CENTER);
+            }
+
+            SendRecoveryMail(eval, succeeded, netDelta, false);
+            vessel.Die();
+        }
+
+        private static bool IsVesselArmedForOrbitalRecovery(Vessel vessel)
+        {
+            if (vessel?.protoVessel?.protoPartSnapshots == null)
+                return false;
+
+            foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
+            {
+                if (pps?.modules == null) continue;
+                foreach (ProtoPartModuleSnapshot mod in pps.modules)
+                {
+                    if (mod == null || mod.moduleName != "MCEStageRecoveryTag" || mod.moduleValues == null)
+                        continue;
+
+                    string val = mod.moduleValues.GetValue("autoDeorbitRecover");
+                    bool armed;
+                    if (!string.IsNullOrEmpty(val) && bool.TryParse(val, out armed) && armed)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static void DisarmOrbitalTag(Vessel vessel)
+        {
+            if (vessel?.protoVessel?.protoPartSnapshots == null)
+                return;
+
+            foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
+            {
+                if (pps?.modules == null) continue;
+                foreach (ProtoPartModuleSnapshot mod in pps.modules)
+                {
+                    if (mod != null && mod.moduleName == "MCEStageRecoveryTag" && mod.moduleValues != null)
+                        mod.moduleValues.SetValue("autoDeorbitRecover", "False", true);
+                }
+            }
+        }
+
+        private static void SendOrbitalAbortedMail(StageSnapshot snap, StageRecoveryAssessment eval)
+        {
+            if (MessageSystem.Instance == null)
+                return;
+
+            string body = string.Format(
+                "Orbital Stage: {0}\n" +
+                "Estimated De-orbit Burn Required: {1:N0} m/s\n" +
+                "Available Δv: {2:N0} m/s\n\n" +
+                "Outcome: DE-ORBIT ABORTED (Stage remains in orbit; Auto-Recover disarmed)\n" +
+                "Reason: {3}",
+                snap.StageLabel,
+                snap.DeorbitDeltaV,
+                eval.AvailableDeltaV,
+                eval.StatusReason);
+
+            MessageSystem.Message msg = new MessageSystem.Message(
+                "Orbital De-orbit Aborted: " + snap.StageLabel,
+                body,
+                MessageSystemButton.MessageButtonColor.ORANGE,
+                MessageSystemButton.ButtonIcons.MESSAGE);
+            MessageSystem.Instance.AddMessage(msg);
+        }
+
+        private static void SendRecoveryMail(StageRecoveryAssessment eval, bool succeeded, double netDelta, bool unrecoverable)
+        {
+            if (MessageSystem.Instance == null)
+                return;
+
+            StageSnapshot snap = eval.Snapshot;
+            string title;
+            MessageSystemButton.MessageButtonColor color;
+            string body;
+
+            if (unrecoverable)
+            {
+                title = "Stage Lost: " + snap.StageLabel;
+                color = MessageSystemButton.MessageButtonColor.RED;
+                body = string.Format(
+                    "Stage: {0}\n" +
+                    "Mass: {1:0.00} t  |  Gross Value: ${2:N0}\n" +
+                    "Distance from KSC: {3:N0} km\n\n" +
+                    "Outcome: UNRECOVERABLE\n" +
+                    "Reason: {4}\n\n" +
+                    "Net Funds Recovered: $0",
+                    snap.StageLabel,
+                    snap.TotalMassTons,
+                    snap.GrossValue,
+                    snap.DistanceFromKscKm,
+                    eval.StatusReason);
+            }
+            else if (succeeded)
+            {
+                title = "Stage Recovered: " + snap.StageLabel;
+                color = MessageSystemButton.MessageButtonColor.GREEN;
+                body = string.Format(
+                    "Stage: {0}\n" +
+                    "Method: {1} (Reliability: {2:0.#}%)\n" +
+                    "Telemetry: {3}\n" +
+                    "Distance from KSC: {4:N0} km\n\n" +
+                    "Gross Stage Value: ${5:N0}\n" +
+                    "Recovery & Transport Crew: -${6:N0}\n" +
+                    "Manpower & Operations: -${7:N0}\n" +
+                    "{8}: -${9:N0}\n" +
+                    "Refurbishment & Inspection: -${10:N0}\n" +
+                    "----------------------------\n" +
+                    "Net Funds Recovered: +${11:N0}",
+                    snap.StageLabel,
+                    eval.MethodLabel,
+                    eval.ActiveReliabilityPct,
+                    eval.StatusReason,
+                    snap.DistanceFromKscKm,
+                    snap.GrossValue,
+                    eval.RecoveryTransportFee,
+                    eval.ManpowerFee,
+                    eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Propellant Purge & Pad Safety" : "Cleanup & Chute Repack",
+                    eval.CleanupAndSafetyFee,
+                    eval.RefurbishmentFee,
+                    netDelta);
+            }
+            else
+            {
+                title = "Stage Recovery Failed: " + snap.StageLabel;
+                color = MessageSystemButton.MessageButtonColor.ORANGE;
+                body = string.Format(
+                    "Stage: {0}\n" +
+                    "Attempted Method: {1} (Reliability: {2:0.#}%)\n" +
+                    "Telemetry: {3}\n" +
+                    "Distance from KSC: {4:N0} km\n\n" +
+                    "Outcome: Automated recovery failed and the stage was destroyed on impact.\n" +
+                    "Gross Value Lost: ${5:N0}\n" +
+                    "Range Cleanup & Salvage Crew Fee: {6}\n",
+                    snap.StageLabel,
+                    eval.MethodLabel,
+                    eval.ActiveReliabilityPct,
+                    eval.StatusReason,
+                    snap.DistanceFromKscKm,
+                    snap.GrossValue,
+                    netDelta < 0 ? string.Format("-${0:N0}", Math.Abs(netDelta)) : "$0");
+            }
+
+            MessageSystem.Message msg = new MessageSystem.Message(
+                title,
+                body,
+                color,
+                MessageSystemButton.ButtonIcons.MESSAGE);
+            MessageSystem.Instance.AddMessage(msg);
+        }
+
+        #endregion
+    }
+}

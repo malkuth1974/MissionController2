@@ -19,8 +19,8 @@ namespace MissionControllerEC.MCEContracts
     {
         CelestialBody targetBody = null;
         public string ContractPlayerName;
-        public int crewAmount, totalContracts, TotalFinished;
-        public string CTitle = Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_Title_Set" + " ");
+        public int crewAmount, touristCount, totalContracts, TotalFinished;
+        public string CTitle = Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_Title_Set") + " ";
         public bool StartOrbitLand = false;
         ContractParameter Orbit1, Land2, crew1;
 
@@ -29,7 +29,6 @@ namespace MissionControllerEC.MCEContracts
             if (HighLogic.LoadedSceneIsFlight) { return false; }
             totalContracts = ContractSystem.Instance.GetCurrentContracts<CustomLandingOrbit>().Count();
             TotalFinished = ContractSystem.Instance.GetCompletedContracts<CustomLandingOrbit>().Count();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
 
             if (totalContracts >= 1)
             {
@@ -41,7 +40,8 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }
 
-            targetBody = FlightGlobals.Bodies[SaveInfo.LandingOrbitIDX];
+            SaveInfo.EnsureLandingOrbitDefaults();
+            targetBody = Tools.GetSafeBody(SaveInfo.LandingOrbitIDX);
             if (targetBody == null)
             {
                 Log.Error("Could not find TargetBody for Custom Landing Orbit contract!!");
@@ -49,26 +49,27 @@ namespace MissionControllerEC.MCEContracts
             }
 
             ContractPlayerName = SaveInfo.LandingOrbitName;
-            crewAmount = SaveInfo.LandingOrbitCrew;
+            touristCount = SaveInfo.OrbitAllowCivs ? Math.Max(0, Math.Min(6, SaveInfo.LandingOrbitCivilians)) : 0;
+            crewAmount = touristCount > 0 ? Math.Max(0, SaveInfo.LandingOrbitCrew) : Math.Max(1, SaveInfo.LandingOrbitCrew);
             if (SaveInfo.IsOrbitOrLanding)
             {
                 this.Orbit1 = this.AddParameter(new Contracts.Parameters.EnterOrbit(targetBody));
-                Orbit1.SetFunds(2000 * crewAmount, 2000, targetBody);
-                Orbit1.SetReputation(3 * crewAmount, targetBody);
+                Orbit1.SetFunds(2000 * Math.Max(1, crewAmount + touristCount), 2000, targetBody);
+                Orbit1.SetReputation(3 * Math.Max(1, crewAmount + touristCount), targetBody);
             }
 
             else
             {
                 this.Land2 = this.AddParameter(new Contracts.Parameters.LandOnBody(targetBody));
-                Land2.SetFunds(1200 * crewAmount, targetBody);
-                Land2.SetReputation(1 * crewAmount, targetBody);
+                Land2.SetFunds(1200 * Math.Max(1, crewAmount + touristCount), targetBody);
+                Land2.SetReputation(1 * Math.Max(1, crewAmount + touristCount), targetBody);
             }
             crew1 = this.AddParameter(new GetCrewCount(crewAmount), null);
             crew1.SetFunds(1000 * crewAmount, targetBody);
             crew1.SetReputation(1 * crewAmount, targetBody);
             this.AddParameter(new Contracts.Parameters.KerbalDeaths(0));
 
-            if (SaveInfo.OrbitAllowCivs == true)
+            if (touristCount > 0)
             {
                 SaveInfo.TourisNames.Clear();
                 Tools.CivilianName();
@@ -78,7 +79,7 @@ namespace MissionControllerEC.MCEContracts
                 {
                     foreach (string name in SaveInfo.TourisNames)
                     {
-                        if (test <= SaveInfo.LandingOrbitCivilians)
+                        if (test <= touristCount)
                         {
 
                             FinePrint.Contracts.Parameters.KerbalTourParameter Kerbaltour = new FinePrint.Contracts.Parameters.KerbalTourParameter(name, ProtoCrewMember.Gender.Male);
@@ -94,7 +95,7 @@ namespace MissionControllerEC.MCEContracts
                 {
                     foreach (string name in SaveInfo.TourisNames)
                     {
-                        if (test <= SaveInfo.LandingOrbitCivilians)
+                        if (test <= touristCount)
                         {
 
                             FinePrint.Contracts.Parameters.KerbalTourParameter Kerbaltour = new FinePrint.Contracts.Parameters.KerbalTourParameter(name, ProtoCrewMember.Gender.Male);
@@ -128,7 +129,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnAccepted()
         {
-            Tools.SpawnCivilianKerbMCE(SaveInfo.LandingOrbitCivilians);
+            SaveInfo.OrbitLandingOn = false;
+            if (touristCount > 0)
+                Tools.SpawnCivilianKerbMCE(touristCount);
         }
         protected override void OnCancelled()
         {
@@ -167,14 +170,16 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override void OnOffered()
         {
-            MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + SaveInfo.LandingOrbitName + "* Has been accepted, Please check mission control for Information.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
-            MessageSystem.Instance.AddMessage(m);
+            if (MessageSystem.Instance != null)
+            {
+                MessageSystem.Message m = new MessageSystem.Message("Contract Accepted", "Hello your contract *" + ContractPlayerName + "* has been offered. Please check Mission Control for details.", MessageSystemButton.MessageButtonColor.BLUE, MessageSystemButton.ButtonIcons.ALERT);
+                MessageSystem.Instance.AddMessage(m);
+            }
         }
         protected override string MessageCompleted()
         {
             Tools.CivilianGoHome();
-            SaveInfo.OrbitAllowCivs = false;
-            SaveInfo.IsOrbitOrLanding = false;
+            SaveInfo.OrbitLandingOn = false;
             return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractCompleted_Victory");
         }
 
@@ -183,6 +188,7 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetBody");
             Tools.ContractLoadCheck(node, ref ContractPlayerName, "Woops Defaults Loaded Error", ContractPlayerName, "contractplayername");
             Tools.ContractLoadCheck(node, ref crewAmount, 1, crewAmount, "crew");
+            Tools.ContractLoadCheck(node, ref touristCount, 0, touristCount, "touristcount");
             Tools.ContractLoadCheck(node, ref CTitle, "Defaults Loaded Error", CTitle, "ctitle");
         }
         protected override void OnSave(ConfigNode node)
@@ -192,6 +198,7 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("targetBody", bodyID);
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("crew", crewAmount);
+            node.AddValue("touristcount", touristCount);
             node.AddValue("ctitle", CTitle);
         }
 

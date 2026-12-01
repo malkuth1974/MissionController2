@@ -9,9 +9,7 @@ namespace MissionControllerEC.PartModules
     class MCELanderResearch : PartModule
     {
         [KSPField(isPersistant = true)]
-        public static bool doLanderResearch = false;      
-       
-        Vessel vs = new Vessel();
+        public static bool doLanderResearch = false;
 
         [KSPField(isPersistant = false, guiActive = true, guiName = "Rover Landed:")]
         public bool roverlanded = false;
@@ -56,14 +54,16 @@ namespace MissionControllerEC.PartModules
 
         public override void OnUpdate()
         {
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null || this.vessel != FlightGlobals.ActiveVessel)
+                return;
 
-            if (FlightGlobals.fetch.activeVessel.situation.Equals(Vessel.Situations.LANDED))
+            if (FlightGlobals.ActiveVessel.situation.Equals(Vessel.Situations.LANDED))
             {
                 roverlanded = true;
             }
             else { roverlanded = false; }
 
-            if (FlightGlobals.fetch.activeVessel.situation.Equals(Vessel.Situations.SPLASHED))
+            if (FlightGlobals.ActiveVessel.situation.Equals(Vessel.Situations.SPLASHED))
             {
                 roverlandedWet = true;
             }

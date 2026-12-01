@@ -90,20 +90,9 @@ namespace MissionControllerEC.MCEParameters
 
         private void onPartCouple(GameEvents.FromToAction<Part, Part> action)
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel &&
+                action.from?.vessel != null && action.to?.vessel != null)
             {
-
-                Log.Info("Does: " + targetDockingID + " = " + action.from.vessel.id.ToString());
-                Log.Info("Or Does: " + targetDockingID + " = " + action.to.vessel.id.ToString());
-                Log.Info("Does: " + targetDockingName + " = " + action.from.vessel.vesselName);
-                Log.Info("Or Does: " + targetDockingName + " = " + action.to.vessel.vesselName);
-                
-                Log.Info("Docked FROM: " + action.from.vessel.vesselName);
-                Log.Info("Docked TO: " + action.to.vessel.vesselName);
-                              
-                Log.Info("Docked FROM ID: " + action.from.vessel.id.ToString());
-                Log.Info("Docked TO ID: " + action.to.vessel.id.ToString());
-
                 if (targetDockingID == action.from.vessel.id.ToString() || targetDockingID == action.to.vessel.id.ToString() || targetDockingName == action.from.vessel.vesselName || targetDockingName == action.to.vessel.vesselName)
                 {
                     ScreenMessages.PostScreenMessage("You have docked to the Target Vessel, Goal Complete");
@@ -115,7 +104,6 @@ namespace MissionControllerEC.MCEParameters
                 else
                     ScreenMessages.PostScreenMessage("Did not connect to the correct target ID vessel, Try Again");
             }
-            else { }
         }        
     }
     #endregion
