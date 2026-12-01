@@ -457,7 +457,7 @@ namespace MissionControllerEC
             {
                 GUILayout.Label("Send as Offer = Mission Control Available tab  |  Accept to Active = Active Contracts now.", statLabelStyle);
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Cancel", GUILayout.Width(110f), GUILayout.Height(28f)))
+                if (GUILayout.Button("<- Back to Builder", GUILayout.Width(135f), GUILayout.Height(28f)))
                     Close();
             }
         }

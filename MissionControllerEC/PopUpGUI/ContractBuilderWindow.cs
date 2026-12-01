@@ -433,6 +433,9 @@ namespace MissionControllerEC
 
         private void OnGUI()
         {
+            if (ContractBidWindow.IsOpen)
+                return;
+
             InitStyles();
             GUI.skin = HighLogic.Skin;
 
@@ -1508,6 +1511,7 @@ namespace MissionControllerEC
                 GUI.enabled = careerAvailable && techReady && preview.IsValid;
                 if (GUILayout.Button("Request Agency Bids...", GUILayout.Height(32f)))
                 {
+                    BodySelection.CloseIfOpen();
                     ContractBidWindow.Open(
                         def,
                         preview.TargetBody,
