@@ -267,6 +267,50 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("polarlock", PolarRegionLock);
         }
     }
+    internal static class RoverWaypointHelper
+    {
+        public static void TryAddSurfaceWaypoint(
+            FinePrint.Waypoint wp,
+            ref bool submitted,
+            CelestialBody body,
+            double lat,
+            double lon,
+            string name,
+            Contract root)
+        {
+            if (submitted || wp == null || body == null || root == null)
+                return;
+
+            bool inMapOrFlight = HighLogic.LoadedSceneIsFlight ||
+                (HighLogic.LoadedScene == GameScenes.TRACKSTATION &&
+                 root.ContractState != Contract.State.Completed &&
+                 root.ContractState != Contract.State.Cancelled);
+
+            if (!inMapOrFlight || root.ContractState != Contract.State.Active)
+                return;
+
+            try
+            {
+                wp.celestialName = body.name;
+                wp.latitude = Tools.ClampLatitude(lat, 85.0);
+                wp.longitude = Tools.NormalizeLongitude(lon);
+                wp.seed = root.MissionSeed;
+                wp.id = "dish";
+                wp.name = name;
+                wp.index = 1;
+                wp.altitude = 0;
+                wp.isOnSurface = true;
+                wp.isNavigatable = true;
+                FinePrint.WaypointManager.AddWaypoint(wp);
+                submitted = true;
+            }
+            catch (Exception e)
+            {
+                Log.Error(e.Message + " " + e.Source);
+            }
+        }
+    }
+
     class RoverLandingPositionCheck : ContractParameter
     {
         private FinePrint.Waypoint wp;
@@ -276,9 +320,9 @@ namespace MissionControllerEC.MCEParameters
         private double latitude = 0;
         private double SavedLong;
         private double SavedLat;
-        private string LandingName = "none";
+        private string LandingName = "Landing Zone";
         bool eventsAdded;
-        private double MarginOfErrorInDegree = 10;
+        private double MarginOfErrorInDegree = 5.0;
         private bool HasToBeNewVessel = false;
       
         public RoverLandingPositionCheck()
@@ -286,37 +330,37 @@ namespace MissionControllerEC.MCEParameters
             wp = new FinePrint.Waypoint();
         }
 
-        public RoverLandingPositionCheck(CelestialBody targetBody,string landingSite, double longitudeValue, double latitudeValue,double margofErrInDegree,bool HasToBeNewVessel)
+        public RoverLandingPositionCheck(CelestialBody targetBody, string landingSite, double longitudeValue, double latitudeValue, double margofErrInDegree, bool HasToBeNewVessel)
         {
             this.targetBody = targetBody;
-            this.SavedLat = longitudeValue;
-            this.SavedLong = latitudeValue;
+            this.SavedLong = Tools.NormalizeLongitude(longitudeValue);
+            this.SavedLat = Tools.ClampLatitude(latitudeValue, 85.0);
             this.LandingName = landingSite;
             this.HasToBeNewVessel = HasToBeNewVessel;
-            this.MarginOfErrorInDegree = margofErrInDegree;
+            this.MarginOfErrorInDegree = margofErrInDegree > 0 ? Math.Min(margofErrInDegree, 45.0) : 5.0;
             wp = new FinePrint.Waypoint();
         }
 
         protected override string GetHashString()
         {
-            return "Land rover at " + SavedLong + " " + SavedLat;
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "Land rover at {0:0.00}, {1:0.00}", SavedLat, SavedLong);
         }
         protected override string GetTitle()
         {
-            return LandingName + targetBody.name + " at specific location marked map";
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} on {1} (within {2:0.#}° of map marker)", LandingName, bodyName, MarginOfErrorInDegree);
         }
 
         protected override void OnRegister()
         {
-                     
-
-            if (Root.ContractState == Contract.State.Active)
+            eventsAdded = false;
+            if (Root != null && Root.ContractState == Contract.State.Active)
             {
                 GameEvents.onFlightReady.Add(FlightReady);
                 GameEvents.onVesselChange.Add(VesselChange);
                 eventsAdded = true;
+                RoverWaypointHelper.TryAddSurfaceWaypoint(wp, ref submittedWaypoint, targetBody, SavedLat, SavedLong, LandingName, Root);
             }
-            else { }
         }
 
         protected override void OnUnregister()
@@ -329,68 +373,43 @@ namespace MissionControllerEC.MCEParameters
             if (submittedWaypoint)
             {
                 FinePrint.WaypointManager.RemoveWaypoint(wp);
+                submittedWaypoint = false;
             }
-            else { }
         }
 
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active)
+            if (Root == null || Root.ContractState != Contract.State.Active)
+                return;
+
+            Vessel active = FlightGlobals.ActiveVessel;
+            if (HighLogic.LoadedSceneIsFlight && active != null && active.orbit != null && targetBody != null && active.orbit.referenceBody.Equals(targetBody))
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                latitude = active.latitude;
+                longitude = active.longitude;
+                if (active.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
                 {
-                    latitude = FlightGlobals.ActiveVessel.latitude;
-                    longitude = FlightGlobals.ActiveVessel.longitude;
-                    GetNotes();
-                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
-                    {
-                        latitude = FlightGlobals.ActiveVessel.latitude;
-                        longitude = FlightGlobals.ActiveVessel.longitude;
-                        Landing(FlightGlobals.ActiveVessel);
-                    }
-                    else { }
-                }               
+                    Landing(active);
+                }
             }
-            else { }
         }
 
         public void Landing(Vessel vessel)
         {
-            if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) && HasToBeNewVessel)
-            {
-                if (FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH && vessel.launchTime > this.Root.DateAccepted)
-                {
-                    double latMin = SavedLat - MarginOfErrorInDegree;
-                    double latMax = SavedLat + MarginOfErrorInDegree;
-                    double lonMin = SavedLong - MarginOfErrorInDegree;
-                    double lonMax = SavedLong + MarginOfErrorInDegree;
+            if (vessel == null || vessel.orbit == null || targetBody == null || !vessel.orbit.referenceBody.Equals(targetBody))
+                return;
 
-                    if (latitude >= latMin && latitude <= latMax && longitude >= lonMin && longitude <= lonMax)
-                    {
-                        base.SetComplete();
-                    }
-                    else { }
-                }
-                else { }
-            }
-            if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) && !HasToBeNewVessel)
-            {
-                if (FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH)
-                {
-                    double latMin = SavedLat - 3000;
-                    double latMax = SavedLat + 3000;
-                    double lonMin = SavedLong - 3000;
-                    double lonMax = SavedLong + 3000;
+            if (vessel.situation == Vessel.Situations.PRELAUNCH)
+                return;
 
-                    if (latitude >= latMin && latitude <= latMax && longitude >= lonMin && longitude <= lonMax)
-                    {
-                        base.SetComplete();
-                    }
-                    else { }
-                }
-                else { }
+            if (HasToBeNewVessel && (Root == null || vessel.launchTime <= this.Root.DateAccepted))
+                return;
+
+            double angularDist = Tools.GetAngularDistanceDeg(vessel.latitude, vessel.longitude, SavedLat, SavedLong);
+            if (angularDist <= MarginOfErrorInDegree)
+            {
+                base.SetComplete();
             }
-            else { }
         }
                 
         private void FlightReady()
@@ -408,77 +427,21 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetbody");
             Tools.ContractLoadCheck(node, ref longitude, 0, longitude, "long");
             Tools.ContractLoadCheck(node, ref latitude, 0, latitude, "lati");
-            Tools.ContractLoadCheck(node, ref LandingName, "None", LandingName, "landingName");
-            Tools.ContractLoadCheck(node, ref SavedLat, 100, SavedLat, "savedLat");
-            Tools.ContractLoadCheck(node, ref SavedLong, 100, SavedLong, "savedLong");
+            Tools.ContractLoadCheck(node, ref LandingName, "Landing Zone", LandingName, "landingName");
+            Tools.ContractLoadCheck(node, ref SavedLat, 0, SavedLat, "savedLat");
+            Tools.ContractLoadCheck(node, ref SavedLong, 0, SavedLong, "savedLong");
             Tools.ContractLoadCheck(node, ref HasToBeNewVessel, false, HasToBeNewVessel, "vesselNew");
+            Tools.ContractLoadCheck(node, ref MarginOfErrorInDegree, 5.0, MarginOfErrorInDegree, "marginDeg");
+            SavedLat = Tools.ClampLatitude(SavedLat, 85.0);
+            SavedLong = Tools.NormalizeLongitude(SavedLong);
+            if (MarginOfErrorInDegree <= 0 || MarginOfErrorInDegree > 45.0)
+                MarginOfErrorInDegree = 5.0;
 
-            if (HighLogic.LoadedSceneIsFlight && this.Root.ContractState == Contract.State.Active)
-            {
-                try
-                {
-                    wp.celestialName = targetBody.name;
-                    wp.latitude = SavedLat;
-                    wp.longitude = SavedLong;
-                    wp.seed = Root.MissionSeed;
-                    wp.id = "dish";
-                    wp.name = LandingName;
-                    wp.index = 1;
-                    wp.altitude = 0;
-                    wp.isOnSurface = true;
-                    wp.isNavigatable = true;
-                    FinePrint.WaypointManager.AddWaypoint(wp);
-                    submittedWaypoint = true;
-                }
-                catch (ArgumentOutOfRangeException r)
-                {
-                    Log.Error(r.Message + " " + r.Source);
-                }
-                catch (Exception e)
-                {
-                    Log.Error(e.Message + " " + e.Source);
-                }
-            }
-            if (HighLogic.LoadedScene == GameScenes.TRACKSTATION)
-            {
-                if (this.Root.ContractState != Contract.State.Completed)
-                {
-                    if (this.Root.ContractState != Contract.State.Cancelled)
-                    {
-                        try
-                        {
-                            wp.celestialName = targetBody.name;
-                            wp.latitude = SavedLat;
-                            wp.longitude = SavedLong;
-                            wp.seed = Root.MissionSeed;
-                            wp.id = "dish";
-                            wp.name = LandingName;
-                            wp.index = 1;
-                            wp.altitude = 0;
-                            wp.isOnSurface = true;
-                            wp.isNavigatable = true;
-                            FinePrint.WaypointManager.AddWaypoint(wp);
-                            submittedWaypoint = true;
-                        }
-                        catch (ArgumentOutOfRangeException r)
-                        {
-                            Log.Error(r.Message + " " + r.Source);
-                        }
-                        catch (Exception e)
-                        {
-                            Log.Error(e.Message + " " + e.Source);
-                        }
-                    }
-                    else { }
-                }
-                else { }
-            }
-            else { }
-
+            RoverWaypointHelper.TryAddSurfaceWaypoint(wp, ref submittedWaypoint, targetBody, SavedLat, SavedLong, LandingName, Root);
         }
         protected override void OnSave(ConfigNode node)
         {
-            int bodyID = targetBody.flightGlobalsIndex;
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
             node.AddValue("targetbody", bodyID);
             node.AddValue("long", longitude);
             node.AddValue("lati", latitude);
@@ -486,6 +449,7 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("savedLong", SavedLong);
             node.AddValue("savedLat", SavedLat);
             node.AddValue("vesselNew", HasToBeNewVessel);
+            node.AddValue("marginDeg", MarginOfErrorInDegree);
         }
     }
     class RoverGroundWaypointPara : ContractParameter
@@ -497,9 +461,9 @@ namespace MissionControllerEC.MCEParameters
         private double latitude = 0;
         private double SavedLong;
         private double SavedLat;
-        private string GroundWaypointName = "none";
+        private string GroundWaypointName = "Rover Waypoint";
         bool eventsAdded;
-        private double MarginOfErrorInDegree = 10;
+        private double MarginOfErrorInDegree = 1.0;
         private string RoverName = "None";
 
         public RoverGroundWaypointPara()
@@ -510,34 +474,34 @@ namespace MissionControllerEC.MCEParameters
         public RoverGroundWaypointPara(CelestialBody targetBody, string groundWaypointName, double longitudeValue, double latitudeValue, double margofErrInDegree, string RoverName)
         {
             this.targetBody = targetBody;
-            this.SavedLat = longitudeValue;
-            this.SavedLong = latitudeValue;
+            this.SavedLong = Tools.NormalizeLongitude(longitudeValue);
+            this.SavedLat = Tools.ClampLatitude(latitudeValue, 85.0);
             this.GroundWaypointName = groundWaypointName;
-            this.MarginOfErrorInDegree = margofErrInDegree;
+            this.MarginOfErrorInDegree = margofErrInDegree > 0 ? Math.Min(margofErrInDegree, 15.0) : 1.0;
             this.RoverName = RoverName;
             wp = new FinePrint.Waypoint();
         }
 
         protected override string GetHashString()
         {
-            return "Bring Rover To Waypoint At " + SavedLong + " " + SavedLat;
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "Bring Rover To Waypoint At {0:0.00}, {1:0.00}", SavedLat, SavedLong);
         }
         protected override string GetTitle()
         {
-            return GroundWaypointName + " " + RoverName + "located On " + targetBody.name + " To specific location marked on map";
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "Drive {0} ({1}) to {2} on {3} (within {4:0.#}°)", RoverName, "Rover", GroundWaypointName, bodyName, MarginOfErrorInDegree);
         }
 
         protected override void OnRegister()
         {
-
-
-            if (Root.ContractState == Contract.State.Active)
+            eventsAdded = false;
+            if (Root != null && Root.ContractState == Contract.State.Active)
             {
                 GameEvents.onFlightReady.Add(FlightReady);
                 GameEvents.onVesselChange.Add(VesselChange);
                 eventsAdded = true;
+                RoverWaypointHelper.TryAddSurfaceWaypoint(wp, ref submittedWaypoint, targetBody, SavedLat, SavedLong, GroundWaypointName, Root);
             }
-            else { }
         }
 
         protected override void OnUnregister()
@@ -550,51 +514,40 @@ namespace MissionControllerEC.MCEParameters
             if (submittedWaypoint)
             {
                 FinePrint.WaypointManager.RemoveWaypoint(wp);
+                submittedWaypoint = false;
             }
-            else { }
         }
 
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active)
+            if (Root == null || Root.ContractState != Contract.State.Active)
+                return;
+
+            Vessel active = FlightGlobals.ActiveVessel;
+            if (HighLogic.LoadedSceneIsFlight && active != null && active.orbit != null && targetBody != null && active.orbit.referenceBody.Equals(targetBody))
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                latitude = active.latitude;
+                longitude = active.longitude;
+                if (active.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
                 {
-                    latitude = FlightGlobals.ActiveVessel.latitude;
-                    longitude = FlightGlobals.ActiveVessel.longitude;
-                    GetNotes();
-                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED && this.state == ParameterState.Incomplete)
-                    {
-                        latitude = FlightGlobals.ActiveVessel.latitude;
-                        longitude = FlightGlobals.ActiveVessel.longitude;
-                        Landing(FlightGlobals.ActiveVessel);
-                    }
-                    else { }
+                    Landing(active);
                 }
             }
-            else { }
         }
 
         public void Landing(Vessel vessel)
         {
-            if (FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
-            {
-                if (FlightGlobals.ActiveVessel.situation != Vessel.Situations.PRELAUNCH)
-                {
-                    double latMin = SavedLat - MarginOfErrorInDegree;
-                    double latMax = SavedLat + MarginOfErrorInDegree;
-                    double lonMin = SavedLong - MarginOfErrorInDegree;
-                    double lonMax = SavedLong + MarginOfErrorInDegree;
+            if (vessel == null || vessel.orbit == null || targetBody == null || !vessel.orbit.referenceBody.Equals(targetBody))
+                return;
 
-                    if (latitude >= latMin && latitude <= latMax && longitude >= lonMin && longitude <= lonMax)
-                    {
-                        base.SetComplete();
-                    }
-                    else { }
-                }
-                else { }
-            }           
-            else { }
+            if (vessel.situation == Vessel.Situations.PRELAUNCH)
+                return;
+
+            double angularDist = Tools.GetAngularDistanceDeg(vessel.latitude, vessel.longitude, SavedLat, SavedLong);
+            if (angularDist <= MarginOfErrorInDegree)
+            {
+                base.SetComplete();
+            }
         }
 
         private void FlightReady()
@@ -612,77 +565,21 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetbody");
             Tools.ContractLoadCheck(node, ref longitude, 0, longitude, "long");
             Tools.ContractLoadCheck(node, ref latitude, 0, latitude, "lati");
-            Tools.ContractLoadCheck(node, ref GroundWaypointName, "None", GroundWaypointName, "landingName");
-            Tools.ContractLoadCheck(node, ref SavedLat, 100, SavedLat, "savedLat");
-            Tools.ContractLoadCheck(node, ref SavedLong, 100, SavedLong, "savedLong");
-            Tools.ContractLoadCheck(node, ref RoverName, "Name Not Loaded", RoverName, "roverName");
+            Tools.ContractLoadCheck(node, ref GroundWaypointName, "Rover Waypoint", GroundWaypointName, "landingName");
+            Tools.ContractLoadCheck(node, ref SavedLat, 0, SavedLat, "savedLat");
+            Tools.ContractLoadCheck(node, ref SavedLong, 0, SavedLong, "savedLong");
+            Tools.ContractLoadCheck(node, ref RoverName, "Rover", RoverName, "roverName");
+            Tools.ContractLoadCheck(node, ref MarginOfErrorInDegree, 1.0, MarginOfErrorInDegree, "marginDeg");
+            SavedLat = Tools.ClampLatitude(SavedLat, 85.0);
+            SavedLong = Tools.NormalizeLongitude(SavedLong);
+            if (MarginOfErrorInDegree <= 0 || MarginOfErrorInDegree > 15.0)
+                MarginOfErrorInDegree = 1.0;
 
-            if (HighLogic.LoadedSceneIsFlight && this.Root.ContractState == Contract.State.Active)
-            {
-                try
-                {
-                    wp.celestialName = targetBody.name;
-                    wp.latitude = SavedLat;
-                    wp.longitude = SavedLong;
-                    wp.seed = Root.MissionSeed;
-                    wp.id = "dish";
-                    wp.name = GroundWaypointName;
-                    wp.index = 1;
-                    wp.altitude = 0;
-                    wp.isOnSurface = true;
-                    wp.isNavigatable = true;
-                    FinePrint.WaypointManager.AddWaypoint(wp);
-                    submittedWaypoint = true;
-                }
-                catch (ArgumentOutOfRangeException r)
-                {
-                    Log.Error(r.Message + " " + r.Source);
-                }
-                catch (Exception e)
-                {
-                    Log.Error(e.Message + " " + e.Source);
-                }
-            }
-            if (HighLogic.LoadedScene == GameScenes.TRACKSTATION)
-            {
-                if (this.Root.ContractState != Contract.State.Completed)
-                {
-                    if (this.Root.ContractState != Contract.State.Cancelled)
-                    {
-                        try
-                        {
-                            wp.celestialName = targetBody.name;
-                            wp.latitude = SavedLat;
-                            wp.longitude = SavedLong;
-                            wp.seed = Root.MissionSeed;
-                            wp.id = "dish";
-                            wp.name = GroundWaypointName;
-                            wp.index = 1;
-                            wp.altitude = 0;
-                            wp.isOnSurface = true;
-                            wp.isNavigatable = true;
-                            FinePrint.WaypointManager.AddWaypoint(wp);
-                            submittedWaypoint = true;
-                        }
-                        catch (ArgumentOutOfRangeException r)
-                        {
-                            Log.Error(r.Message + " " + r.Source);
-                        }
-                        catch (Exception e)
-                        {
-                            Log.Error(e.Message + " " + e.Source);
-                        }
-                    }
-                    else { }
-                }
-                else { }
-            }
-            else { }
-
+            RoverWaypointHelper.TryAddSurfaceWaypoint(wp, ref submittedWaypoint, targetBody, SavedLat, SavedLong, GroundWaypointName, Root);
         }
         protected override void OnSave(ConfigNode node)
         {
-            int bodyID = targetBody.flightGlobalsIndex;
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
             node.AddValue("targetbody", bodyID);
             node.AddValue("long", longitude);
             node.AddValue("lati", latitude);
@@ -690,6 +587,7 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("savedLong", SavedLong);
             node.AddValue("savedLat", SavedLat);
             node.AddValue("roverName", RoverName);
+            node.AddValue("marginDeg", MarginOfErrorInDegree);
         }
     }
 }

@@ -766,22 +766,25 @@ namespace MissionControllerEC.MCEParameters
         private String moduleName;
         private string moduleName2 = "NoneTest";
         private String ModuleGoalname;
+        private bool requireNewVessel = true;
+        private bool updated = false;
        
         public ModuleGoal()
         {
         }
 
-        public ModuleGoal(string Modulename, string TitleName)
+        public ModuleGoal(string Modulename, string TitleName, bool requireNewVessel = true)
         {
             this.moduleName = Modulename;
             this.ModuleGoalname = TitleName;
-
+            this.requireNewVessel = requireNewVessel;
         }
-        public ModuleGoal(string Modulename, String Modulename2, string TitleName)
+        public ModuleGoal(string Modulename, String Modulename2, string TitleName, bool requireNewVessel = true)
         {
             this.moduleName = Modulename;
             this.ModuleGoalname = TitleName;
             this.moduleName2 = Modulename2;
+            this.requireNewVessel = requireNewVessel;
         }
 
         protected override string GetHashString()
@@ -793,52 +796,71 @@ namespace MissionControllerEC.MCEParameters
             return Localizer.Format("#autoLOC_MissionController2_1000215") + " " + ModuleGoalname + " " + Localizer.Format("#autoLOC_MissionController2_1000216");		// #autoLOC_MissionController2_1000215 = Must Have  		// #autoLOC_MissionController2_1000216 =  On your vessel
         }
 
-        
+        protected override void OnRegister()
+        {
+            this.disableOnStateChange = false;
+            updated = false;
+            if (Root != null && Root.ContractState == Contract.State.Active)
+            {
+                GameEvents.onFlightReady.Add(flightReady);
+                GameEvents.onVesselChange.Add(vesselChange);
+                updated = true;
+            }
+        }
+
+        protected override void OnUnregister()
+        {
+            if (updated)
+            {
+                GameEvents.onFlightReady.Remove(flightReady);
+                GameEvents.onVesselChange.Remove(vesselChange);
+            }
+        }
+
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
                 CheckPartGoal(FlightGlobals.ActiveVessel);
             }
-            else { }
         }
 
         protected override void OnLoad(ConfigNode node)
         {
-            Tools.ContractLoadCheck(node, ref moduleName, "Error Defaults Loaded", moduleName, "partname");
-            Tools.ContractLoadCheck(node, ref moduleName2, "Error Defaults Loaded", moduleName2, "partname2");
-            Tools.ContractLoadCheck(node, ref ModuleGoalname, "Error Defaults Loaded", ModuleGoalname, "modulegoalname");
+            Tools.ContractLoadCheck(node, ref moduleName, "ModuleWheelBase", moduleName, "partname");
+            Tools.ContractLoadCheck(node, ref moduleName2, "NoneTest", moduleName2, "partname2");
+            Tools.ContractLoadCheck(node, ref ModuleGoalname, "Wheels", ModuleGoalname, "modulegoalname");
+            Tools.ContractLoadCheck(node, ref requireNewVessel, true, requireNewVessel, "requirenewvessel");
         }
         protected override void OnSave(ConfigNode node)
         {
-
             node.AddValue("partname", moduleName);
             node.AddValue("partname2", moduleName2);
             node.AddValue("modulegoalname", ModuleGoalname);
-
+            node.AddValue("requirenewvessel", requireNewVessel);
         }
 
         public void CheckPartGoal(Vessel vessel)
         {
-            if (vessel.launchTime > this.Root.DateAccepted)
+            if (vessel == null || !vessel.isActiveVessel || Root == null)
+                return;
+
+            if (requireNewVessel && vessel.launchTime <= this.Root.DateAccepted)
+                return;
+
+            foreach (Part p in vessel.parts)
             {
-                if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.PRELAUNCH)
+                if (p == null || p.Modules == null)
+                    continue;
+                foreach (PartModule pm in p.Modules)
                 {
-                    foreach (Part p in vessel.parts)
+                    if (pm != null && (pm.moduleName.Equals(moduleName) || pm.moduleName.Equals(moduleName2)))
                     {
-                        foreach (PartModule pm in p.Modules)
-                        {
-                            if (pm.moduleName.Equals(moduleName) || pm.moduleName.Equals(moduleName2))
-                            {
-                                base.SetComplete();
-                            }
-                            else { }
-                        }
+                        base.SetComplete();
+                        return;
                     }
                 }
-                else { }
             }
-            else { }
         }
         public void flightReady()
         {

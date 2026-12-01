@@ -1,14 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using UnityEngine;
 using Contracts;
 using Contracts.Parameters;
 using KSP;
-using System.Text;
+using KSP.Localization;
 using KSPAchievements;
 using MissionControllerEC.MCEParameters;
-using KSP.Localization;
+using UnityEngine;
+using static MissionControllerEC.RegisterToolbar;
 
 namespace MissionControllerEC.MCEContracts
 {
@@ -19,62 +20,45 @@ namespace MissionControllerEC.MCEContracts
         private string WheelModule = "ModuleWheelBase";
         CelestialBody targetBody;
 
-        public void roverBodyNum(int bodyNum)
-        {
-            switch(bodyNum)
-            {
-                case 1:
-                    targetBody = FlightGlobals.Bodies[2];
-                    break;
-                case 2:
-                    targetBody = FlightGlobals.Bodies[6];
-                    break;
-                case 3:
-                    targetBody = FlightGlobals.Bodies[7];
-                    break;
-                default:
-                    targetBody = FlightGlobals.Bodies[6];
-                    break;
-            }
-        }
-
         protected override bool Generate()
         {
             if (HighLogic.LoadedSceneIsFlight) { return false; }
-            totalContracts = ContractSystem.Instance.GetCurrentContracts<MCE_Rover_Contracts>().Count();
-            TotalFinished = ContractSystem.Instance.GetCompletedContracts<MCE_Rover_Contracts>().Count();
-
-            if (totalContracts >= 1)
-            {
-                return false;
-            }
             if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings>().MCERoverContracts)
             {
                 return false;
             }
-            roverBodyNum(Tools.RandomNumber(1, 3));
-            
+
+            totalContracts = ContractSystem.Instance.GetCurrentContracts<MCE_Rover_Contracts>().Count();
+            TotalFinished = ContractSystem.Instance.GetCompletedContracts<MCE_Rover_Contracts>().Count();
+            if (totalContracts >= 1)
+            {
+                return false;
+            }
+
+            targetBody = Tools.GetReachedSolidBody(Contract.GetBodies_Reached(true, false), preferNonHome: true);
             if (targetBody == null)
             {
                 return false;
             }
-            RcLatitude = Tools.GetRandomLongOrLat(0, 180);
-            RcLongitude = Tools.GetRandomLongOrLat(0, 180);
-            if (RcLatitude == 0 || RcLongitude == 0)
+
+            if (!Tools.FindDryLandingCoordinates(targetBody, out RcLatitude, out RcLongitude, 65.0))
             {
                 return false;
             }
-            this.AddParameter(new RoverLandingPositionCheck(targetBody, Localizer.Format("#autoLOC_MissionController2_1000177"), RcLongitude, RcLatitude, 125, false), null);		// #autoLOC_MissionController2_1000177 = Land a rover on 
-            this.AddParameter(new ModuleGoal(WheelModule, "Wheels"), null);
+
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            this.AddParameter(new RoverLandingPositionCheck(targetBody, "Landing Zone", RcLongitude, RcLatitude, 5.0, true), null);
+            this.AddParameter(new ModuleGoal(WheelModule, "Wheels", true), null);
             this.AddParameter(new GetCrewCount(0), null);
             base.SetExpiry(3f, 10f);
             base.SetDeadlineYears(3f, targetBody);
-            base.SetFunds(25000, 125000, 125000, targetBody);
+            base.SetFunds(25000f * payMult, 125000f * payMult, 125000f * payMult, targetBody);
             base.SetReputation(10, 20, targetBody);
             base.SetScience(2, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
+
         public override bool CanBeCancelled()
         {
             return true;
@@ -86,36 +70,48 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetNotes()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000178") + " " + RcLongitude + " Latitude " + RcLatitude + " " + Localizer.Format("#autoLOC_MissionController2_1000179") + targetBody.name;		// #autoLOC_MissionController2_1000178 = Your Landing Zone is Longitude 		// #autoLOC_MissionController2_1000179 =  You will see a landing marker on the Map for 
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Target Landing Zone on {0}: Lat {1:0.00}°, Lon {2:0.00}° (marked on map).",
+                bodyName, RcLatitude, RcLongitude);
         }
 
         protected override string GetHashString()
         {
-            return targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000180") + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000180 =  Land rover 
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000180") + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000180 =  Land rover 
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000181") + " " + targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000182");		// #autoLOC_MissionController2_1000181 = Launch Rover To 		// #autoLOC_MissionController2_1000182 =  And Land
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return Localizer.Format("#autoLOC_MissionController2_1000181") + " " + bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000182");		// #autoLOC_MissionController2_1000181 = Launch Rover To 		// #autoLOC_MissionController2_1000182 =  And Land
         }
         protected override string GetDescription()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000183");		// #autoLOC_MissionController2_1000183 = Land on duna with a rover
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target world";
+            return string.Format("Launch an uncrewed rover and touch down near the marked landing zone on {0}.", bodyName);
         }
         protected override string GetSynopsys()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000184") + " " + targetBody.name + " " + Localizer.Format("#autoLOC_MissionController2_1000185") + targetBody.name + " " + Localizer.Format("#autoLOC_MissionController2_1000186") +		// #autoLOC_MissionController2_1000184 = You must land on 		// #autoLOC_MissionController2_1000185 =  with a rover. If you check 		// #autoLOC_MissionController2_1000186 =  on the map screen you will see the landing site represented by a waypoint marker.  You must get as close 
-                Localizer.Format("#autoLOC_MissionController2_1000187");		// #autoLOC_MissionController2_1000187 =  to this landing site as possible for the mission to be a success.  After you land we will periodically send you new contracts for this rover.  These contracts will require you to travel with the rover to the new waypoint, or possibly multiple waypoints to conduct science.  Good luck.
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target body";
+            return string.Format(
+                "Land an uncrewed wheeled rover within 5° of the landing marker on {0}. Once deployed, surface survey contracts can assign waypoints to your active rovers.",
+                bodyName);
         }
         protected override string MessageCompleted()
         {
             SaveInfo.RoverLanded = true;
             SaveInfo.RoverName = FlightGlobals.ActiveVessel != null
-                ? FlightGlobals.ActiveVessel.vesselName.Replace("(unloaded)", "")
+                ? FlightGlobals.ActiveVessel.vesselName.Replace(" (unloaded)", "").Replace("(unloaded)", "")
                 : "Rover";
             SaveInfo.SavedRoverLat = RcLatitude;
             SaveInfo.savedRoverLong = RcLongitude;
-            SaveInfo.RoverBody = targetBody.flightGlobalsIndex;
-            return "Nice landing on " + targetBody.bodyName + "! Our science team is reviewing surface data and will send rover survey waypoint contracts in Mission Control soon.";
+            if (targetBody != null)
+                SaveInfo.RoverBody = targetBody.flightGlobalsIndex;
+
+            string bodyName = targetBody != null ? targetBody.bodyName : "the surface";
+            return "Nice landing on " + bodyName + "! Our science team is reviewing surface data and will send rover survey waypoint contracts in Mission Control soon.";
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -123,11 +119,11 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "DunaTarget");
             Tools.ContractLoadCheck(node, ref RcLatitude, 0, RcLatitude, "RcLatitude");
             Tools.ContractLoadCheck(node, ref RcLongitude, 0, RcLongitude, "RcLongitude");
-            Tools.ContractLoadCheck(node, ref WheelModule, "ModuleWheel", WheelModule, "WheelMod");
+            Tools.ContractLoadCheck(node, ref WheelModule, "ModuleWheelBase", WheelModule, "WheelMod");
         }
         protected override void OnSave(ConfigNode node)
         {
-            int bodyID = targetBody.flightGlobalsIndex;
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
             node.AddValue("DunaTarget", bodyID);
             node.AddValue("RcLatitude", RcLatitude);
             node.AddValue("RcLongitude", RcLongitude);
@@ -138,12 +134,10 @@ namespace MissionControllerEC.MCEContracts
         {
             bool techUnlock = ResearchAndDevelopment.GetTechnologyState("fieldScience") == RDTech.State.Available;
             bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("electrics") == RDTech.State.Available;
-            if (techUnlock && techUnlock2 && SaveInfo.RoverLanded == false)
-                return true;
-            else
-                return false;
+            return techUnlock && techUnlock2;
         }
     }
+
     public class RoverContractsDrive : Contract
     {
         private double RcLatitude = 0;
@@ -151,38 +145,108 @@ namespace MissionControllerEC.MCEContracts
         public int totalContracts;
         public int TotalFinished;
         private string WheelModule = "ModuleWheelBase";
-        private string RoverName = "None";
+        private string RoverName = "Rover";
         CelestialBody targetBody;
+
+        private static bool VesselHasModule(Vessel v, string moduleName)
+        {
+            if (v == null || string.IsNullOrEmpty(moduleName))
+                return false;
+
+            if (v.loaded && v.Parts != null)
+            {
+                foreach (Part p in v.Parts)
+                {
+                    if (p == null || p.Modules == null) continue;
+                    foreach (PartModule pm in p.Modules)
+                    {
+                        if (pm != null && pm.moduleName.Equals(moduleName, StringComparison.Ordinal))
+                            return true;
+                    }
+                }
+            }
+
+            if (v.protoVessel != null && v.protoVessel.protoPartSnapshots != null)
+            {
+                foreach (ProtoPartSnapshot pps in v.protoVessel.protoPartSnapshots)
+                {
+                    if (pps == null || pps.modules == null) continue;
+                    foreach (ProtoPartModuleSnapshot ppms in pps.modules)
+                    {
+                        if (ppms != null && ppms.moduleName.Equals(moduleName, StringComparison.Ordinal))
+                            return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static List<Vessel> FindEligibleLandedRovers()
+        {
+            List<Vessel> results = new List<Vessel>();
+            if (FlightGlobals.Vessels == null)
+                return results;
+
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            foreach (Vessel vs in FlightGlobals.Vessels)
+            {
+                if (vs == null || vs.mainBody == null || !vs.mainBody.hasSolidSurface)
+                    continue;
+                if (vs.situation != Vessel.Situations.LANDED)
+                    continue;
+
+                bool isExplicitRover = vs.vesselType == VesselType.Rover;
+                bool isOffHomeWheeledProbe = home != null && !vs.mainBody.Equals(home) &&
+                    vs.vesselType == VesselType.Probe && VesselHasModule(vs, "ModuleWheelBase");
+
+                if (isExplicitRover || isOffHomeWheeledProbe)
+                    results.Add(vs);
+            }
+
+            return results;
+        }
 
         protected override bool Generate()
         {
             if (HighLogic.LoadedSceneIsFlight) { return false; }
+            if (!HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings>().MCERoverContracts)
+            {
+                return false;
+            }
+
             totalContracts = ContractSystem.Instance.GetCurrentContracts<RoverContractsDrive>().Count();
             TotalFinished = ContractSystem.Instance.GetCompletedContracts<RoverContractsDrive>().Count();
-
             if (totalContracts >= 1)
             {
                 return false;
             }
-            targetBody = Tools.GetSafeBody(SaveInfo.RoverBody);
-            if (targetBody == null)
+
+            List<Vessel> rovers = FindEligibleLandedRovers();
+            if (rovers.Count == 0)
             {
                 return false;
             }
-            RcLatitude = Tools.GetRandomLongOrLat(SaveInfo.SavedRoverLat, 5);
-            RcLongitude = Tools.GetRandomLongOrLat(SaveInfo.savedRoverLong, 8);
-            RoverName = SaveInfo.RoverName;
-            if (RcLatitude == 0 || RcLongitude == 0)
+
+            Vessel chosenRover = rovers[SaveInfo.rnd.Next(rovers.Count)];
+            targetBody = chosenRover.mainBody;
+            RoverName = chosenRover.vesselName.Replace(" (unloaded)", "").Replace("(unloaded)", "").Trim();
+            if (string.IsNullOrEmpty(RoverName))
+                RoverName = "Rover";
+
+            if (!Tools.FindNearbyDryWaypoint(targetBody, chosenRover.latitude, chosenRover.longitude, 1.0, 4.0, out RcLatitude, out RcLongitude))
             {
                 return false;
             }
-            this.AddParameter(new RoverGroundWaypointPara(targetBody, "Drive Rover", RcLongitude, RcLatitude, 2, RoverName), null);
+
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            this.AddParameter(new RoverGroundWaypointPara(targetBody, "Rover Waypoint", RcLongitude, RcLatitude, 1.0, RoverName), null);
             this.AddParameter(new CollectScience(targetBody, BodyLocation.Surface), null);
-            this.AddParameter(new ModuleGoal(WheelModule, "Wheels"), null);
+            this.AddParameter(new ModuleGoal(WheelModule, "Wheels", false), null);
             this.AddParameter(new GetCrewCount(0), null);
             base.SetExpiry(3f, 10f);
             base.SetDeadlineYears(1f, targetBody);
-            base.SetFunds(500, 5000, 3000, targetBody);
+            base.SetFunds(5000f * payMult, 35000f * payMult, 25000f * payMult, targetBody);
             base.SetReputation(5, 10, targetBody);
             base.SetScience(9, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
@@ -199,12 +263,17 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetNotes()
         {
-            return "Your waypoint is located at Longitude: " + RcLongitude + " Latitude: " + RcLatitude + " You will see a waypoint marker on the Map for " + targetBody.name;
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Target Waypoint on {0}: Lat {1:0.00}°, Lon {2:0.00}° (marked on map).",
+                bodyName, RcLatitude, RcLongitude);
         }
 
         protected override string GetHashString()
         {
-            return targetBody.bodyName + " drive rover " + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();
+            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            return bodyName + " drive rover " + " - Total Done: " + TotalFinished + this.MissionSeed.ToString();
         }
         protected override string GetTitle()
         {
@@ -212,26 +281,25 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetDescription()
         {
-            return "Drive your rover to the target survey waypoint on " + targetBody.name + " and gather science measurements.";
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target body";
+            return "Drive your rover to the target survey waypoint on " + bodyName + " and gather science measurements.";
         }
         protected override string GetSynopsys()
         {
-            return "Drive rover " + RoverName + " on " + targetBody.name + " to the waypoint marker shown on the map screen and conduct science experiments nearby.";
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target body";
+            return "Drive rover " + RoverName + " on " + bodyName + " to the waypoint marker shown on the map screen and conduct science experiments nearby.";
         }
         protected override string MessageCompleted()
         {
-            SaveInfo.RoverLanded = false;
-            return "Great job reaching the survey waypoint! Watch Mission Control for future rover assignments.";
+            return "Great job reaching the survey waypoint with " + RoverName + "! Watch Mission Control for future rover assignments.";
         }
         protected override string MessageCancelled()
         {
-            SaveInfo.RoverLanded = false;
-            return "Rover contract cancelled; resetting rover mission state.";
+            return "Rover survey contract cancelled.";
         }
         protected override string MessageFailed()
         {
-            SaveInfo.RoverLanded = false;
-            return "Rover survey contract failed; resetting rover mission state.";
+            return "Rover survey contract failed.";
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -239,12 +307,12 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "DunaTarget");
             Tools.ContractLoadCheck(node, ref RcLatitude, 0, RcLatitude, "RcLatitude");
             Tools.ContractLoadCheck(node, ref RcLongitude, 0, RcLongitude, "RcLongitude");
-            Tools.ContractLoadCheck(node, ref WheelModule, "ModuleWheel", WheelModule, "WheelMod");
-            Tools.ContractLoadCheck(node, ref RoverName, "Nothing Loaded", RoverName, "RoverName");
+            Tools.ContractLoadCheck(node, ref WheelModule, "ModuleWheelBase", WheelModule, "WheelMod");
+            Tools.ContractLoadCheck(node, ref RoverName, "Rover", RoverName, "RoverName");
         }
         protected override void OnSave(ConfigNode node)
         {
-            int bodyID = targetBody.flightGlobalsIndex;
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
             node.AddValue("DunaTarget", bodyID);
             node.AddValue("RcLatitude", RcLatitude);
             node.AddValue("RcLongitude", RcLongitude);
@@ -256,10 +324,7 @@ namespace MissionControllerEC.MCEContracts
         {
             bool techUnlock = ResearchAndDevelopment.GetTechnologyState("fieldScience") == RDTech.State.Available;
             bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("electrics") == RDTech.State.Available;
-            if (techUnlock && techUnlock2 && SaveInfo.RoverLanded == true)
-                return true;
-            else
-                return false;
+            return techUnlock && techUnlock2 && FindEligibleLandedRovers().Count > 0;
         }
     }
 }

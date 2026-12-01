@@ -56,6 +56,110 @@ namespace MissionControllerEC
             return value;
         }
 
+        public static double NormalizeLongitude(double lon)
+        {
+            while (lon > 180.0) lon -= 360.0;
+            while (lon < -180.0) lon += 360.0;
+            return lon;
+        }
+
+        public static double ClampLatitude(double lat, double maxAbs = 85.0)
+        {
+            return Math.Max(-maxAbs, Math.Min(maxAbs, lat));
+        }
+
+        public static double GetAngularDistanceDeg(double lat1Deg, double lon1Deg, double lat2Deg, double lon2Deg)
+        {
+            double lat1 = lat1Deg * Mathf.Deg2Rad;
+            double lat2 = lat2Deg * Mathf.Deg2Rad;
+            double dLat = (lat2Deg - lat1Deg) * Mathf.Deg2Rad;
+            double dLon = NormalizeLongitude(lon2Deg - lon1Deg) * Mathf.Deg2Rad;
+
+            double sinHalfLat = Math.Sin(dLat * 0.5);
+            double sinHalfLon = Math.Sin(dLon * 0.5);
+            double a = (sinHalfLat * sinHalfLat) + (Math.Cos(lat1) * Math.Cos(lat2) * sinHalfLon * sinHalfLon);
+            double c = 2.0 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(Math.Max(0.0, 1.0 - a)));
+            return c * Mathf.Rad2Deg;
+        }
+
+        internal static CelestialBody GetReachedSolidBody(List<CelestialBody> reached, bool preferNonHome = true)
+        {
+            if (reached == null || reached.Count == 0)
+                return null;
+
+            List<CelestialBody> solid = new List<CelestialBody>();
+            foreach (CelestialBody body in reached)
+            {
+                if (body != null && body.hasSolidSurface)
+                    solid.Add(body);
+            }
+
+            if (solid.Count == 0)
+                return null;
+
+            if (preferNonHome && Planetarium.fetch != null && Planetarium.fetch.Home != null)
+            {
+                List<CelestialBody> offWorld = new List<CelestialBody>();
+                foreach (CelestialBody body in solid)
+                {
+                    if (!body.Equals(Planetarium.fetch.Home))
+                        offWorld.Add(body);
+                }
+                if (offWorld.Count > 0)
+                    return offWorld[SaveInfo.rnd.Next(offWorld.Count)];
+            }
+
+            return solid[SaveInfo.rnd.Next(solid.Count)];
+        }
+
+        internal static bool FindDryLandingCoordinates(CelestialBody body, out double lat, out double lon, double maxAbsLat = 65.0)
+        {
+            lat = 0.0;
+            lon = 0.0;
+            if (body == null || !body.hasSolidSurface)
+                return false;
+
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                double candidateLat = (SaveInfo.rnd.NextDouble() * 2.0 - 1.0) * maxAbsLat;
+                double candidateLon = (SaveInfo.rnd.NextDouble() * 360.0) - 180.0;
+                if (!body.ocean || body.TerrainAltitude(candidateLat, candidateLon) > 25.0)
+                {
+                    lat = Math.Round(candidateLat, 2);
+                    lon = Math.Round(candidateLon, 2);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal static bool FindNearbyDryWaypoint(CelestialBody body, double baseLat, double baseLon, double minOffsetDeg, double maxOffsetDeg, out double outLat, out double outLon)
+        {
+            outLat = ClampLatitude(baseLat, 80.0);
+            outLon = NormalizeLongitude(baseLon);
+            if (body == null || !body.hasSolidSurface)
+                return false;
+
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                double angle = SaveInfo.rnd.NextDouble() * Math.PI * 2.0;
+                double dist = minOffsetDeg + (SaveInfo.rnd.NextDouble() * (maxOffsetDeg - minOffsetDeg));
+                double candidateLat = ClampLatitude(baseLat + (Math.Sin(angle) * dist), 80.0);
+                double cosLat = Math.Max(0.25, Math.Cos(candidateLat * Mathf.Deg2Rad));
+                double candidateLon = NormalizeLongitude(baseLon + ((Math.Cos(angle) * dist) / cosLat));
+
+                if (!body.ocean || body.TerrainAltitude(candidateLat, candidateLon) > 15.0)
+                {
+                    outLat = Math.Round(candidateLat, 2);
+                    outLon = Math.Round(candidateLon, 2);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static double GetRandomLongOrLat(double BaseLatitude, int MaxDistance)
         {
             double NLatitude = BaseLatitude;
