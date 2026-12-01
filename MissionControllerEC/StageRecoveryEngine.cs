@@ -71,7 +71,9 @@ namespace MissionControllerEC
         public bool IsOrbitalReentry;
         public double DeorbitDeltaV;
         public bool AutoDeorbitArmed;
+        public string PrimaryPartSummary = string.Empty;
         public readonly List<MCEStageRecoveryTag> EditorTagModules = new List<MCEStageRecoveryTag>();
+        public readonly List<Part> EditorParts = new List<Part>();
     }
 
     internal class StageRecoveryAssessment
@@ -108,15 +110,15 @@ namespace MissionControllerEC
     /// </summary>
     internal static class StageRecoveryEngine
     {
-        private const double KerbinSurfaceGravity = 9.81;
-        private const double StandardGravity = 9.80665;
-        private const double SafeTerminalVelocityMs = 7.5;
-        private const double MaxSurvivableTerminalVelocityMs = 11.5;
-        private const double MinPoweredTwr = 1.15;
-        private const double RequiredPoweredDeltaV = 300.0;
-        private const double OrbitalLandingReserveDeltaV = 350.0;
+        internal const double KerbinSurfaceGravity = 9.81;
+        internal const double StandardGravity = 9.80665;
+        internal const double SafeTerminalVelocityMs = 7.5;
+        internal const double MaxSurvivableTerminalVelocityMs = 11.5;
+        internal const double MinPoweredTwr = 1.15;
+        internal const double RequiredPoweredDeltaV = 300.0;
+        internal const double OrbitalLandingReserveDeltaV = 350.0;
         private const double TargetReentryPeriapsisMeters = 20000.0;
-        private const double EstimatedLkoDeorbitDeltaV = 60.0;
+        internal const double EstimatedLkoDeorbitDeltaV = 60.0;
 
         private static readonly HashSet<Guid> IgnoredVesselIds = new HashSet<Guid>();
         private static readonly HashSet<Guid> ProcessedVesselIds = new HashSet<Guid>();
@@ -572,6 +574,17 @@ namespace MissionControllerEC
             public int DecouplerStage;
         }
 
+        internal static double GetEditorShipTotalCost(ShipConstruct ship)
+        {
+            if (ship == null || ship.Parts == null)
+                return 0.0;
+
+            float dryCost;
+            float fuelCost;
+            ship.GetShipCosts(out dryCost, out fuelCost);
+            return Math.Max(0.0, dryCost + fuelCost);
+        }
+
         internal static List<StageRecoveryAssessment> AnalyzeEditorShip(ShipConstruct ship, double fuelReserveFraction, bool orbitalMode = false)
         {
             List<StageRecoveryAssessment> results = new List<StageRecoveryAssessment>();
@@ -676,6 +689,7 @@ namespace MissionControllerEC
             {
                 if (p == null || p.partInfo == null) continue;
 
+                snap.EditorParts.Add(p);
                 snap.DryMassTons += Math.Max(0f, p.mass);
 
                 double fullResCost = 0;
@@ -773,7 +787,27 @@ namespace MissionControllerEC
                 }
             }
 
+            snap.PrimaryPartSummary = BuildStagePartSummary(parts);
             return snap;
+        }
+
+        private static string BuildStagePartSummary(List<Part> parts)
+        {
+            if (parts == null || parts.Count == 0)
+                return "Empty Stage";
+
+            Part enginePart = parts.FirstOrDefault(p => p?.FindModuleImplementing<ModuleEngines>() != null);
+            Part heavyPart = parts
+                .Where(p => p?.partInfo != null)
+                .OrderByDescending(p => p.partInfo.cost)
+                .FirstOrDefault();
+
+            Part chosen = enginePart ?? heavyPart ?? parts[0];
+            string title = chosen?.partInfo != null ? chosen.partInfo.title : "Booster Assembly";
+            if (title.Length > 28)
+                title = title.Substring(0, 25) + "...";
+
+            return title;
         }
 
         #endregion

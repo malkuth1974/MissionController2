@@ -12,8 +12,9 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC
 {
     /// <summary>
-    /// Modern ClickThroughBlocker-backed Custom Contract Builder backed by <see cref="CustomContractRegistry"/>,
-    /// live objective &amp; payout previews, and multi-agency Finance Committee Sponsor Bids.
+    /// Modernized two-column Custom Mission Dossier backed by <see cref="CustomContractRegistry"/>,
+    /// featuring visual mission selector tiles, dynamic planet &amp; orbit previews, one-click presets,
+    /// live vessel telemetry, and multi-agency Sponsor Bids.
     /// </summary>
     internal class ContractBuilderWindow : MonoBehaviour
     {
@@ -25,26 +26,38 @@ namespace MissionControllerEC
             Mod = 3
         }
 
-        private const float WindowWidth = 650f;
+        private sealed class VesselTelemetry
+        {
+            public string SituationText = "In Flight";
+            public int CrewCount;
+            public int CrewCapacity;
+            public readonly Dictionary<string, double> ResourceAmount = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, double> ResourceMax = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private const float WindowWidth = 840f;
+        private const float SidebarWidth = 222f;
         private const int WindowId = 48291736;
         private const int MaxTourists = 6;
-        private const int MaxTabsPerRow = 6;
         private const double SecondsPerKerbinDay = 21600.0;
         private const double SecondsPerKerbinMonth = 648000.0;
 
         private static ContractBuilderWindow instance;
         private static Texture2D windowBgTex;
         private static Texture2D boxBgTex;
+        private static Texture2D selectedBoxTex;
+        private static Texture2D headerBgTex;
         private static Rect windowRect = new Rect(
             Math.Max(20f, (Screen.width - WindowWidth) * 0.5f),
-            Math.Max(20f, (Screen.height - 640f) * 0.5f),
+            Math.Max(20f, (Screen.height - 650f) * 0.5f),
             WindowWidth,
-            640f);
+            650f);
         private static int activeTabIndex;
 
         private ToolbarControl toolbarButton;
         private readonly Settings settings = new Settings("Config.cfg");
         private readonly List<SupplyVesselList> vessels = new List<SupplyVesselList>();
+        private readonly Dictionary<string, VesselTelemetry> vesselTelemetry = new Dictionary<string, VesselTelemetry>(StringComparer.Ordinal);
         private int selectedVesselIndex;
         private int selectedResourceIndex;
         private string comSatAltInput = string.Empty;
@@ -53,20 +66,25 @@ namespace MissionControllerEC
         private string filterStatusMessage = string.Empty;
         private string bidStatusMessage = string.Empty;
         private FilterGroupScope filterScope = FilterGroupScope.All;
+        private Vector2 sidebarScrollPos;
         private Vector2 bodyScrollPos;
 
         private bool stylesInitialized;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
+        private GUIStyle selectedBoxStyle;
+        private GUIStyle headerBoxStyle;
+        private GUIStyle mastheadTitleStyle;
+        private GUIStyle breadcrumbStyle;
         private GUIStyle sectionTitleStyle;
+        private GUIStyle cardTitleStyle;
+        private GUIStyle smallMutedStyle;
         private GUIStyle mutedLabelStyle;
         private GUIStyle valueLabelStyle;
         private GUIStyle statusPendingStyle;
         private GUIStyle statusActiveStyle;
         private GUIStyle statusDraftStyle;
         private GUIStyle warningStyle;
-        private GUIStyle activeTabStyle;
-        private GUIStyle normalTabStyle;
         private GUIStyle activeToggleBtnStyle;
 
         internal static bool IsOpen => instance != null;
@@ -159,6 +177,8 @@ namespace MissionControllerEC
         private void RefreshVessels()
         {
             vessels.Clear();
+            vesselTelemetry.Clear();
+
             if (FlightGlobals.Vessels != null)
             {
                 foreach (Vessel v in FlightGlobals.Vessels)
@@ -168,8 +188,10 @@ namespace MissionControllerEC
 
                     if (v.vesselType == VesselType.Station || v.vesselType == VesselType.Base)
                     {
+                        string id = v.id.ToString();
                         string cleanName = v.name != null ? v.name.Replace("(unloaded)", "").Trim() : "Unnamed Vessel";
-                        vessels.Add(new SupplyVesselList(cleanName, v.id.ToString(), v.mainBody));
+                        vessels.Add(new SupplyVesselList(cleanName, id, v.mainBody));
+                        vesselTelemetry[id] = CaptureVesselTelemetry(v);
                     }
                 }
             }
@@ -188,6 +210,60 @@ namespace MissionControllerEC
             int foundIdx = vessels.FindIndex(v => v.vesselId == matchId);
             selectedVesselIndex = foundIdx >= 0 ? foundIdx : Math.Min(selectedVesselIndex, vessels.Count - 1);
             ApplySelectedVesselToSaveInfo();
+        }
+
+        private static VesselTelemetry CaptureVesselTelemetry(Vessel v)
+        {
+            VesselTelemetry tel = new VesselTelemetry
+            {
+                SituationText = FormatSituation(v)
+            };
+
+            if (v.protoVessel != null && v.protoVessel.protoPartSnapshots != null)
+            {
+                foreach (ProtoPartSnapshot part in v.protoVessel.protoPartSnapshots)
+                {
+                    if (part == null) continue;
+                    tel.CrewCount += part.protoModuleCrew != null ? part.protoModuleCrew.Count : 0;
+                    if (part.partInfo != null && part.partInfo.partPrefab != null)
+                        tel.CrewCapacity += part.partInfo.partPrefab.CrewCapacity;
+
+                    if (part.resources == null) continue;
+                    foreach (ProtoPartResourceSnapshot res in part.resources)
+                    {
+                        if (res == null || string.IsNullOrEmpty(res.resourceName)) continue;
+                        double prevAmt;
+                        tel.ResourceAmount.TryGetValue(res.resourceName, out prevAmt);
+                        tel.ResourceAmount[res.resourceName] = prevAmt + res.amount;
+
+                        double prevMax;
+                        tel.ResourceMax.TryGetValue(res.resourceName, out prevMax);
+                        tel.ResourceMax[res.resourceName] = prevMax + res.maxAmount;
+                    }
+                }
+            }
+            else
+            {
+                tel.CrewCount = v.GetCrewCount();
+                tel.CrewCapacity = v.GetCrewCapacity();
+            }
+
+            return tel;
+        }
+
+        private static string FormatSituation(Vessel v)
+        {
+            switch (v.situation)
+            {
+                case Vessel.Situations.LANDED:
+                case Vessel.Situations.PRELAUNCH:
+                    return string.Format("Landed on {0}", v.mainBody != null ? v.mainBody.bodyName : "Surface");
+                case Vessel.Situations.SPLASHED:
+                    return string.Format("Splashed on {0}", v.mainBody != null ? v.mainBody.bodyName : "Ocean");
+                default:
+                    double altKm = Math.Max(0.0, v.altitude / 1000.0);
+                    return string.Format("Orbiting {0} (~{1:N0} km)", v.mainBody != null ? v.mainBody.bodyName : "Body", altKm);
+            }
         }
 
         private void ApplySelectedVesselToSaveInfo()
@@ -234,19 +310,10 @@ namespace MissionControllerEC
             stylesInitialized = true;
             GUI.skin = HighLogic.Skin;
 
-            if (windowBgTex == null)
-            {
-                windowBgTex = new Texture2D(1, 1);
-                windowBgTex.SetPixel(0, 0, new Color(0.11f, 0.13f, 0.16f, 0.96f));
-                windowBgTex.Apply();
-            }
-
-            if (boxBgTex == null)
-            {
-                boxBgTex = new Texture2D(1, 1);
-                boxBgTex.SetPixel(0, 0, new Color(0.06f, 0.08f, 0.10f, 0.90f));
-                boxBgTex.Apply();
-            }
+            windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
+            boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
+            selectedBoxTex = MakeTex(selectedBoxTex, new Color(0.14f, 0.22f, 0.31f, 0.96f));
+            headerBgTex = MakeTex(headerBgTex, new Color(0.08f, 0.13f, 0.19f, 0.96f));
 
             windowStyle = new GUIStyle(HighLogic.Skin.window);
             windowStyle.normal.background = windowBgTex;
@@ -258,11 +325,48 @@ namespace MissionControllerEC
 
             boxStyle = new GUIStyle(HighLogic.Skin.box);
             boxStyle.normal.background = boxBgTex;
+            boxStyle.padding = new RectOffset(10, 10, 8, 8);
+
+            selectedBoxStyle = new GUIStyle(HighLogic.Skin.box);
+            selectedBoxStyle.normal.background = selectedBoxTex;
+            selectedBoxStyle.padding = new RectOffset(10, 10, 8, 8);
+
+            headerBoxStyle = new GUIStyle(HighLogic.Skin.box);
+            headerBoxStyle.normal.background = headerBgTex;
+            headerBoxStyle.padding = new RectOffset(10, 10, 6, 6);
+
+            mastheadTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 14,
+                normal = { textColor = Color.white }
+            };
+
+            breadcrumbStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                normal = { textColor = new Color(0.55f, 0.85f, 1f) }
+            };
 
             sectionTitleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontStyle = FontStyle.Bold,
                 fontSize = 13
+            };
+
+            cardTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 12,
+                wordWrap = true,
+                normal = { textColor = Color.white }
+            };
+
+            smallMutedStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                wordWrap = true,
+                normal = { textColor = new Color(0.75f, 0.82f, 0.90f) }
             };
 
             mutedLabelStyle = new GUIStyle(GUI.skin.label)
@@ -281,44 +385,31 @@ namespace MissionControllerEC
 
             statusPendingStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = 11,
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = new Color(1f, 0.82f, 0.25f) }
             };
 
             statusActiveStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = 11,
                 fontStyle = FontStyle.Bold,
                 normal = { textColor = new Color(0.45f, 0.92f, 0.55f) }
             };
 
             statusDraftStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = 11,
                 fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(0.72f, 0.85f, 1f) }
+                normal = { textColor = new Color(0.62f, 0.84f, 1f) }
             };
 
             warningStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
+                fontSize = 11,
                 fontStyle = FontStyle.Bold,
                 wordWrap = true,
                 normal = { textColor = new Color(1f, 0.48f, 0.38f) }
-            };
-
-            normalTabStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 12
-            };
-
-            activeTabStyle = new GUIStyle(GUI.skin.button)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(1f, 0.88f, 0.35f) },
-                hover = { textColor = new Color(1f, 0.88f, 0.35f) }
             };
 
             activeToggleBtnStyle = new GUIStyle(GUI.skin.button)
@@ -327,6 +418,17 @@ namespace MissionControllerEC
                 normal = { textColor = new Color(0.45f, 0.95f, 0.6f) },
                 hover = { textColor = new Color(0.45f, 0.95f, 0.6f) }
             };
+        }
+
+        private static Texture2D MakeTex(Texture2D existing, Color col)
+        {
+            if (existing != null)
+                return existing;
+
+            Texture2D tex = new Texture2D(1, 1);
+            tex.SetPixel(0, 0, col);
+            tex.Apply();
+            return tex;
         }
 
         private void OnGUI()
@@ -338,7 +440,7 @@ namespace MissionControllerEC
                 WindowId,
                 windowRect,
                 DrawWindow,
-                "Mission Controller — Custom Contract Builder",
+                "Mission Controller — Custom Mission Dossier",
                 windowStyle,
                 GUILayout.Width(WindowWidth));
         }
@@ -352,19 +454,24 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope())
             {
-                DrawTabBar(defs, filterTabIndex);
+                DrawMasthead(defs, filterTabIndex);
                 GUILayout.Space(6f);
 
-                bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(470f));
-                if (activeTabIndex == filterTabIndex)
+                using (new GUILayout.HorizontalScope(GUILayout.Height(488f)))
                 {
-                    DrawContractFiltersTab();
+                    DrawSidebarTiles(defs, filterTabIndex);
+                    GUILayout.Space(8f);
+
+                    using (new GUILayout.VerticalScope())
+                    {
+                        bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(488f));
+                        if (activeTabIndex == filterTabIndex)
+                            DrawContractFiltersTab();
+                        else
+                            DrawRegisteredContractTab(defs[activeTabIndex]);
+                        GUILayout.EndScrollView();
+                    }
                 }
-                else
-                {
-                    DrawRegisteredContractTab(defs[activeTabIndex]);
-                }
-                GUILayout.EndScrollView();
 
                 GUILayout.Space(6f);
                 DrawFooter();
@@ -373,47 +480,125 @@ namespace MissionControllerEC
             GUI.DragWindow();
         }
 
-        private void DrawTabBar(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
+        private void DrawMasthead(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
         {
-            int totalTabs = defs.Count + 1;
-            for (int rowStart = 0; rowStart < totalTabs; rowStart += MaxTabsPerRow)
+            using (new GUILayout.VerticalScope(headerBoxStyle))
             {
-                int rowEnd = Math.Min(totalTabs, rowStart + MaxTabsPerRow);
                 using (new GUILayout.HorizontalScope())
                 {
-                    for (int i = rowStart; i < rowEnd; i++)
-                    {
-                        bool isFilter = i == filterTabIndex;
-                        string baseLabel = isFilter ? "Contract Filters" : defs[i].TabLabel;
-                        string badge = isFilter ? string.Empty : GetTabBadge(defs[i]);
-                        string label = string.IsNullOrEmpty(badge) ? baseLabel : baseLabel + " " + badge;
-                        GUIStyle style = i == activeTabIndex ? activeTabStyle : normalTabStyle;
+                    Texture2D emblem = ContractBuilderVisuals.GetMceEmblem();
+                    Rect emblemSlot = GUILayoutUtility.GetRect(36f, 36f, GUILayout.Width(36f), GUILayout.Height(36f));
+                    if (emblem != null)
+                        GUI.DrawTexture(emblemSlot, emblem, ScaleMode.ScaleToFit);
 
-                        if (GUILayout.Button(label, style, GUILayout.Height(28f)) && activeTabIndex != i)
-                        {
-                            BodySelection.CloseIfOpen();
-                            ContractBidWindow.Close();
-                            bidStatusMessage = string.Empty;
-                            activeTabIndex = i;
-                            if (!isFilter)
-                            {
-                                defs[i].EnsureDefaults?.Invoke();
-                                defs[i].OnTabSelected?.Invoke(this);
-                            }
-                            SyncNumericTextFields();
-                        }
+                    GUILayout.Space(8f);
+
+                    using (new GUILayout.VerticalScope())
+                    {
+                        GUILayout.Label("MALKUTH MISSION DIRECTORATE — CUSTOM CONTRACT DESIGNER", mastheadTitleStyle);
+                        string stepText = activeTabIndex == filterTabIndex
+                            ? "Active View: All-Mod Contract Filters (Live Control of Mission Control Pool)"
+                            : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters & Presets   >>   3. Request Agency Bids";
+                        GUILayout.Label(stepText, breadcrumbStyle);
                     }
                 }
             }
         }
 
-        private static string GetTabBadge(CustomContractDefinition def)
+        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
         {
-            if (def.FindExistingContract() != null)
-                return "[MC]";
-            if (def.IsPending != null && def.IsPending())
-                return "*";
-            return string.Empty;
+            using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(SidebarWidth)))
+            {
+                GUILayout.Label("Mission Templates", sectionTitleStyle);
+                GUILayout.Space(4f);
+
+                sidebarScrollPos = GUILayout.BeginScrollView(sidebarScrollPos, GUILayout.Height(446f));
+
+                for (int i = 0; i < defs.Count; i++)
+                {
+                    CustomContractDefinition def = defs[i];
+                    bool isSelected = activeTabIndex == i;
+
+                    string statusText;
+                    GUIStyle statusStyle;
+                    Contract existing = def.FindExistingContract();
+                    if (existing != null)
+                    {
+                        statusText = existing.ContractState == Contract.State.Active ? "ACTIVE IN MC" : "OFFERED IN MC";
+                        statusStyle = statusActiveStyle;
+                    }
+                    else if (!def.MeetsTechRequirement())
+                    {
+                        statusText = "TECH LOCKED";
+                        statusStyle = warningStyle;
+                    }
+                    else if (def.IsPending != null && def.IsPending())
+                    {
+                        statusText = "LEGACY QUEUED";
+                        statusStyle = statusPendingStyle;
+                    }
+                    else
+                    {
+                        statusText = "READY";
+                        statusStyle = statusDraftStyle;
+                    }
+
+                    if (DrawSidebarCard(def.TabLabel, statusText, statusStyle, ContractBuilderVisuals.GetMissionIcon(def.Id), isSelected))
+                        SelectTab(i, defs, filterTabIndex);
+
+                    GUILayout.Space(4f);
+                }
+
+                GUILayout.Space(4f);
+                if (DrawSidebarCard("Contract Filters", "MOD MANAGER", statusDraftStyle, ContractBuilderVisuals.GetMissionIcon("ContractFilters"), activeTabIndex == filterTabIndex))
+                    SelectTab(filterTabIndex, defs, filterTabIndex);
+
+                GUILayout.EndScrollView();
+            }
+        }
+
+        private bool DrawSidebarCard(string label, string statusText, GUIStyle statusStyle, Texture2D icon, bool isSelected)
+        {
+            bool clicked = false;
+            using (new GUILayout.VerticalScope(isSelected ? selectedBoxStyle : boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    Rect iconSlot = GUILayoutUtility.GetRect(36f, 36f, GUILayout.Width(36f), GUILayout.Height(36f));
+                    if (icon != null)
+                        GUI.DrawTexture(iconSlot, icon, ScaleMode.ScaleToFit);
+
+                    GUILayout.Space(6f);
+
+                    using (new GUILayout.VerticalScope())
+                    {
+                        GUILayout.Label(isSelected ? "> " + label : label, cardTitleStyle);
+                        GUILayout.Label(statusText, statusStyle);
+                    }
+                }
+
+                if (!isSelected && GUILayout.Button("Select", GUILayout.Height(20f)))
+                    clicked = true;
+            }
+            return clicked;
+        }
+
+        private void SelectTab(int index, IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
+        {
+            if (activeTabIndex == index)
+                return;
+
+            BodySelection.CloseIfOpen();
+            ContractBidWindow.Close();
+            bidStatusMessage = string.Empty;
+            activeTabIndex = index;
+
+            if (index >= 0 && index < filterTabIndex)
+            {
+                defs[index].EnsureDefaults?.Invoke();
+                defs[index].OnTabSelected?.Invoke(this);
+            }
+            SyncNumericTextFields();
         }
 
         private void DrawFooter()
@@ -427,23 +612,20 @@ namespace MissionControllerEC
                 }
                 else
                 {
-                    GUILayout.Label("Queued Flags: " + pendingCount, mutedLabelStyle, GUILayout.Width(130f));
+                    GUILayout.Label("Pick a mission template, customize parameters, then solicit KSP agency bids.", smallMutedStyle);
                 }
 
                 if (pendingCount > 0)
                 {
-                    if (GUILayout.Button("Clear Queued Flags", GUILayout.Width(155f), GUILayout.Height(28f)))
-                    {
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button("Clear Queued Flags (" + pendingCount + ")", GUILayout.Width(175f), GUILayout.Height(26f)))
                         CustomContractRegistry.ClearAllPendingLegacyOffers();
-                    }
                 }
 
                 GUILayout.FlexibleSpace();
 
                 if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
-                {
                     Close();
-                }
             }
         }
 
@@ -465,9 +647,26 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
-                GUILayout.Label("Target Body & Orbit", sectionTitleStyle);
-                DrawBodySelectorRow(
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("LKO Relay (120km)"))
+                        ApplyComSatPreset(minOrbit + 49000, 0, (body != null ? body.bodyName : "Target") + " Equatorial Relay");
+                    if (GUILayout.Button("High Sync (1,500km)"))
+                        ApplyComSatPreset(minOrbit + 1429000, 0, (body != null ? body.bodyName : "Target") + " High ComSat");
+                    if (GUILayout.Button("Polar Mapper (90°)"))
+                        ApplyComSatPreset(minOrbit + 129000, 90, (body != null ? body.bodyName : "Target") + " Polar Relay");
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Target Body & Live Orbit Preview", sectionTitleStyle);
+                DrawBodySelectorCard(
                     body,
+                    true,
+                    SaveInfo.comSatmaxOrbital,
+                    SaveInfo.comSatminOrbital,
                     idx =>
                     {
                         SaveInfo.comSatBodyName = idx;
@@ -484,11 +683,11 @@ namespace MissionControllerEC
                         SyncNumericTextFields();
                     }, comsat: true));
 
-                GUILayout.Space(4f);
+                GUILayout.Space(6f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Target Apoapsis (m):", mutedLabelStyle, GUILayout.Width(150f));
-                    string edited = GUILayout.TextField(comSatAltInput, GUILayout.Width(110f));
+                    GUILayout.Label("Target Apoapsis (m):", mutedLabelStyle, GUILayout.Width(145f));
+                    string edited = GUILayout.TextField(comSatAltInput, GUILayout.Width(105f));
                     if (edited != comSatAltInput)
                     {
                         comSatAltInput = edited;
@@ -496,44 +695,53 @@ namespace MissionControllerEC
                         if (double.TryParse(edited, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
                             SaveInfo.comSatmaxOrbital = Math.Max(minOrbit, parsed);
                     }
-                    if (GUILayout.Button("Low", GUILayout.Width(55f)))
+                    if (GUILayout.Button("Low", GUILayout.Width(50f)))
                     {
                         SaveInfo.comSatmaxOrbital = minOrbit + 29000;
                         SyncNumericTextFields();
                     }
-                    if (GUILayout.Button("High", GUILayout.Width(55f)))
+                    if (GUILayout.Button("High", GUILayout.Width(50f)))
                     {
                         SaveInfo.comSatmaxOrbital = minOrbit + 249000;
                         SyncNumericTextFields();
                     }
                     GUILayout.FlexibleSpace();
-                    GUILayout.Label(string.Format("PeA: {0:N0} m", Math.Max(minOrbit - 500, SaveInfo.comSatmaxOrbital - 1000)), mutedLabelStyle);
+                    GUILayout.Label(string.Format("PeA: {0:N0} m", Math.Max(minOrbit - 500, SaveInfo.comSatmaxOrbital - 1000)), smallMutedStyle);
                 }
 
                 using (new GUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("-10 km")) { AdjustComSatAlt(-10000, minOrbit); }
-                    if (GUILayout.Button("-1 km")) { AdjustComSatAlt(-1000, minOrbit); }
-                    if (GUILayout.Button("+1 km")) { AdjustComSatAlt(1000, minOrbit); }
-                    if (GUILayout.Button("+10 km")) { AdjustComSatAlt(10000, minOrbit); }
+                    if (GUILayout.Button("-10 km")) AdjustComSatAlt(-10000, minOrbit);
+                    if (GUILayout.Button("-1 km")) AdjustComSatAlt(-1000, minOrbit);
+                    if (GUILayout.Button("+1 km")) AdjustComSatAlt(1000, minOrbit);
+                    if (GUILayout.Button("+10 km")) AdjustComSatAlt(10000, minOrbit);
                 }
 
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Inclination:", mutedLabelStyle, GUILayout.Width(150f));
-                    GUILayout.Label(string.Format("{0:0.#}°", SaveInfo.comSatminOrbital), valueLabelStyle, GUILayout.Width(65f));
-                    if (GUILayout.Button("-10°")) { SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 10); }
-                    if (GUILayout.Button("-1°")) { SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 1); }
-                    if (GUILayout.Button("0°")) { SaveInfo.comSatminOrbital = 0; }
-                    if (GUILayout.Button("+1°")) { SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 1); }
-                    if (GUILayout.Button("+10°")) { SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 10); }
+                    GUILayout.Label("Inclination:", mutedLabelStyle, GUILayout.Width(145f));
+                    GUILayout.Label(string.Format("{0:0.#}°", SaveInfo.comSatminOrbital), valueLabelStyle, GUILayout.Width(60f));
+                    if (GUILayout.Button("-10°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 10);
+                    if (GUILayout.Button("-1°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 1);
+                    if (GUILayout.Button("0°")) SaveInfo.comSatminOrbital = 0;
+                    if (GUILayout.Button("+1°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 1);
+                    if (GUILayout.Button("+10°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 10);
                 }
             }
 
             DrawTitleDescSection(
                 ref SaveInfo.ComSatContractName,
                 ref SaveInfo.SatelliteConDesc);
+        }
+
+        private void ApplyComSatPreset(double apoMeters, double inclinationDeg, string defaultTitle)
+        {
+            SaveInfo.comSatmaxOrbital = apoMeters;
+            SaveInfo.comSatminOrbital = ClampInclination(inclinationDeg);
+            if (string.IsNullOrWhiteSpace(SaveInfo.ComSatContractName))
+                SaveInfo.ComSatContractName = defaultTitle;
+            SyncNumericTextFields();
         }
 
         private void AdjustComSatAlt(double delta, double minOrbit)
@@ -553,16 +761,47 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("Orbit Excursion"))
+                    {
+                        SaveInfo.IsOrbitOrLanding = true;
+                        SaveInfo.LandingOrbitCrew = 1;
+                        SaveInfo.OrbitAllowCivs = false;
+                        SaveInfo.LandingOrbitCivilians = 0;
+                    }
+                    if (GUILayout.Button("Surface Expedition"))
+                    {
+                        SaveInfo.IsOrbitOrLanding = false;
+                        SaveInfo.LandingOrbitCrew = 2;
+                        SaveInfo.OrbitAllowCivs = false;
+                        SaveInfo.LandingOrbitCivilians = 0;
+                    }
+                    if (GUILayout.Button("VIP Tourist (+2)"))
+                    {
+                        SaveInfo.OrbitAllowCivs = true;
+                        SaveInfo.LandingOrbitCrew = 1;
+                        SaveInfo.LandingOrbitCivilians = 2;
+                    }
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
                 GUILayout.Label("Destination & Mission Profile", sectionTitleStyle);
-                DrawBodySelectorRow(
+                DrawBodySelectorCard(
                     body,
+                    SaveInfo.IsOrbitOrLanding,
+                    120000,
+                    0,
                     idx => { SaveInfo.LandingOrbitIDX = idx; },
                     () => BodySelection.StartBodySelection(() => { }, landingOrbit: true));
 
-                GUILayout.Space(4f);
+                GUILayout.Space(6f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Objective:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("Objective:", mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("Enter Orbit", SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : GUI.skin.button))
                         SaveInfo.IsOrbitOrLanding = true;
                     if (GUILayout.Button("Land on Surface", !SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : GUI.skin.button))
@@ -573,7 +812,7 @@ namespace MissionControllerEC
                 int minCrew = (SaveInfo.OrbitAllowCivs && SaveInfo.LandingOrbitCivilians > 0) ? 0 : 1;
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("-", GUILayout.Width(36f)))
                         SaveInfo.LandingOrbitCrew = Math.Max(minCrew, SaveInfo.LandingOrbitCrew - 1);
                     GUILayout.Label(SaveInfo.LandingOrbitCrew.ToString(), valueLabelStyle, GUILayout.Width(36f));
@@ -597,7 +836,7 @@ namespace MissionControllerEC
                 {
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(150f));
+                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
                         if (GUILayout.Button("-", GUILayout.Width(36f)))
                         {
                             SaveInfo.LandingOrbitCivilians = Math.Max(0, SaveInfo.LandingOrbitCivilians - 1);
@@ -623,16 +862,30 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("4-Crew Outpost")) SaveInfo.BuildSpaceStationCrewAmount = 4;
+                    if (GUILayout.Button("8-Crew Research Hub")) SaveInfo.BuildSpaceStationCrewAmount = 8;
+                    if (GUILayout.Button("12-Crew Gateway")) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
                 GUILayout.Label("Station Location & Capacity", sectionTitleStyle);
-                DrawBodySelectorRow(
+                DrawBodySelectorCard(
                     body,
+                    true,
+                    150000,
+                    12,
                     idx => { SaveInfo.BuildSpaceStationIDX = idx; },
                     () => BodySelection.StartBodySelection(() => { }, buildSpaceStation: true));
 
-                GUILayout.Space(4f);
+                GUILayout.Space(6f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Crew Capacity:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("Crew Capacity:", mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("-", GUILayout.Width(36f)))
                         SaveInfo.BuildSpaceStationCrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount - 1);
                     GUILayout.Label(SaveInfo.BuildSpaceStationCrewAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
@@ -656,14 +909,43 @@ namespace MissionControllerEC
         {
             using (new GUILayout.VerticalScope(boxStyle))
             {
-                GUILayout.Label("Target Vessel & Rotation Details", sectionTitleStyle);
-                DrawVesselSelectorRow();
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("7-Day Rotation"))
+                    {
+                        SaveInfo.crewAmount = 2;
+                        SaveInfo.crewTime = SecondsPerKerbinDay * 7.0;
+                        SaveInfo.transferTouristTrue = false;
+                        SaveInfo.transferTouristAmount = 0;
+                    }
+                    if (GUILayout.Button("30-Day Stay"))
+                    {
+                        SaveInfo.crewAmount = 3;
+                        SaveInfo.crewTime = SecondsPerKerbinMonth;
+                        SaveInfo.transferTouristTrue = false;
+                        SaveInfo.transferTouristAmount = 0;
+                    }
+                    if (GUILayout.Button("VIP Station Visit (+2)"))
+                    {
+                        SaveInfo.crewAmount = 1;
+                        SaveInfo.crewTime = SecondsPerKerbinDay * 5.0;
+                        SaveInfo.transferTouristTrue = true;
+                        SaveInfo.transferTouristAmount = 2;
+                    }
+                }
+            }
 
-                GUILayout.Space(4f);
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Target Vessel & Rotation Details", sectionTitleStyle);
+                DrawVesselSelectorCard(showResourceFill: false);
+
+                GUILayout.Space(6f);
                 int minCrew = (SaveInfo.transferTouristTrue && SaveInfo.transferTouristAmount > 0) ? 0 : 1;
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("-", GUILayout.Width(36f)))
                         SaveInfo.crewAmount = Math.Max(minCrew, SaveInfo.crewAmount - 1);
                     GUILayout.Label(SaveInfo.crewAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
@@ -675,7 +957,7 @@ namespace MissionControllerEC
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Stay Duration:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("Stay Duration:", mutedLabelStyle, GUILayout.Width(145f));
                     GUILayout.Label(Tools.formatTime(SaveInfo.crewTime), valueLabelStyle);
                 }
                 using (new GUILayout.HorizontalScope())
@@ -702,7 +984,7 @@ namespace MissionControllerEC
                 {
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(150f));
+                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
                         if (GUILayout.Button("-", GUILayout.Width(36f)))
                         {
                             SaveInfo.transferTouristAmount = Math.Max(0, SaveInfo.transferTouristAmount - 1);
@@ -726,14 +1008,25 @@ namespace MissionControllerEC
         {
             using (new GUILayout.VerticalScope(boxStyle))
             {
-                GUILayout.Label("Target Vessel & Payload", sectionTitleStyle);
-                DrawVesselSelectorRow();
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("Top-Up (500)")) SetSupplyAmount(500);
+                    if (GUILayout.Button("Tanker (2,000)")) SetSupplyAmount(2000);
+                    if (GUILayout.Button("Heavy Depot (5,000)")) SetSupplyAmount(5000);
+                }
+            }
 
-                GUILayout.Space(4f);
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Target Vessel & Cargo Manifest", sectionTitleStyle);
+                DrawVesselSelectorCard(showResourceFill: true);
+
+                GUILayout.Space(6f);
                 int resCount = settings.SupplyResourceList != null ? settings.SupplyResourceList.Count : 0;
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Resource:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("Resource:", mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("< Prev", GUILayout.Width(65f)) && resCount > 0)
                     {
                         selectedResourceIndex = Tools.CycleIndex(selectedResourceIndex, -1, resCount);
@@ -751,7 +1044,7 @@ namespace MissionControllerEC
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Amount:", mutedLabelStyle, GUILayout.Width(150f));
+                    GUILayout.Label("Amount:", mutedLabelStyle, GUILayout.Width(145f));
                     string edited = GUILayout.TextField(supplyAmountInput, GUILayout.Width(100f));
                     if (edited != supplyAmountInput)
                     {
@@ -772,10 +1065,15 @@ namespace MissionControllerEC
                 ref SaveInfo.ResourceTransferConDesc);
         }
 
+        private void SetSupplyAmount(double amount)
+        {
+            SaveInfo.supplyAmount = Math.Max(1.0, amount);
+            SyncNumericTextFields();
+        }
+
         private void AdjustSupplyAmount(double delta)
         {
-            SaveInfo.supplyAmount = Math.Max(1.0, SaveInfo.supplyAmount + delta);
-            SyncNumericTextFields();
+            SetSupplyAmount(SaveInfo.supplyAmount + delta);
         }
 
         private void DrawContractFiltersTab()
@@ -935,13 +1233,13 @@ namespace MissionControllerEC
                     bool wasEnabled = ContractFilterManager.IsContractEnabled(entry.ContractType);
                     using (new GUILayout.HorizontalScope())
                     {
-                        bool nowEnabled = GUILayout.Toggle(wasEnabled, " " + entry.DisplayName, GUILayout.Width(285f));
+                        bool nowEnabled = GUILayout.Toggle(wasEnabled, " " + entry.DisplayName, GUILayout.Width(250f));
                         if (nowEnabled != wasEnabled)
                         {
                             ContractFilterManager.SetContractEnabled(entry.ContractType, nowEnabled);
                             filterStatusMessage = string.Format("{0}: {1}", entry.DisplayName, nowEnabled ? "Enabled" : "Disabled");
                         }
-                        GUILayout.Label(entry.FullName, mutedLabelStyle);
+                        GUILayout.Label(entry.FullName, smallMutedStyle);
                     }
                 }
             }
@@ -949,41 +1247,49 @@ namespace MissionControllerEC
 
         #endregion
 
-        #region Shared UI Helpers
+        #region Shared Dossier Helpers
 
         private void DrawStatusCard(CustomContractDefinition def)
         {
-            using (new GUILayout.VerticalScope(boxStyle))
+            using (new GUILayout.VerticalScope(headerBoxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    Contract existing = def.FindExistingContract();
-                    bool isPending = def.IsPending != null && def.IsPending();
+                    Texture2D icon = ContractBuilderVisuals.GetMissionIcon(def.Id);
+                    Rect slot = GUILayoutUtility.GetRect(32f, 32f, GUILayout.Width(32f), GUILayout.Height(32f));
+                    if (icon != null)
+                        GUI.DrawTexture(slot, icon, ScaleMode.ScaleToFit);
 
-                    if (existing != null)
+                    GUILayout.Space(8f);
+
+                    using (new GUILayout.VerticalScope())
                     {
-                        string agentName = existing.Agent != null
-                            ? (!string.IsNullOrEmpty(existing.Agent.Title) ? existing.Agent.Title : existing.Agent.Name)
-                            : null;
-                        string stateText = existing.ContractState == Contract.State.Active
-                            ? "Active in Mission Control"
-                            : "Offered in Mission Control";
-                        string labelText = !string.IsNullOrEmpty(agentName)
-                            ? string.Format("{0}: {1} ({2})", def.DisplayTitle, stateText, agentName)
-                            : string.Format("{0}: {1}", def.DisplayTitle, stateText);
-                        GUILayout.Label(labelText, statusActiveStyle);
-                    }
-                    else if (isPending)
-                    {
-                        GUILayout.Label(def.DisplayTitle + ": Legacy Queue Flag Set", statusPendingStyle);
-                    }
-                    else
-                    {
-                        GUILayout.Label(def.DisplayTitle + ": Draft", statusDraftStyle);
+                        Contract existing = def.FindExistingContract();
+                        bool isPending = def.IsPending != null && def.IsPending();
+
+                        GUILayout.Label(def.DisplayTitle, sectionTitleStyle);
+                        if (existing != null)
+                        {
+                            string agentName = existing.Agent != null
+                                ? (!string.IsNullOrEmpty(existing.Agent.Title) ? existing.Agent.Title : existing.Agent.Name)
+                                : "Sponsor";
+                            string stateText = existing.ContractState == Contract.State.Active
+                                ? "Active in Mission Control"
+                                : "Offered in Mission Control";
+                            GUILayout.Label(string.Format("{0} ({1})", stateText, agentName), statusActiveStyle);
+                        }
+                        else if (isPending)
+                        {
+                            GUILayout.Label("Legacy Queue Flag Set", statusPendingStyle);
+                        }
+                        else
+                        {
+                            GUILayout.Label("Draft — Customize details below then solicit Sponsor Agency bids", statusDraftStyle);
+                        }
                     }
 
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Reset Defaults", GUILayout.Width(115f)))
+                    if (GUILayout.Button("Reset Defaults", GUILayout.Width(115f), GUILayout.Height(26f)))
                     {
                         def.ResetDefaults?.Invoke();
                         RefreshVessels();
@@ -993,43 +1299,71 @@ namespace MissionControllerEC
                 }
 
                 if (!def.MeetsTechRequirement() && !string.IsNullOrEmpty(def.TechWarning))
-                {
                     GUILayout.Label("Note: " + def.TechWarning, warningStyle);
-                }
             }
         }
 
-        private void DrawBodySelectorRow(CelestialBody currentBody, Action<int> onIndexChanged, Action onOpenBodyPicker)
+        private void DrawBodySelectorCard(
+            CelestialBody currentBody,
+            bool showOrbitPreview,
+            double apoMeters,
+            double incDeg,
+            Action<int> onIndexChanged,
+            Action onOpenBodyPicker)
         {
             int bodyCount = FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Count : 0;
             int currentIdx = currentBody != null ? currentBody.flightGlobalsIndex : 1;
+            float bodyWeight = (GameVariables.Instance != null && currentBody != null)
+                ? GameVariables.Instance.GetContractDestinationWeight(currentBody)
+                : 1f;
 
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Target Body:", mutedLabelStyle, GUILayout.Width(150f));
-                if (GUILayout.Button("< Prev", GUILayout.Width(65f)) && bodyCount > 1)
-                {
-                    int next = Tools.CycleIndex(currentIdx, -1, bodyCount, 1);
-                    onIndexChanged?.Invoke(next);
-                }
+                Texture2D preview = ContractBuilderVisuals.GetBodyPreviewTexture(currentBody, showOrbitPreview, apoMeters, incDeg);
+                Rect previewSlot = GUILayoutUtility.GetRect(112f, 88f, GUILayout.Width(112f), GUILayout.Height(88f));
+                if (preview != null)
+                    GUI.DrawTexture(previewSlot, preview, ScaleMode.ScaleToFit);
 
-                GUILayout.Label(currentBody != null ? currentBody.bodyName : "Unknown", valueLabelStyle);
-                GUILayout.FlexibleSpace();
+                GUILayout.Space(10f);
 
-                if (GUILayout.Button("Browse...", GUILayout.Width(80f)))
+                using (new GUILayout.VerticalScope())
                 {
-                    onOpenBodyPicker?.Invoke();
-                }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        if (GUILayout.Button("< Prev", GUILayout.Width(65f)) && bodyCount > 1)
+                            onIndexChanged?.Invoke(Tools.CycleIndex(currentIdx, -1, bodyCount, 1));
 
-                if (GUILayout.Button("Next >", GUILayout.Width(65f)) && bodyCount > 1)
-                {
-                    int next = Tools.CycleIndex(currentIdx, 1, bodyCount, 1);
-                    onIndexChanged?.Invoke(next);
+                        GUILayout.Space(6f);
+                        GUILayout.Label(currentBody != null ? currentBody.bodyName : "Unknown", mastheadTitleStyle);
+                        GUILayout.FlexibleSpace();
+
+                        if (GUILayout.Button("Browse...", GUILayout.Width(80f)))
+                            onOpenBodyPicker?.Invoke();
+
+                        if (GUILayout.Button("Next >", GUILayout.Width(65f)) && bodyCount > 1)
+                            onIndexChanged?.Invoke(Tools.CycleIndex(currentIdx, 1, bodyCount, 1));
+                    }
+
+                    GUILayout.Space(4f);
+                    if (currentBody != null)
+                    {
+                        double g = currentBody.GeeASL;
+                        string atmo = currentBody.atmosphere
+                            ? string.Format("Atmo {0:N0} km", currentBody.atmosphereDepth / 1000.0)
+                            : "Vacuum";
+                        string surf = currentBody.hasSolidSurface ? "Solid Surface" : "Gas Giant";
+                        GUILayout.Label(
+                            string.Format("Gravity: {0:0.00}g   •   {1}   •   {2}", g, atmo, surf),
+                            smallMutedStyle);
+                        GUILayout.Label(
+                            string.Format("Reward Weight: {0:0.##}x   •   Radius: {1:N0} km", bodyWeight, currentBody.Radius / 1000.0),
+                            smallMutedStyle);
+                    }
                 }
             }
         }
 
-        private void DrawVesselSelectorRow()
+        private void DrawVesselSelectorCard(bool showResourceFill)
         {
             if (vessels.Count == 0)
             {
@@ -1043,25 +1377,49 @@ namespace MissionControllerEC
             }
 
             SupplyVesselList current = vessels[selectedVesselIndex];
-            using (new GUILayout.HorizontalScope())
+            VesselTelemetry tel;
+            vesselTelemetry.TryGetValue(current.vesselId, out tel);
+
+            using (new GUILayout.VerticalScope(headerBoxStyle))
             {
-                GUILayout.Label("Target Vessel:", mutedLabelStyle, GUILayout.Width(150f));
-                if (GUILayout.Button("< Prev", GUILayout.Width(65f)))
+                using (new GUILayout.HorizontalScope())
                 {
-                    selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, -1, vessels.Count);
-                    ApplySelectedVesselToSaveInfo();
+                    if (GUILayout.Button("< Prev", GUILayout.Width(65f)))
+                    {
+                        selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, -1, vessels.Count);
+                        ApplySelectedVesselToSaveInfo();
+                    }
+                    GUILayout.Space(6f);
+                    GUILayout.Label(current.vesselName, cardTitleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Next >", GUILayout.Width(65f)))
+                    {
+                        selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, 1, vessels.Count);
+                        ApplySelectedVesselToSaveInfo();
+                    }
+                    if (GUILayout.Button("Refresh", GUILayout.Width(68f)))
+                        RefreshVessels();
                 }
-                GUILayout.Label(
-                    string.Format("{0} ({1})", current.vesselName, current.body != null ? current.body.bodyName : "?"),
-                    valueLabelStyle);
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Next >", GUILayout.Width(65f)))
+
+                if (tel != null)
                 {
-                    selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, 1, vessels.Count);
-                    ApplySelectedVesselToSaveInfo();
+                    GUILayout.Space(2f);
+                    GUILayout.Label(
+                        string.Format("{0}   •   Crew Aboard: {1}/{2}", tel.SituationText, tel.CrewCount, tel.CrewCapacity),
+                        smallMutedStyle);
+
+                    if (showResourceFill && !string.IsNullOrEmpty(SaveInfo.ResourceName))
+                    {
+                        double amt = 0;
+                        double max = 0;
+                        tel.ResourceAmount.TryGetValue(SaveInfo.ResourceName, out amt);
+                        tel.ResourceMax.TryGetValue(SaveInfo.ResourceName, out max);
+                        string tankText = max > 0.1
+                            ? string.Format("Onboard {0}: {1:N0} / {2:N0} units ({3:0.#}% full)", SaveInfo.ResourceName, amt, max, (amt / max) * 100.0)
+                            : string.Format("Onboard {0}: No dedicated storage detected (attach or dock tank)", SaveInfo.ResourceName);
+                        GUILayout.Label(tankText, max > 0.1 ? statusDraftStyle : statusPendingStyle);
+                    }
                 }
-                if (GUILayout.Button("Refresh", GUILayout.Width(65f)))
-                    RefreshVessels();
             }
         }
 
@@ -1077,7 +1435,7 @@ namespace MissionControllerEC
                 }
                 GUILayout.Space(4f);
                 GUILayout.Label("Description:", mutedLabelStyle);
-                description = GUILayout.TextArea(description ?? string.Empty, 500, GUILayout.Height(56f));
+                description = GUILayout.TextArea(description ?? string.Empty, 500, GUILayout.Height(50f));
             }
         }
 
@@ -1100,14 +1458,14 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
-                GUILayout.Label("Objective & Reward Preview", sectionTitleStyle);
+                GUILayout.Label("Objective & Baseline Preview", sectionTitleStyle);
                 GUILayout.Label(preview.Summary ?? string.Empty, mutedLabelStyle);
                 GUILayout.Space(4f);
                 GUILayout.Label(
                     string.Format(
-                        "Est. Base Payout ({0:0.##}x mult, {1:0.##}x body):  Advance +${2:N0}  |  Completion +${3:N0}  |  Failure -${4:N0}  |  Rep {5}",
+                        "Baseline ({0:0.##}x mult, {1:0.##}x body):  Advance +${2:N0}  |  Completion +${3:N0}  |  Failure -${4:N0}  |  Rep {5}",
                         payoutMult, bodyWeight, estAdvance, estCompletion, estFailure, preview.RepRange ?? "-"),
-                    mutedLabelStyle);
+                    smallMutedStyle);
             }
 
             GUILayout.Space(4f);
@@ -1117,18 +1475,13 @@ namespace MissionControllerEC
             {
                 if (existing.ContractState == Contract.State.Offered)
                 {
-                    GUILayout.Label(
-                        "An offer for this contract type is currently available in Mission Control.",
-                        mutedLabelStyle);
-                    using (new GUILayout.HorizontalScope())
+                    GUILayout.Label("An offer for this contract type is currently available in Mission Control.", mutedLabelStyle);
+                    if (GUILayout.Button("Withdraw Offer from Mission Control", GUILayout.Height(30f)))
                     {
-                        if (GUILayout.Button("Withdraw Offer from Mission Control", GUILayout.Height(30f)))
-                        {
-                            existing.Withdraw();
-                            def.SetPending?.Invoke(false);
-                            GameEvents.Contract.onContractsListChanged.Fire();
-                            bidStatusMessage = "Withdrew Mission Control offer — ready for new agency bids.";
-                        }
+                        existing.Withdraw();
+                        def.SetPending?.Invoke(false);
+                        GameEvents.Contract.onContractsListChanged.Fire();
+                        bidStatusMessage = "Withdrew Mission Control offer — ready for new agency bids.";
                     }
                 }
                 else

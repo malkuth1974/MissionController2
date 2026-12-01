@@ -146,6 +146,7 @@
     <Compile Include="PartModules\MCEStageRecoveryTag.cs" />
     <Compile Include="MissionControllerEC.cs" />
     <Compile Include="PopUpGUI\ContractBidWindow.cs" />
+    <Compile Include="PopUpGUI\ContractBuilderVisuals.cs" />
     <Compile Include="PopUpGUI\ContractBuilderWindow.cs" />
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />

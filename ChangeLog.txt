@@ -6,13 +6,11 @@ Changelog
 		  live Frequency tuning in Flight, Ground Station status (Not Needed / No Lock / Locked), and 1-shot Transmit Data.
 		- Simplified satellite core configuration to Satellite Type (locks at launch) + Frequency (tunable in Flight);
 		  removed Module Type while keeping existing contract saves backward-compatible.
-		- Replaced legacy Custom Contract PopUpGUI windows with unified tabbed ContractBuilderWindow
-		  (ComSat, Landing / Orbit, Space Station, Crew Transfer, Supply, Contract Filters) backed by CustomContractRegistry & CustomContractBase for easy expansion.
+		- Modernized ContractBuilderWindow into a two-column Custom Mission Dossier with procedural template icons, live planet & orbit preview, quick mission presets, and live vessel/cargo telemetry.
 		- Added ContractBidWindow & CustomContractBidService: soliciting bids now generates 2-5 randomized offers from real in-game KSP Agencies (with agency logos and Commercial Funds, R&D Science Grant, Prestige Showcase, and Balanced variants) that can be sent directly to Mission Control or accepted immediately.
 		- Added RevertWindow confirmation dialog with itemized Vessel Value, Simulation Fee %,
 		  Altitude/Orbit surcharges, available Funds warning, and post-revert inbox receipt.
-		- Added StageRecoveryEditorWindow in VAB/SPH to preview per-stage parachute, powered-landing,
-		  and orbital deorbit recovery plus Career progression unlock requirements.
+		- Overhauled StageRecoveryEditorWindow in VAB/SPH into a two-column Interactive Ship Separation Stack: click any separable booster stage to highlight its 3D parts on the rocket and view an itemized "What Does This Stage Need?" checklist plus ship-wide Launch Cost vs Net Recovery rollup.
 	New Gameplay Systems:
 		- Added StageRecoveryEngine for automatic parachute & powered booster recovery (with optional range cleanup fees).
 		- Added ContractFilterManager to toggle Stock, MCE, and mod contract types live from Settings or the MCE window.

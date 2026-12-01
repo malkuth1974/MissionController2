@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ClickThroughFix;
 using KSP.UI.Screens;
 using ToolbarControl_NS;
@@ -8,11 +9,14 @@ using UnityEngine;
 namespace MissionControllerEC
 {
     /// <summary>
-    /// HAB (VAB/SPH) Stage Recovery Planner window + Requirements/Tech Checklist popup.
+    /// Modernized HAB (VAB/SPH) Stage Recovery Planner with an interactive top-to-bottom
+    /// Ship Separation Stack, 3D editor part highlighting, launch-cost rollup, and a focused
+    /// "What Does This Stage Need?" checklist per selected stage.
     /// </summary>
     internal class StageRecoveryEditorWindow : MonoBehaviour
     {
-        private const float MainWindowWidth = 610f;
+        private const float MainWindowWidth = 830f;
+        private const float StackColumnWidth = 295f;
         private const float ReqWindowWidth = 500f;
         private const int MainWindowId = 48291737;
         private const int ReqWindowId = 48291738;
@@ -20,27 +24,39 @@ namespace MissionControllerEC
         private static StageRecoveryEditorWindow instance;
         private static Texture2D windowBgTex;
         private static Texture2D boxBgTex;
-        private static Rect mainRect = new Rect(40f, 80f, MainWindowWidth, 620f);
-        private static Rect reqRect = new Rect(665f, 80f, ReqWindowWidth, 550f);
+        private static Texture2D selectedBoxTex;
+        private static Texture2D dividerTex;
+        private static Rect mainRect = new Rect(30f, 65f, MainWindowWidth, 650f);
+        private static Rect reqRect = new Rect(870f, 65f, ReqWindowWidth, 550f);
         private static float simulatedFuelPercent = 15f;
         private static bool simulateOrbitalMode = false;
+        private static bool highlightOnRocket = true;
 
         private ToolbarControl toolbarButton;
         private bool showRequirementsPopup;
         private StageRecoveryProgression progression;
         private List<StageRecoveryAssessment> stageAssessments = new List<StageRecoveryAssessment>();
-        private Vector2 stageScrollPos;
+        private readonly List<Part> highlightedParts = new List<Part>();
+        private int selectedStageNumber = -1;
+        private double shipTotalCost;
+        private Vector2 stackScrollPos;
+        private Vector2 inspectorScrollPos;
         private Vector2 reqScrollPos;
 
         private bool stylesInitialized;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
-        private GUIStyle wrapToggleStyle;
+        private GUIStyle selectedBoxStyle;
+        private GUIStyle stageButtonStyle;
+        private GUIStyle dividerStyle;
         private GUIStyle titleStyle;
+        private GUIStyle smallHeaderStyle;
         private GUIStyle mutedStyle;
+        private GUIStyle smallMutedStyle;
         private GUIStyle okStyle;
         private GUIStyle warnStyle;
         private GUIStyle lockedStyle;
+        private GUIStyle infoStyle;
         private GUIStyle boldValueStyle;
 
         internal static bool IsOpen => instance != null;
@@ -70,6 +86,7 @@ namespace MissionControllerEC
 
             StageRecoveryEditorWindow closing = instance;
             instance = null;
+            closing.ClearHighlightedParts();
 
             if (closing.toolbarButton != null)
                 closing.toolbarButton.SetFalse();
@@ -87,6 +104,7 @@ namespace MissionControllerEC
 
         private void OnDestroy()
         {
+            ClearHighlightedParts();
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
             GameEvents.onEditorShipModified.Remove(OnEditorShipModified);
             GameEvents.onEditorRestart.Remove(OnEditorRestart);
@@ -107,19 +125,101 @@ namespace MissionControllerEC
 
         private void OnEditorRestart()
         {
+            selectedStageNumber = -1;
             RefreshAnalysis();
         }
 
         private void OnEditorLoad(ShipConstruct ship, CraftBrowserDialog.LoadType loadType)
         {
+            selectedStageNumber = -1;
             RefreshAnalysis();
         }
 
         private void RefreshAnalysis()
         {
+            ClearHighlightedParts();
             progression = StageRecoveryEngine.GetProgressionStatus();
             ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
-            stageAssessments = StageRecoveryEngine.AnalyzeEditorShip(ship, simulatedFuelPercent / 100.0, simulateOrbitalMode);
+            shipTotalCost = StageRecoveryEngine.GetEditorShipTotalCost(ship);
+
+            List<StageRecoveryAssessment> raw = StageRecoveryEngine.AnalyzeEditorShip(
+                ship,
+                simulatedFuelPercent / 100.0,
+                simulateOrbitalMode);
+
+            // Order top-to-bottom (lowest stage index near payload first, boosters below)
+            stageAssessments = raw.OrderBy(a => a.Snapshot.StageNumber).ToList();
+
+            if (stageAssessments.Count == 0)
+            {
+                selectedStageNumber = -1;
+                return;
+            }
+
+            bool exists = stageAssessments.Any(a => a.Snapshot.StageNumber == selectedStageNumber);
+            if (!exists)
+                selectedStageNumber = stageAssessments[0].Snapshot.StageNumber;
+
+            ApplySelectedStageHighlight();
+        }
+
+        private StageRecoveryAssessment GetSelectedAssessment()
+        {
+            if (stageAssessments == null || stageAssessments.Count == 0)
+                return null;
+
+            for (int i = 0; i < stageAssessments.Count; i++)
+            {
+                if (stageAssessments[i].Snapshot.StageNumber == selectedStageNumber)
+                    return stageAssessments[i];
+            }
+
+            return stageAssessments[0];
+        }
+
+        private void SelectStage(int stageNumber)
+        {
+            selectedStageNumber = stageNumber;
+            ApplySelectedStageHighlight();
+        }
+
+        private void ApplySelectedStageHighlight()
+        {
+            ClearHighlightedParts();
+            if (!highlightOnRocket)
+                return;
+
+            StageRecoveryAssessment selected = GetSelectedAssessment();
+            if (selected == null || selected.Snapshot == null)
+                return;
+
+            Color c = selected.SelectedMethod == RecoveryMethod.PoweredLanding
+                ? new Color(0.25f, 0.95f, 0.45f)
+                : selected.SelectedMethod == RecoveryMethod.Parachute
+                    ? new Color(1f, 0.80f, 0.20f)
+                    : new Color(1f, 0.35f, 0.28f);
+
+            List<Part> parts = selected.Snapshot.EditorParts;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Part p = parts[i];
+                if (p == null) continue;
+                p.SetHighlightColor(c);
+                p.SetHighlight(true, false);
+                highlightedParts.Add(p);
+            }
+        }
+
+        private void ClearHighlightedParts()
+        {
+            for (int i = 0; i < highlightedParts.Count; i++)
+            {
+                Part p = highlightedParts[i];
+                if (p == null) continue;
+                p.SetHighlightDefault();
+                p.SetHighlight(false, false);
+            }
+            highlightedParts.Clear();
         }
 
         private void InitStyles()
@@ -130,19 +230,10 @@ namespace MissionControllerEC
             stylesInitialized = true;
             GUI.skin = HighLogic.Skin;
 
-            if (windowBgTex == null)
-            {
-                windowBgTex = new Texture2D(1, 1);
-                windowBgTex.SetPixel(0, 0, new Color(0.11f, 0.13f, 0.16f, 0.96f));
-                windowBgTex.Apply();
-            }
-
-            if (boxBgTex == null)
-            {
-                boxBgTex = new Texture2D(1, 1);
-                boxBgTex.SetPixel(0, 0, new Color(0.06f, 0.08f, 0.10f, 0.90f));
-                boxBgTex.Apply();
-            }
+            windowBgTex = MakeSolidTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
+            boxBgTex = MakeSolidTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
+            selectedBoxTex = MakeSolidTex(selectedBoxTex, new Color(0.14f, 0.22f, 0.31f, 0.96f));
+            dividerTex = MakeSolidTex(dividerTex, new Color(0.25f, 0.32f, 0.42f, 0.60f));
 
             windowStyle = new GUIStyle(HighLogic.Skin.window);
             windowStyle.normal.background = windowBgTex;
@@ -154,17 +245,39 @@ namespace MissionControllerEC
 
             boxStyle = new GUIStyle(HighLogic.Skin.box);
             boxStyle.normal.background = boxBgTex;
+            boxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            wrapToggleStyle = new GUIStyle(GUI.skin.toggle)
+            selectedBoxStyle = new GUIStyle(HighLogic.Skin.box);
+            selectedBoxStyle.normal.background = selectedBoxTex;
+            selectedBoxStyle.padding = new RectOffset(10, 10, 8, 8);
+
+            stageButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 12,
-                wordWrap = true
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 11,
+                padding = new RectOffset(8, 8, 6, 6)
+            };
+
+            dividerStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.65f, 0.78f, 0.95f) }
             };
 
             titleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontStyle = FontStyle.Bold,
-                fontSize = 13
+                fontSize = 13,
+                wordWrap = true
+            };
+
+            smallHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 12,
+                wordWrap = true
             };
 
             mutedStyle = new GUIStyle(GUI.skin.label)
@@ -174,12 +287,19 @@ namespace MissionControllerEC
                 normal = { textColor = new Color(0.84f, 0.88f, 0.93f) }
             };
 
+            smallMutedStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                wordWrap = true,
+                normal = { textColor = new Color(0.75f, 0.81f, 0.88f) }
+            };
+
             okStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 12,
                 fontStyle = FontStyle.Bold,
                 wordWrap = true,
-                normal = { textColor = new Color(0.45f, 0.95f, 0.55f) }
+                normal = { textColor = new Color(0.42f, 0.95f, 0.55f) }
             };
 
             warnStyle = new GUIStyle(GUI.skin.label)
@@ -198,11 +318,31 @@ namespace MissionControllerEC
                 normal = { textColor = new Color(1f, 0.45f, 0.35f) }
             };
 
+            infoStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                wordWrap = true,
+                normal = { textColor = new Color(0.45f, 0.88f, 1f) }
+            };
+
             boldValueStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 12,
-                fontStyle = FontStyle.Bold
+                fontStyle = FontStyle.Bold,
+                wordWrap = true
             };
+        }
+
+        private static Texture2D MakeSolidTex(Texture2D existing, Color color)
+        {
+            if (existing != null)
+                return existing;
+
+            Texture2D tex = new Texture2D(1, 1);
+            tex.SetPixel(0, 0, color);
+            tex.Apply();
+            return tex;
         }
 
         private void OnGUI()
@@ -235,159 +375,232 @@ namespace MissionControllerEC
 
         private void DrawMainWindow(int id)
         {
+            using (new GUILayout.VerticalScope())
+            {
+                DrawTopBanner();
+                GUILayout.Space(6f);
+
+                using (new GUILayout.HorizontalScope(GUILayout.Height(430f)))
+                {
+                    DrawSeparationStackColumn();
+                    GUILayout.Space(8f);
+                    DrawStageInspectorColumn();
+                }
+
+                GUILayout.Space(6f);
+                DrawFooter();
+            }
+
+            GUI.DragWindow();
+        }
+
+        private void DrawTopBanner()
+        {
             MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
             bool recoveryEnabled = settings == null || settings.StageRecoveryEnabled;
 
-            using (new GUILayout.VerticalScope())
+            double totalRecoverable = stageAssessments.Sum(a => a.SelectedMethod != RecoveryMethod.None ? a.EstimatedNetRecovery : 0.0);
+            double netLaunchCost = Math.Max(0.0, shipTotalCost - totalRecoverable);
+            double recoveryPct = shipTotalCost > 1.0 ? (totalRecoverable / shipTotalCost) * 100.0 : 0.0;
+
+            using (new GUILayout.VerticalScope(boxStyle))
             {
-                using (new GUILayout.VerticalScope(boxStyle))
+                using (new GUILayout.HorizontalScope())
                 {
+                    GUILayout.Label(string.Format("Launch Cost: ${0:N0}", shipTotalCost), boldValueStyle, GUILayout.Width(175f));
                     GUILayout.Label(
-                        string.Format("VAB: Lv {0}/{1}   |   LaunchPad: Lv {2}/{3}   |   Radar Center: Lv {4}/{5}   |   Bonus Tech: {6}/{7}",
-                            progression.VabLevel, progression.VabMaxLevel,
-                            progression.PadLevel, progression.PadMaxLevel,
-                            progression.TrackingLevel, progression.TrackingMaxLevel,
+                        string.Format("Est. Recovered: +${0:N0} ({1:0.#}%)", totalRecoverable, recoveryPct),
+                        totalRecoverable > 0 ? okStyle : smallMutedStyle,
+                        GUILayout.Width(240f));
+                    GUILayout.Label(string.Format("Net Cost: ${0:N0}", netLaunchCost), infoStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Refresh", GUILayout.Width(76f), GUILayout.Height(24f)))
+                        RefreshAnalysis();
+                }
+
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Chutes: " + (progression.ParachuteUnlocked ? "OK" : "LOCKED"), progression.ParachuteUnlocked ? okStyle : lockedStyle, GUILayout.Width(120f));
+                    GUILayout.Label("Powered: " + (progression.PoweredUnlocked ? "OK" : "LOCKED"), progression.PoweredUnlocked ? okStyle : lockedStyle, GUILayout.Width(130f));
+                    GUILayout.Label("Orbital: " + (progression.OrbitalDeorbitUnlocked ? "OK" : "LOCKED"), progression.OrbitalDeorbitUnlocked ? okStyle : lockedStyle, GUILayout.Width(120f));
+                    GUILayout.Label(
+                        string.Format("VAB Lv{0} • Pad Lv{1} • Radar Lv{2} • Tech {3}/{4}",
+                            progression.VabLevel, progression.PadLevel, progression.TrackingLevel,
                             progression.RecoveryTechScore, progression.MaxTechScore),
-                        boldValueStyle);
-
-                    GUILayout.Space(4f);
-                    using (new GUILayout.HorizontalScope())
+                        smallMutedStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button(showRequirementsPopup ? "Hide Tech Tree" : "Tech & Rules...", GUILayout.Width(120f), GUILayout.Height(22f)))
                     {
-                        GUILayout.Label(
-                            "Parachutes: " + (progression.ParachuteUnlocked ? "UNLOCKED" : "LOCKED"),
-                            progression.ParachuteUnlocked ? okStyle : lockedStyle,
-                            GUILayout.Width(175f));
-                        GUILayout.Label(
-                            "Powered (SpaceX): " + (progression.PoweredUnlocked ? "UNLOCKED" : "LOCKED"),
-                            progression.PoweredUnlocked ? okStyle : lockedStyle,
-                            GUILayout.Width(210f));
-                        GUILayout.Label(
-                            "Orbital De-orbit: " + (progression.OrbitalDeorbitUnlocked ? "UNLOCKED" : "LOCKED"),
-                            progression.OrbitalDeorbitUnlocked ? okStyle : lockedStyle);
-                    }
-
-                    if (!recoveryEnabled)
-                    {
-                        GUILayout.Label("Note: Stage Recovery is currently disabled in MCE Difficulty Settings.", warnStyle);
-                    }
-
-                    GUILayout.Space(4f);
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button(showRequirementsPopup ? "Hide Requirements Checklist" : "View Tech & Upgrade Requirements...", GUILayout.Height(26f)))
-                        {
-                            showRequirementsPopup = !showRequirementsPopup;
-                            if (showRequirementsPopup)
-                                RefreshAnalysis();
-                        }
-                        if (GUILayout.Button("Refresh Ship", GUILayout.Width(110f), GUILayout.Height(26f)))
-                        {
+                        showRequirementsPopup = !showRequirementsPopup;
+                        if (showRequirementsPopup)
                             RefreshAnalysis();
-                        }
                     }
                 }
 
+                if (!recoveryEnabled)
+                    GUILayout.Label("Warning: Stage Recovery is currently disabled in MCE Difficulty Settings.", warnStyle);
+
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(string.Format("Fuel Reserve Sim: {0:0}%", simulatedFuelPercent), boldValueStyle, GUILayout.Width(150f));
+                    float newFuel = GUILayout.HorizontalSlider(simulatedFuelPercent, 5f, 100f, GUILayout.Width(155f));
+                    if (Math.Abs(newFuel - simulatedFuelPercent) >= 0.5f)
+                        SetFuelPercent(Mathf.Round(newFuel));
+
+                    if (GUILayout.Button("10%", GUILayout.Width(38f))) SetFuelPercent(10f);
+                    if (GUILayout.Button("15%", GUILayout.Width(38f))) SetFuelPercent(15f);
+                    if (GUILayout.Button("25%", GUILayout.Width(38f))) SetFuelPercent(25f);
+                    if (GUILayout.Button("50%", GUILayout.Width(38f))) SetFuelPercent(50f);
+
+                    GUILayout.Space(8f);
+                    bool newOrbital = GUILayout.Toggle(simulateOrbitalMode, " Orbital Re-entry");
+                    if (newOrbital != simulateOrbitalMode)
+                    {
+                        simulateOrbitalMode = newOrbital;
+                        RefreshAnalysis();
+                    }
+                }
+            }
+        }
+
+        private void DrawSeparationStackColumn()
+        {
+            using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(StackColumnWidth)))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Ship Separation Stack", titleStyle);
+                    GUILayout.FlexibleSpace();
+                    bool newHighlight = GUILayout.Toggle(highlightOnRocket, " 3D Glow");
+                    if (newHighlight != highlightOnRocket)
+                    {
+                        highlightOnRocket = newHighlight;
+                        ApplySelectedStageHighlight();
+                    }
+                }
+
+                GUILayout.Label("Click any separated stage below to highlight it on the rocket and inspect what it needs.", smallMutedStyle);
                 GUILayout.Space(4f);
 
+                stackScrollPos = GUILayout.BeginScrollView(stackScrollPos, GUILayout.Height(362f));
+
+                // Top payload indicator
                 using (new GUILayout.VerticalScope(boxStyle))
                 {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Label(string.Format("Simulated Fuel Remaining at Separation: {0:0}%", simulatedFuelPercent), boldValueStyle);
-                        GUILayout.FlexibleSpace();
-                        if (GUILayout.Button("10%", GUILayout.Width(42f))) SetFuelPercent(10f);
-                        if (GUILayout.Button("15%", GUILayout.Width(42f))) SetFuelPercent(15f);
-                        if (GUILayout.Button("25%", GUILayout.Width(42f))) SetFuelPercent(25f);
-                        if (GUILayout.Button("50%", GUILayout.Width(42f))) SetFuelPercent(50f);
-                    }
-
-                    float newFuel = GUILayout.HorizontalSlider(simulatedFuelPercent, 5f, 100f);
-                    if (Math.Abs(newFuel - simulatedFuelPercent) >= 0.5f)
-                    {
-                        SetFuelPercent(Mathf.Round(newFuel));
-                    }
-                    GUILayout.Space(4f);
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        bool newOrbital = GUILayout.Toggle(simulateOrbitalMode, GUIContent.none, GUILayout.Width(22f));
-                        if (newOrbital != simulateOrbitalMode)
-                        {
-                            simulateOrbitalMode = newOrbital;
-                            RefreshAnalysis();
-                        }
-                        GUILayout.Label("Simulate LKO Orbital De-orbit & Reentry", boldValueStyle);
-                        GUILayout.FlexibleSpace();
-                    }
-                    GUILayout.Label(
-                        "Adds ~60 m/s de-orbit + 350 m/s orbital landing Δv & reentry TPS inspection.",
-                        mutedStyle);
+                    GUILayout.Label("PAYLOAD / UPPER CRAFT", smallHeaderStyle);
+                    double droppedGross = stageAssessments.Sum(a => a.Snapshot.GrossValue);
+                    double payloadCost = Math.Max(0.0, shipTotalCost - droppedGross);
+                    GUILayout.Label(string.Format("Retained upper vessel: ${0:N0}", payloadCost), smallMutedStyle);
                 }
 
-                GUILayout.Space(4f);
-
-                stageScrollPos = GUILayout.BeginScrollView(stageScrollPos, GUILayout.Height(315f));
                 if (stageAssessments.Count == 0)
                 {
+                    GUILayout.Space(6f);
                     using (new GUILayout.VerticalScope(boxStyle))
                     {
-                        GUILayout.Label(
-                            "No separable booster/first stages detected yet.\nAdd a decoupler below your upper stage to preview booster recovery.",
-                            mutedStyle);
+                        GUILayout.Label("No Decoupler Stages Found", warnStyle);
+                        GUILayout.Label("Add a decoupler beneath your upper stage to preview booster separation & recovery.", smallMutedStyle);
                     }
                 }
                 else
                 {
                     for (int i = 0; i < stageAssessments.Count; i++)
                     {
-                        DrawStageCard(stageAssessments[i]);
+                        StageRecoveryAssessment eval = stageAssessments[i];
+                        StageSnapshot snap = eval.Snapshot;
+                        bool isSelected = snap.StageNumber == selectedStageNumber;
+
+                        GUILayout.Label(string.Format("--- << SEPARATE STAGE {0} >> ---", snap.StageNumber), dividerStyle);
+
+                        using (new GUILayout.VerticalScope(isSelected ? selectedBoxStyle : boxStyle))
+                        {
+                            using (new GUILayout.HorizontalScope())
+                            {
+                                string badge;
+                                GUIStyle badgeStyle;
+                                if (eval.SelectedMethod == RecoveryMethod.PoweredLanding)
+                                {
+                                    badge = string.Format("POWERED {0:0}%", eval.ActiveReliabilityPct);
+                                    badgeStyle = okStyle;
+                                }
+                                else if (eval.SelectedMethod == RecoveryMethod.Parachute)
+                                {
+                                    badge = string.Format("CHUTES {0:0}%", eval.ActiveReliabilityPct);
+                                    badgeStyle = warnStyle;
+                                }
+                                else
+                                {
+                                    badge = "LOST";
+                                    badgeStyle = lockedStyle;
+                                }
+
+                                GUILayout.Label(isSelected ? "> " + snap.StageLabel : snap.StageLabel, smallHeaderStyle);
+                                GUILayout.FlexibleSpace();
+                                GUILayout.Label(badge, badgeStyle);
+                            }
+
+                            GUILayout.Label(snap.PrimaryPartSummary, smallMutedStyle);
+
+                            using (new GUILayout.HorizontalScope())
+                            {
+                                GUILayout.Label(
+                                    string.Format("{0} parts  |  ${1:N0}", snap.PartCount, snap.GrossValue),
+                                    smallMutedStyle);
+                                GUILayout.FlexibleSpace();
+                                GUILayout.Label(
+                                    eval.SelectedMethod != RecoveryMethod.None
+                                        ? string.Format("+${0:N0}", eval.EstimatedNetRecovery)
+                                        : "$0 back",
+                                    eval.SelectedMethod != RecoveryMethod.None ? okStyle : lockedStyle);
+                            }
+
+                            if (GUILayout.Button(isSelected ? "Inspecting This Stage" : "Select & Highlight Stage", GUILayout.Height(22f)))
+                            {
+                                SelectStage(snap.StageNumber);
+                            }
+                        }
                     }
                 }
+
                 GUILayout.EndScrollView();
-
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
-                    {
-                        Close();
-                    }
-                }
             }
-
-            GUI.DragWindow();
         }
 
-        private void SetFuelPercent(float pct)
+        private void DrawStageInspectorColumn()
         {
-            simulatedFuelPercent = Mathf.Clamp(pct, 5f, 100f);
-            RefreshAnalysis();
-        }
-
-        private void DrawStageCard(StageRecoveryAssessment eval)
-        {
-            StageSnapshot snap = eval.Snapshot;
-
-            GUIStyle methodStyle = eval.SelectedMethod == RecoveryMethod.PoweredLanding
-                ? okStyle
-                : eval.SelectedMethod == RecoveryMethod.Parachute
-                    ? warnStyle
-                    : lockedStyle;
-
             using (new GUILayout.VerticalScope(boxStyle))
             {
+                StageRecoveryAssessment eval = GetSelectedAssessment();
+                if (eval == null)
+                {
+                    GUILayout.Label("Stage Requirements Inspector", titleStyle);
+                    GUILayout.Space(8f);
+                    GUILayout.Label(
+                        "Build a multi-stage rocket with at least one decoupler, then click any stage on the left stack to inspect:\n\n" +
+                        "• Exact part highlights on the 3D rocket\n" +
+                        "• Parachute terminal velocity & count check\n" +
+                        "• Powered SpaceX landing hardware & Δv check\n" +
+                        "• Itemized recovery charges & net refund",
+                        mutedStyle);
+                    GUILayout.FlexibleSpace();
+                    return;
+                }
+
+                StageSnapshot snap = eval.Snapshot;
+
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label(
-                        string.Format("{0}  ({1} parts  |  Dry {2:0.00} t  |  Land {3:0.00} t  |  Value ${4:N0})",
-                            snap.StageLabel, snap.PartCount, snap.DryMassTons, snap.TotalMassTons, snap.GrossValue),
+                        string.Format("{0} — {1} ({2} parts, {3:0.00}t land)", snap.StageLabel, snap.PrimaryPartSummary, snap.PartCount, snap.TotalMassTons),
                         titleStyle);
 
                     if (snap.EditorTagModules.Count > 0)
                     {
                         GUILayout.FlexibleSpace();
                         string armLabel = snap.AutoDeorbitArmed ? "Orbital Auto: ARMED" : "Orbital Auto: Off";
-                        if (GUILayout.Button(armLabel, snap.AutoDeorbitArmed ? okStyle : GUI.skin.button, GUILayout.Width(150f)))
+                        if (GUILayout.Button(armLabel, snap.AutoDeorbitArmed ? okStyle : GUI.skin.button, GUILayout.Width(145f), GUILayout.Height(24f)))
                         {
                             bool nextArmed = !snap.AutoDeorbitArmed;
                             for (int i = 0; i < snap.EditorTagModules.Count; i++)
@@ -397,56 +610,193 @@ namespace MissionControllerEC
                     }
                 }
 
-                GUILayout.Label("Method: " + eval.MethodLabel, methodStyle);
+                GUILayout.Space(4f);
+                inspectorScrollPos = GUILayout.BeginScrollView(inspectorScrollPos, GUILayout.Height(374f));
+
+                // Verdict Banner
+                using (new GUILayout.VerticalScope(selectedBoxStyle))
+                {
+                    GUIStyle verdictStyle = eval.SelectedMethod == RecoveryMethod.PoweredLanding
+                        ? okStyle
+                        : eval.SelectedMethod == RecoveryMethod.Parachute
+                            ? warnStyle
+                            : lockedStyle;
+
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Recovery Verdict: " + eval.MethodLabel, verdictStyle);
+                        GUILayout.FlexibleSpace();
+                        if (eval.SelectedMethod != RecoveryMethod.None)
+                        {
+                            GUILayout.Label(
+                                string.Format("Est. Net: +${0:N0} ({1:0.#}%)", eval.EstimatedNetRecovery, eval.ActiveReliabilityPct),
+                                okStyle);
+                        }
+                        else
+                        {
+                            GUILayout.Label("Est. Net: $0", lockedStyle);
+                        }
+                    }
+
+                    GUILayout.Label(eval.StatusReason, mutedStyle);
+                }
+
+                GUILayout.Space(4f);
+
+                // Tile 1: Parachute Check
+                DrawParachuteTile(snap, eval);
+                GUILayout.Space(4f);
+
+                // Tile 2: Powered SpaceX Check
+                DrawPoweredTile(snap, eval);
+                GUILayout.Space(4f);
+
+                // Tile 3: Actionable "What Does This Stage Need?" Fixes & Cost Breakdown
+                DrawFixChecklistAndCosts(snap, eval);
+
+                GUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawParachuteTile(StageSnapshot snap, StageRecoveryAssessment eval)
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                bool techOk = progression.ParachuteUnlocked;
+                bool hasChutes = snap.ParachuteCount > 0;
+                bool speedOk = hasChutes && eval.TerminalVelocityMs <= StageRecoveryEngine.MaxSurvivableTerminalVelocityMs;
+
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Option A: Parachute Recovery", smallHeaderStyle);
+                    GUILayout.FlexibleSpace();
+                    string status = !techOk ? "TECH LOCKED" : (eval.CanAttemptParachute ? "READY" : (hasChutes ? "TOO FAST" : "NO CHUTES"));
+                    GUIStyle st = !techOk || !eval.CanAttemptParachute ? (eval.SelectedMethod == RecoveryMethod.PoweredLanding ? smallMutedStyle : lockedStyle) : okStyle;
+                    GUILayout.Label(status, st);
+                }
 
                 GUILayout.Label(
-                    string.Format("Parachutes: {0} (Est. Vt: {1})   |   Powered: Probe={2}, Legs={3}, TWR={4:0.00}, Δv={5:N0}/{6:N0} m/s",
+                    string.Format("• Parachutes Attached: {0}   |   Est. Touchdown Speed: {1} (max {2:0.0} m/s, ideal <= {3:0.0} m/s)",
                         snap.ParachuteCount,
-                        snap.ParachuteCount > 0 ? string.Format("{0:0.0} m/s", eval.TerminalVelocityMs) : "N/A",
-                        snap.HasProbeCore ? "Yes" : "No",
-                        snap.LandingLegCount,
-                        eval.LandingTwr,
-                        eval.AvailableDeltaV,
-                        eval.RequiredDeltaV),
+                        hasChutes ? string.Format("{0:0.0} m/s", eval.TerminalVelocityMs) : "N/A",
+                        StageRecoveryEngine.MaxSurvivableTerminalVelocityMs,
+                        StageRecoveryEngine.SafeTerminalVelocityMs),
                     mutedStyle);
 
-                if (eval.SelectedMethod == RecoveryMethod.Parachute && !snap.IsOrbitalReentry)
+                if (snap.ParachuteCount > 0 && !speedOk)
+                    GUILayout.Label("  -> Stage is too heavy for attached chutes. Add more radial/nose parachutes to drop below 11.5 m/s.", warnStyle);
+                else if (eval.CanAttemptParachute && !snap.IsOrbitalReentry)
+                    GUILayout.Label("  -> Suborbital parachute stages need 0% fuel reserve.", smallMutedStyle);
+            }
+        }
+
+        private void DrawPoweredTile(StageSnapshot snap, StageRecoveryAssessment eval)
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                bool techOk = progression.PoweredUnlocked;
+                bool engineOk = snap.ControllableEngineCount > 0;
+                bool twrOk = eval.LandingTwr >= StageRecoveryEngine.MinPoweredTwr;
+                bool dvOk = eval.AvailableDeltaV >= eval.RequiredDeltaV;
+
+                using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Parachute landing: No fuel required (burn 100% of tank).", mutedStyle);
-                }
-                else if (eval.SelectedMethod == RecoveryMethod.Parachute && snap.IsOrbitalReentry)
-                {
-                    GUILayout.Label(
-                        string.Format("Minimum full-tank fuel for {0:N0} m/s orbital de-orbit burn: ~{1:0.#}%", snap.DeorbitDeltaV, eval.MinFuelReservePercent),
-                        mutedStyle);
-                }
-                else if (snap.ControllableEngineCount > 0 && eval.MinFuelReservePercent > 0)
-                {
-                    GUILayout.Label(
-                        string.Format("Minimum full-tank fuel to keep for {0:N0} m/s SpaceX burn: ~{1:0.#}%", eval.RequiredDeltaV, eval.MinFuelReservePercent),
-                        mutedStyle);
+                    GUILayout.Label("Option B: Powered Landing (SpaceX)", smallHeaderStyle);
+                    GUILayout.FlexibleSpace();
+                    string status = !techOk ? "TECH LOCKED" : (eval.CanAttemptPowered ? "READY" : "MISSING ITEMS");
+                    GUILayout.Label(status, eval.CanAttemptPowered ? okStyle : (techOk ? warnStyle : lockedStyle));
                 }
 
+                DrawCheckLine(snap.HasProbeCore, "Probe Core / Autonomous Control", snap.HasProbeCore ? "Probe core detected" : "Add a Probe Core (crewless command)");
+                DrawCheckLine(snap.LandingLegCount > 0, string.Format("Landing Legs ({0})", snap.LandingLegCount), snap.LandingLegCount > 0 ? "Touchdown gear present" : "Attach at least 1 Landing Leg");
+                DrawCheckLine(engineOk && twrOk, string.Format("Throttleable Engine & TWR ({0:0.00})", eval.LandingTwr),
+                    !engineOk ? "Needs a throttleable liquid engine" : (twrOk ? "Above 1.15 TWR minimum" : "Increase engine thrust or lighten stage"));
+                DrawCheckLine(dvOk, string.Format("Landing Fuel Δv ({0:N0} / {1:N0} m/s)", eval.AvailableDeltaV, eval.RequiredDeltaV),
+                    dvOk
+                        ? string.Format("Min fuel reserve needed: ~{0:0.#}%", eval.MinFuelReservePercent)
+                        : string.Format("Raise fuel slider above ~{0:0.#}% (or add fuel/smaller dry mass)", eval.MinFuelReservePercent));
+            }
+        }
+
+        private void DrawCheckLine(bool ok, string title, string detail)
+        {
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label(ok ? "[OK]" : "[X]", ok ? okStyle : lockedStyle, GUILayout.Width(38f));
+                GUILayout.Label(title + " — " + detail, ok ? smallMutedStyle : mutedStyle);
+            }
+        }
+
+        private void DrawFixChecklistAndCosts(StageSnapshot snap, StageRecoveryAssessment eval)
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
                 if (eval.SelectedMethod != RecoveryMethod.None)
                 {
+                    GUILayout.Label("Itemized Recovery Payout & Fees", smallHeaderStyle);
                     GUILayout.Label(
-                        string.Format("Success Chance: {0:0.#}%   |   Total Charges: -${1:N0}   |   Est. Net Payout: +${2:N0}",
-                            eval.ActiveReliabilityPct, eval.TotalCharges, eval.EstimatedNetRecovery),
+                        string.Format("Stage Value: ${0:N0}   |   Total Fees: -${1:N0}   |   Net Refund: +${2:N0}",
+                            snap.GrossValue, eval.TotalCharges, eval.EstimatedNetRecovery),
                         boldValueStyle);
                     GUILayout.Label(
-                        string.Format("Recovery/Transport: -${0:N0}  |  Manpower: -${1:N0}  |  {2}: -${3:N0}  |  Refurb: -${4:N0}",
+                        string.Format("• Distance/Transport: -${0:N0}   • Crew/Manpower: -${1:N0}\n• {2}: -${3:N0}   • Refurbishment: -${4:N0}",
                             eval.RecoveryTransportFee,
                             eval.ManpowerFee,
-                            eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Purge/Safety" : "Cleanup/Repack",
+                            eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Purge & Safety" : "Cleanup & Repack",
                             eval.CleanupAndSafetyFee,
                             eval.RefurbishmentFee),
-                        mutedStyle);
+                        smallMutedStyle);
                 }
                 else
                 {
-                    GUILayout.Label("Why: " + eval.StatusReason, lockedStyle);
+                    GUILayout.Label("How to Make This Stage Recoverable", smallHeaderStyle);
+                    if (!progression.ParachuteUnlocked && !progression.PoweredUnlocked)
+                    {
+                        GUILayout.Label("• Unlock 'Survivability' (+ VAB/LaunchPad upgrades) in R&D to enable recovery.", lockedStyle);
+                    }
+                    else
+                    {
+                        if (snap.ParachuteCount == 0 && progression.ParachuteUnlocked)
+                            GUILayout.Label("• Quick Fix (Chutes): Add enough parachutes to slow descent below 11.5 m/s.", warnStyle);
+                        else if (snap.ParachuteCount > 0 && eval.TerminalVelocityMs > StageRecoveryEngine.MaxSurvivableTerminalVelocityMs)
+                            GUILayout.Label("• Chutes Too Small: Add more parachute capacity so Vt drops <= 11.5 m/s.", warnStyle);
+
+                        if (progression.PoweredUnlocked)
+                        {
+                            if (!snap.HasProbeCore)
+                                GUILayout.Label("• Powered Landing: Attach a Probe Core to this stage.", mutedStyle);
+                            if (snap.LandingLegCount == 0)
+                                GUILayout.Label("• Powered Landing: Attach Landing Legs to survive touchdown.", mutedStyle);
+                            if (snap.ControllableEngineCount == 0 || eval.LandingTwr < StageRecoveryEngine.MinPoweredTwr)
+                                GUILayout.Label("• Powered Landing: Stage needs a liquid engine with TWR >= 1.15.", mutedStyle);
+                            if (eval.AvailableDeltaV < eval.RequiredDeltaV)
+                                GUILayout.Label(string.Format("• Powered Landing: Keep ~{0:0.#}% tank fuel for the {1:N0} m/s landing burn.", eval.MinFuelReservePercent, eval.RequiredDeltaV), mutedStyle);
+                        }
+                    }
+
+                    if (snap.IsOrbitalReentry && !progression.OrbitalDeorbitUnlocked)
+                        GUILayout.Label("• Orbital Mode: Requires R&D Orbital De-orbit unlock + facility levels.", lockedStyle);
                 }
             }
+        }
+
+        private void DrawFooter()
+        {
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label("3D highlight colors: Green = Powered, Gold = Parachute, Red = Lost", smallMutedStyle);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
+                {
+                    Close();
+                }
+            }
+        }
+
+        private void SetFuelPercent(float pct)
+        {
+            simulatedFuelPercent = Mathf.Clamp(pct, 5f, 100f);
+            RefreshAnalysis();
         }
 
         private void DrawRequirementsWindow(int id)
