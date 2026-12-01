@@ -68,20 +68,20 @@ namespace MissionControllerEC.MCEContracts
                 CategoryLabel = "COMMERCIAL CAPITAL",
                 Pitches = new[]
                 {
-                    "Higher upfront & completion payout, stricter schedule, no science stipend.",
-                    "Corporate underwriter offering maximum cash reserves for fast delivery.",
-                    "Flush commercial contract trading prestige for extra launch funding."
+                    "Top cash payout (+32% to +55% Funds), lower Reputation, and zero Science.",
+                    "Corporate underwriter offering maximum funding reserves for fast delivery.",
+                    "Flush commercial contract paying heavy Funds instead of Science or prestige."
                 },
-                MinFundsMult = 1.22f,
-                MaxFundsMult = 1.48f,
-                MinAdvMult = 1.18f,
-                MaxAdvMult = 1.45f,
-                MinFailMult = 1.15f,
-                MaxFailMult = 1.38f,
+                MinFundsMult = 1.32f,
+                MaxFundsMult = 1.55f,
+                MinAdvMult = 1.28f,
+                MaxAdvMult = 1.50f,
+                MinFailMult = 1.20f,
+                MaxFailMult = 1.40f,
                 MinScienceBonus = 0f,
                 MaxScienceBonus = 0f,
-                MinRepMult = 0.72f,
-                MaxRepMult = 0.90f,
+                MinRepMult = 0.45f,
+                MaxRepMult = 0.65f,
                 MinDeadlineMult = 0.65f,
                 MaxDeadlineMult = 0.90f,
                 AllowedPrestiges = new[] { Contract.ContractPrestige.Trivial, Contract.ContractPrestige.Significant }
@@ -92,20 +92,20 @@ namespace MissionControllerEC.MCEContracts
                 CategoryLabel = "R&D SCIENCE GRANT",
                 Pitches = new[]
                 {
-                    "Lower cash budget, paired with a dedicated R&D Science bonus and extra schedule buffer.",
-                    "Research consortium underwriting telemetry data in exchange for Science breakthroughs.",
-                    "University & R&D endowment converting part of the fee into bonus Science points."
+                    "Heavily reduced Funds (-50% to -65%) in exchange for a large R&D Science grant.",
+                    "Research consortium diverting launch funding into bonus telemetry Science.",
+                    "University grant offering major Science returns at a fraction of commercial pay."
                 },
-                MinFundsMult = 0.72f,
-                MaxFundsMult = 0.90f,
-                MinAdvMult = 0.75f,
-                MaxAdvMult = 0.95f,
-                MinFailMult = 0.75f,
-                MaxFailMult = 0.95f,
-                MinScienceBonus = 4f,
-                MaxScienceBonus = 13f,
-                MinRepMult = 0.95f,
-                MaxRepMult = 1.18f,
+                MinFundsMult = 0.35f,
+                MaxFundsMult = 0.50f,
+                MinAdvMult = 0.35f,
+                MaxAdvMult = 0.50f,
+                MinFailMult = 0.40f,
+                MaxFailMult = 0.60f,
+                MinScienceBonus = 10f,
+                MaxScienceBonus = 16f,
+                MinRepMult = 0.65f,
+                MaxRepMult = 0.85f,
                 MinDeadlineMult = 1.15f,
                 MaxDeadlineMult = 1.45f,
                 AllowedPrestiges = new[] { Contract.ContractPrestige.Significant, Contract.ContractPrestige.Exceptional }
@@ -116,22 +116,22 @@ namespace MissionControllerEC.MCEContracts
                 CategoryLabel = "PRESTIGE SHOWCASE",
                 Pitches = new[]
                 {
-                    "High Reputation boost for public visibility, modest funds, and a small research perk.",
-                    "Public relations agency backing this mission to elevate space program standing.",
-                    "Headline-making sponsorship prioritizing Reputation and accelerated milestones."
+                    "Major Reputation surge (+80% to +130%) paired with sharply reduced cash pay.",
+                    "Public relations agency trading launch fees for high-profile Reputation.",
+                    "Headline-making sponsorship prioritizing Reputation and tight deadlines."
                 },
-                MinFundsMult = 0.85f,
-                MaxFundsMult = 1.06f,
-                MinAdvMult = 0.85f,
-                MaxAdvMult = 1.08f,
-                MinFailMult = 0.95f,
-                MaxFailMult = 1.15f,
-                MinScienceBonus = 1f,
-                MaxScienceBonus = 4f,
-                MinRepMult = 1.40f,
-                MaxRepMult = 1.90f,
+                MinFundsMult = 0.48f,
+                MaxFundsMult = 0.62f,
+                MinAdvMult = 0.45f,
+                MaxAdvMult = 0.62f,
+                MinFailMult = 0.65f,
+                MaxFailMult = 0.85f,
+                MinScienceBonus = 0f,
+                MaxScienceBonus = 0f,
+                MinRepMult = 1.80f,
+                MaxRepMult = 2.30f,
                 MinDeadlineMult = 0.60f,
-                MaxDeadlineMult = 0.88f,
+                MaxDeadlineMult = 0.85f,
                 AllowedPrestiges = new[] { Contract.ContractPrestige.Significant, Contract.ContractPrestige.Exceptional }
             },
             new BidProfile
@@ -140,23 +140,23 @@ namespace MissionControllerEC.MCEContracts
                 CategoryLabel = "BALANCED CONSORTIUM",
                 Pitches = new[]
                 {
-                    "Well-rounded agency proposal with modest variance across all rewards.",
-                    "Competitive consortium offering balanced funding, Reputation, and telemetry credit.",
-                    "Standard competitive bid with randomized margins across Funds, Sci, and Rep."
+                    "Middle-ground agency offer with balanced Funds, Rep, and a small Science perk.",
+                    "Competitive consortium balancing launch capital with modest Reputation and telemetry.",
+                    "Standard balanced tender sitting between Commercial and Grant offers."
                 },
-                MinFundsMult = 0.92f,
-                MaxFundsMult = 1.18f,
-                MinAdvMult = 0.92f,
-                MaxAdvMult = 1.18f,
+                MinFundsMult = 0.90f,
+                MaxFundsMult = 1.05f,
+                MinAdvMult = 0.90f,
+                MaxAdvMult = 1.05f,
                 MinFailMult = 0.88f,
-                MaxFailMult = 1.12f,
-                MinScienceBonus = 1f,
-                MaxScienceBonus = 5f,
-                MinRepMult = 0.95f,
-                MaxRepMult = 1.28f,
+                MaxFailMult = 1.05f,
+                MinScienceBonus = 2f,
+                MaxScienceBonus = 4f,
+                MinRepMult = 0.88f,
+                MaxRepMult = 1.08f,
                 MinDeadlineMult = 0.90f,
-                MaxDeadlineMult = 1.18f,
-                AllowedPrestiges = new[] { Contract.ContractPrestige.Trivial, Contract.ContractPrestige.Significant, Contract.ContractPrestige.Exceptional }
+                MaxDeadlineMult = 1.15f,
+                AllowedPrestiges = new[] { Contract.ContractPrestige.Significant }
             }
         };
 
@@ -198,8 +198,11 @@ namespace MissionControllerEC.MCEContracts
                 : 1f;
 
             // Roll a randomized number of agency bidders (2 to 5) using shuffled/varied profiles.
+            // Generate all candidates from a shared baseline seed & prestige so every archetype
+            // scales from the exact same baseline Funds/Rep before applying its tradeoff multipliers.
             int bidCount = rng.Next(2, 6);
             List<BidProfile> selectedProfiles = SelectBidProfiles(bidCount, rng);
+            int sharedBaselineSeed = rng.Next(100000, int.MaxValue);
 
             CustomContractRegistry.ActiveGeneratingType = definition.ContractType;
             try
@@ -207,20 +210,23 @@ namespace MissionControllerEC.MCEContracts
                 for (int i = 0; i < selectedProfiles.Count; i++)
                 {
                     BidProfile profile = selectedProfiles[i];
-                    Contract.ContractPrestige prestige = profile.AllowedPrestiges[rng.Next(profile.AllowedPrestiges.Length)];
-                    int seed = rng.Next(100000, int.MaxValue);
-
-                    Contract generated = ContractSystem.Instance.GenerateContract(seed, prestige, definition.ContractType);
+                    Contract generated = ContractSystem.Instance.GenerateContract(
+                        sharedBaselineSeed,
+                        Contract.ContractPrestige.Significant,
+                        definition.ContractType);
                     if (generated == null)
                         continue;
 
                     Agent chosenAgent = PickDistinctAgent(availableAgents, usedAgentNames, rng, profile.Archetype, generated.Agent);
-                    if (chosenAgent != null)
+                    Contract.ContractPrestige chosenPrestige = profile.AllowedPrestiges[rng.Next(profile.AllowedPrestiges.Length)];
+                    if (generated is CustomContractBase customBase)
                     {
-                        if (generated is CustomContractBase customContract)
-                            customContract.SetSponsorAgent(chosenAgent);
-                        usedAgentNames.Add(chosenAgent.Name);
+                        if (chosenAgent != null)
+                            customBase.SetSponsorAgent(chosenAgent);
+                        customBase.SetBidPrestige(chosenPrestige);
                     }
+                    if (chosenAgent != null)
+                        usedAgentNames.Add(chosenAgent.Name);
 
                     ApplyBidProfile(generated, profile, rng, bodyWeight);
                     bids.Add(BuildBidSummary(generated, profile, rng));
@@ -330,15 +336,38 @@ namespace MissionControllerEC.MCEContracts
             c.FundsCompletion = Math.Round(Math.Max(1000.0, c.FundsCompletion * compMult));
             c.FundsFailure = Math.Round(Math.Max(c.FundsAdvance, c.FundsFailure * failMult));
 
-            float sciFactor = HighLogic.CurrentGame?.Parameters?.Career?.ScienceGainMultiplier ?? 1f;
-            float baseSciBonus = NextRange(rng, profile.MinScienceBonus, profile.MaxScienceBonus);
-            float scaledSciBonus = baseSciBonus > 0.1f
-                ? Mathf.Max(1f, Mathf.Round(baseSciBonus * Mathf.Clamp(bodyWeight, 0.8f, 2.2f) * sciFactor))
-                : 0f;
-            c.ScienceCompletion = Mathf.Max(0f, Mathf.Round(c.ScienceCompletion + scaledSciBonus));
-
             c.ReputationCompletion = Mathf.Max(1f, Mathf.Round(c.ReputationCompletion * repMult));
             c.ReputationFailure = Mathf.Max(1f, Mathf.Round(c.ReputationFailure * Mathf.Lerp(1f, repMult, 0.4f)));
+
+            bool allowScience = profile.MaxScienceBonus > 0.05f;
+            foreach (ContractParameter p in c.AllParameters)
+            {
+                if (p == null)
+                    continue;
+
+                if (p.FundsCompletion > 0.0)
+                    p.FundsCompletion = Math.Round(p.FundsCompletion * compMult);
+                if (p.FundsFailure > 0.0)
+                    p.FundsFailure = Math.Round(p.FundsFailure * failMult);
+                if (p.ReputationCompletion > 0f)
+                    p.ReputationCompletion = Mathf.Max(1f, Mathf.Round(p.ReputationCompletion * repMult));
+                if (p.ReputationFailure > 0f)
+                    p.ReputationFailure = Mathf.Max(1f, Mathf.Round(p.ReputationFailure * Mathf.Lerp(1f, repMult, 0.4f)));
+                if (!allowScience)
+                    p.ScienceCompletion = 0f;
+            }
+
+            if (allowScience)
+            {
+                float sciFactor = HighLogic.CurrentGame?.Parameters?.Career?.ScienceGainMultiplier ?? 1f;
+                float baseSciBonus = NextRange(rng, profile.MinScienceBonus, profile.MaxScienceBonus);
+                float scaledSciBonus = Mathf.Max(1f, Mathf.Round(baseSciBonus * Mathf.Clamp(bodyWeight, 0.8f, 2.2f) * sciFactor));
+                c.ScienceCompletion = Mathf.Max(0f, Mathf.Round(c.ScienceCompletion + scaledSciBonus));
+            }
+            else
+            {
+                c.ScienceCompletion = 0f;
+            }
 
             if (c.TimeDeadline > 0.0)
                 c.TimeDeadline = Math.Max(SecondsPerKerbinDay * 5.0, Math.Round(c.TimeDeadline * deadlineMult));

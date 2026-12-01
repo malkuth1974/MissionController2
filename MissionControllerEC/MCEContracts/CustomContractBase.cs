@@ -54,6 +54,14 @@ namespace MissionControllerEC.MCEContracts
         }
 
         /// <summary>
+        /// Sets the contract's prestige tier without altering already-normalized reward values.
+        /// </summary>
+        internal void SetBidPrestige(ContractPrestige tier)
+        {
+            this.prestige = tier;
+        }
+
+        /// <summary>
         /// Runs the shared custom-contract eligibility checks before calling <see cref="GenerateCustom"/>.
         /// </summary>
         protected sealed override bool Generate()

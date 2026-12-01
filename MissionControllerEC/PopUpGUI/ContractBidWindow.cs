@@ -13,8 +13,8 @@ namespace MissionControllerEC
     /// </summary>
     internal class ContractBidWindow : MonoBehaviour
     {
-        private const float WindowWidth = 760f;
-        private const float CardWidth = 352f;
+        private const float WindowWidth = 768f;
+        private const float CardWidth = 356f;
         private const int WindowId = 48291739;
 
         private static ContractBidWindow instance;
@@ -23,9 +23,9 @@ namespace MissionControllerEC
         private static Texture2D logoFrameTex;
         private static Rect windowRect = new Rect(
             Math.Max(20f, (Screen.width - WindowWidth) * 0.5f),
-            Math.Max(20f, (Screen.height - 560f) * 0.5f),
+            Math.Max(20f, (Screen.height - 600f) * 0.5f),
             WindowWidth,
-            560f);
+            600f);
 
         private CustomContractDefinition definition;
         private CelestialBody targetBody;
@@ -265,7 +265,7 @@ namespace MissionControllerEC
                 DrawHeader();
                 GUILayout.Space(6f);
 
-                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(390f));
+                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(424f));
                 DrawBidGrid();
                 GUILayout.EndScrollView();
 
@@ -331,12 +331,12 @@ namespace MissionControllerEC
 
         private void DrawBidCard(CustomContractBid bid)
         {
-            using (new GUILayout.VerticalScope(cardStyle, GUILayout.Width(CardWidth), GUILayout.Height(182f)))
+            using (new GUILayout.VerticalScope(cardStyle, GUILayout.Width(CardWidth), GUILayout.Height(198f)))
             {
                 DrawAgencyHeader(bid);
                 GUILayout.Space(4f);
-                GUILayout.Label(bid.Pitch, pitchStyle, GUILayout.Height(32f));
-                GUILayout.Space(2f);
+                GUILayout.Label(bid.Pitch, pitchStyle, GUILayout.Height(36f));
+                GUILayout.Space(4f);
                 DrawRewardsBlock(bid);
                 GUILayout.FlexibleSpace();
                 DrawCardActions(bid);
