@@ -64,13 +64,13 @@ namespace MissionControllerEC.MCEContracts
             {
                 ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
                 repairGoal.Optional = true;
-                repairGoal.SetFunds(15000f * payMult, targetBody);
+                repairGoal.SetFunds(8000f * payMult, targetBody);
             }
             this.AddParameter(new GetCrewCount(crewCount), null);
             base.SetExpiry(3f, 15f);
             base.SetDeadlineYears(1f, targetBody);
-            base.SetReputation(25f, 40f, targetBody);
-            base.SetFunds(12000f * payMult, 75000f * payMult, 75000f * payMult, targetBody);       
+            base.SetReputation(15f, 25f, targetBody);
+            base.SetFunds(8000f * payMult, 48000f * payMult, 48000f * payMult, targetBody);       
                 return true;
         }
 

@@ -56,13 +56,13 @@ namespace MissionControllerEC.MCEContracts
                 Orbit1.SetReputation(3 * EmptycrewAmount, targetBody);
 
             crew1 = this.AddParameter(new FinePrint.Contracts.Parameters.CrewCapacityParameter(EmptycrewAmount), null);
-            crew1.SetFunds(10000 * EmptycrewAmount, targetBody);
+            crew1.SetFunds(5000 * EmptycrewAmount, targetBody);
             crew1.SetReputation(2* EmptycrewAmount, targetBody);           
 
             base.SetExpiry(15f, 40f);
             base.SetDeadlineYears(700, targetBody);
-            base.SetReputation(25f, 50f, targetBody);
-            base.SetFunds(25000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 120000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 120000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+            base.SetReputation(15f, 30f, targetBody);
+            base.SetFunds(15000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 75000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
 
             return true;
         }

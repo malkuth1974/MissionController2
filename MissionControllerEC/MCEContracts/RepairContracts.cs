@@ -171,25 +171,26 @@ namespace MissionControllerEC.MCEContracts
                 targetBody = Planetarium.fetch.Home;
             }
 
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             if (maxApA < 120000)
             {
-                base.SetFunds(20000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 115000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 115000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-                base.SetReputation(20f, 25f, targetBody);
+                base.SetFunds(8000f * payMult, 45000f * payMult, 45000f * payMult, targetBody);
+                base.SetReputation(10f, 15f, targetBody);
             }
-            if (maxApA > 120000 && maxApA < 1000000)
+            else if (maxApA < 1000000)
             {
-                base.SetFunds(25000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 120000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 120000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-                base.SetReputation(24f, 28f, targetBody);
+                base.SetFunds(12000f * payMult, 58000f * payMult, 58000f * payMult, targetBody);
+                base.SetReputation(14f, 18f, targetBody);
             }
-            if (maxApA > 1000000)
+            else
             {
-                base.SetFunds(35000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 125000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 125000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-                base.SetReputation(26f, 30f, targetBody);
+                base.SetFunds(16000f * payMult, 72000f * payMult, 72000f * payMult, targetBody);
+                base.SetReputation(18f, 22f, targetBody);
             }
 
             this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName), null);
-            repairgoal2.SetFunds(8000, targetBody);
-            repairgoal2.SetReputation(10, targetBody);
+            repairgoal2.SetFunds(4000f * payMult, targetBody);
+            repairgoal2.SetReputation(5, targetBody);
             base.SetExpiry(1f, 3f);
             base.SetDeadlineYears(1f, targetBody);
 
@@ -421,15 +422,16 @@ namespace MissionControllerEC.MCEContracts
             { return false; }
             repairStationSelect();
 
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.AddParameter(new EvaGoal(targetBody), null);
             this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName), null);
-            repairgoal2.SetFunds(2000, targetBody);
-            repairgoal2.SetReputation(10, targetBody);
+            repairgoal2.SetFunds(3000f * payMult, targetBody);
+            repairgoal2.SetReputation(5, targetBody);
             //this.AddParameter(new ResourceSupplyGoal(repairParts, RPamount, Ctitle), null);
             base.SetExpiry(1f, 3f);
             base.SetDeadlineYears(1f, targetBody);
-            base.SetFunds(5000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 30000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 85000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
-            base.SetReputation(75f, 125f, targetBody);
+            base.SetFunds(5000f * payMult, 38000f * payMult, 35000f * payMult, targetBody);
+            base.SetReputation(18f, 25f, targetBody);
 
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;

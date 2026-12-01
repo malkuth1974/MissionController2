@@ -56,19 +56,20 @@ namespace MissionControllerEC.MCEContracts
             FinePrint.Utilities.OrbitUtilities.ValidateOrbit(MissionSeed, ref o, FinePrint.Utilities.OrbitType.EQUATORIAL, .1, 0);
             //Log.Info("MCE Research Contract Orbit Values: " + " APA " + o.ApA + " PEA " + o.PeA + " Seed Number " + MissionSeed.ToString());
 
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.EQUATORIAL, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 4), null);           
             this.orbitresearch2 = this.AddParameter(new OrbialResearchPartCheck(targetBody, missionTime), null);
-            orbitresearch2.SetFunds(5000, targetBody);
-            orbitresearch2.SetReputation(5, targetBody);
+            orbitresearch2.SetFunds(2500f * payMult, targetBody);
+            orbitresearch2.SetReputation(3, targetBody);
             orbitresearch2.SetScience(2, targetBody);
             this.AddParameter(new PartGoal(partName, partNumber,false), null);
             this.AddParameter(new GetCrewCount(0), null);
             this.prestige = ContractPrestige.Significant;
             base.SetExpiry(3f, 10f);
-            base.SetScience(5f, targetBody);
+            base.SetScience(3f, targetBody);
             base.SetDeadlineYears(3f, targetBody);
-            base.SetReputation(5f, 3f, targetBody);
-            base.SetFunds(8000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 90000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 90000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+            base.SetReputation(6f, 10f, targetBody);
+            base.SetFunds(5000f * payMult, 40000f * payMult, 40000f * payMult, targetBody);
 
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
@@ -198,26 +199,27 @@ namespace MissionControllerEC.MCEContracts
             {
                 return false;
             }
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.landerscan1 = this.AddParameter(new InOrbitGoal(targetBody), null);
-            landerscan1.SetFunds(2500, targetBody);
-            landerscan1.SetReputation(4, targetBody);
-            landerscan1.SetScience(2, targetBody);
+            landerscan1.SetFunds(1500f * payMult, targetBody);
+            landerscan1.SetReputation(2, targetBody);
+            landerscan1.SetScience(1, targetBody);
             this.landerscan2 = this.AddParameter(new LandingParameters(targetBody, true), null);
-            landerscan2.SetFunds(2500, targetBody);
-            landerscan2.SetReputation(5, targetBody);
-            landerscan2.SetScience(3, targetBody);
+            landerscan2.SetFunds(2000f * payMult, targetBody);
+            landerscan2.SetReputation(3, targetBody);
+            landerscan2.SetScience(2, targetBody);
             this.landerscan3 = this.AddParameter(new LanderResearchPartCheck(targetBody, amountTime), null);
-            landerscan3.SetFunds(4000, targetBody);
-            landerscan3.SetReputation(8, targetBody);
-            landerscan3.SetScience(4, targetBody);
+            landerscan3.SetFunds(2500f * payMult, targetBody);
+            landerscan3.SetReputation(4, targetBody);
+            landerscan3.SetScience(2, targetBody);
             this.AddParameter(new PartGoal(partName, partNumber,false), null);
             this.AddParameter(new GetCrewCount(0), null);
             //this.prestige = ContractPrestige.Significant;
             base.SetExpiry(3f, 10f);
-            base.SetScience(15f, targetBody);
+            base.SetScience(6f, targetBody);
             base.SetDeadlineYears(3f, targetBody);
-            base.SetReputation(35f, 11f, targetBody);
-            base.SetFunds(15000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 110000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 110000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+            base.SetReputation(12f, 15f, targetBody);
+            base.SetFunds(6000f * payMult, 45000f * payMult, 45000f * payMult, targetBody);
 
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
@@ -290,14 +292,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected static CelestialBody GetUnreachedTargets()
         {
-            var bodies = Contract.GetBodies_Reached(true, false);
-            if (bodies != null)
-            {
-                if (bodies.Count > 0)
-                    return bodies[UnityEngine.Random.Range(0, bodies.Count)];
-                else { return null; }
-            }
-            else { return null; }
+            return Tools.GetReachedSolidBody(Contract.GetBodies_Reached(false, false), preferNonHome: true);
         }
     }
     #endregion

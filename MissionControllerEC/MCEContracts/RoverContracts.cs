@@ -35,7 +35,7 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }
 
-            targetBody = Tools.GetReachedSolidBody(Contract.GetBodies_Reached(true, false), preferNonHome: true);
+            targetBody = Tools.GetReachedSolidBody(Contract.GetBodies_Reached(false, false), preferNonHome: true);
             if (targetBody == null)
             {
                 return false;
@@ -52,9 +52,9 @@ namespace MissionControllerEC.MCEContracts
             this.AddParameter(new GetCrewCount(0), null);
             base.SetExpiry(3f, 10f);
             base.SetDeadlineYears(3f, targetBody);
-            base.SetFunds(25000f * payMult, 125000f * payMult, 125000f * payMult, targetBody);
-            base.SetReputation(10, 20, targetBody);
-            base.SetScience(2, targetBody);
+            base.SetFunds(10000f * payMult, 55000f * payMult, 55000f * payMult, targetBody);
+            base.SetReputation(10, 15, targetBody);
+            base.SetScience(4, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
@@ -246,9 +246,9 @@ namespace MissionControllerEC.MCEContracts
             this.AddParameter(new GetCrewCount(0), null);
             base.SetExpiry(3f, 10f);
             base.SetDeadlineYears(1f, targetBody);
-            base.SetFunds(5000f * payMult, 35000f * payMult, 25000f * payMult, targetBody);
-            base.SetReputation(5, 10, targetBody);
-            base.SetScience(9, targetBody);
+            base.SetFunds(4000f * payMult, 25000f * payMult, 15000f * payMult, targetBody);
+            base.SetReputation(6, 10, targetBody);
+            base.SetScience(6, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }

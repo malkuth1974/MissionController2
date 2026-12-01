@@ -325,22 +325,22 @@ namespace MissionControllerEC.MCEContracts
                     frequency = -10;
                 }
                 ContractParameter Network1 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency, moduletype, targetBody), null);
-                Network1.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network1.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Kerbal Space Center", -74, 0, frequency, false), null);
                 ContractParameter Network2 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 1, moduletype, targetBody), null);
-                Network2.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network2.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("East Shore Station", 16, 0, frequency + 1, false), null);
                 ContractParameter Network3 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 2, moduletype, targetBody), null);
-                Network3.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network3.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Heart Station", 106, 0, frequency + 2, false), null);
                 ContractParameter Network4 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 3, moduletype, targetBody), null);
-                Network4.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network4.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Crater Station", -164, 0, frequency + 3, false), null);
                 ContractParameter Network5 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 4, moduletype, targetBody), null);
-                Network5.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network5.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("North Pole Station", 0, 89, frequency + 4, true), null);
                 ContractParameter Network6 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 5, moduletype, targetBody), null);
-                Network6.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network6.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("South Pole Station", 0, -89, frequency + 5, true), null);
             }
             else if (SaveInfo.SatelliteTypeChoice == 5 && targetBody == Planetarium.fetch.Home)
@@ -353,22 +353,22 @@ namespace MissionControllerEC.MCEContracts
                     frequency = -10;
                 }
                 ContractParameter Network1 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency, moduletype, targetBody), null);
-                Network1.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network1.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Kerbal Space Center", -74, 0, frequency, false), null);
                 ContractParameter Network2 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 1, moduletype, targetBody), null);
-                Network2.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network2.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("East Shore Station", 16, 0, frequency + 1, false), null);
                 ContractParameter Network3 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 2, moduletype, targetBody), null);
-                Network3.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network3.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Heart Station", 106, 0, frequency + 2, false), null);
                 ContractParameter Network4 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 3, moduletype, targetBody), null);
-                Network4.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network4.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("Crater Station", -164, 0, frequency + 3,false), null);
                 ContractParameter Network5 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 4, moduletype, targetBody), null);
-                Network5.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network5.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("North Pole Station", 0, 89, frequency + 4, true), null);
                 ContractParameter Network6 = this.AddParameter(new satelliteCoreCheck(SatTypeName, frequency + 5, moduletype, targetBody), null);
-                Network6.SetFunds(32000, 32000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+                Network6.SetFunds(18000, 18000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
                 this.AddParameter(new GroundStationPostion("South Pole Station", 0, -89, frequency + 5,true), null);
             }
 
@@ -384,7 +384,7 @@ namespace MissionControllerEC.MCEContracts
             {
                 ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
                 repairGoal.Optional = true;
-                repairGoal.SetFunds(15000f * payMult, targetBody);
+                repairGoal.SetFunds(8000f * payMult, targetBody);
             }           
             if (HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().VesselMustSurvive == true)
             {
@@ -398,26 +398,26 @@ namespace MissionControllerEC.MCEContracts
             // Simple Height check for Contract Payouts.
             if (o.ApA < minSMA + 500000)
             {
-                base.SetFunds(2500 * payMult, 30000 * payMult, 30000 * payMult, targetBody);
+                base.SetFunds(2000 * payMult, 22000 * payMult, 22000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 1of4");
             }
             else if (o.ApA < minSMA + 800000)
             {
-                base.SetFunds(5500 * payMult, 65000 * payMult, 65000 * payMult, targetBody);
+                base.SetFunds(4000 * payMult, 38000 * payMult, 38000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 2of4");
             }
             else if (o.ApA < minSMA + 2000000)
             {
-                base.SetFunds(10500 * payMult, 75000 * payMult, 75000 * payMult, targetBody);
+                base.SetFunds(6500 * payMult, 52000 * payMult, 52000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 3of4");
             }
             else
             {
-                base.SetFunds(12500 * payMult, 95000 * payMult, 95000 * payMult, targetBody);
+                base.SetFunds(8500 * payMult, 65000 * payMult, 65000 * payMult, targetBody);
                 Log.Info("Satellite Contract Base Pay Less than Type 4of4");
             }
 
-            base.SetReputation(15, 30, targetBody);
+            base.SetReputation(8, 18, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
@@ -630,10 +630,11 @@ namespace MissionControllerEC.MCEContracts
 
             this.AddParameter(new GetCrewCount(crew), null);
 
-            base.SetFunds(5000f * PaymentMultipllier, 30000f * PaymentMultipllier, targetBody);
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            base.SetFunds(4000f * PaymentMultipllier * payMult, 22000f * PaymentMultipllier * payMult, targetBody);
             base.SetExpiry(3f, 10f);
             base.SetDeadlineDays(100f, targetBody);
-            base.SetReputation(5f * PaymentMultipllier, targetBody);
+            base.SetReputation(4f * PaymentMultipllier, targetBody);
             base.SetScience(1f * PaymentMultipllier, targetBody);
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;

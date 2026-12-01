@@ -19,7 +19,9 @@ Changelog
 	Contract & Bug Fixes:
 		- Added Malkuth Industries (with new MCE3 agency & toolbar/revert artwork) as contract agent on all non-custom MCE contracts.
 		- Overhauled RoverContracts & Rover parameters (fixed swapped lat/lon, ocean-free dry-land sampling, great-circle tolerance, live landed rover discovery, and ModuleGoal support on existing rovers).
-		- Made Repair Panel / Small Repair Panel optional (+15,000 base bonus Funds) on Com/Nav Satellite contracts and BuildComNetwork.
+		- Excluded Kerbin (and non-solid bodies) from Lander Research Scan and Rover Contracts so surface/rover contracts no longer offer launches back onto Kerbin.
+		- Rebalanced contract Funds, Science, and Reputation payouts across Research, Rover, Satellite, Repair, and Custom Builder contracts (including Contract Builder previews).
+		- Made Repair Panel / Small Repair Panel optional (+8,000 base bonus Funds) on Com/Nav Satellite contracts and BuildComNetwork.
 		- Updated Satellite Contract completion message (MessageCompleted) to show Payload Type, Frequency, and Ground Station.
 		- Fixed Kerbin Ground Station gating (checks Home body directly) and added <0.05f frequency matching tolerance.
 		- Made satelliteCoreCheck.SubmitPacket check all active incomplete satellite contracts cleanly without leaving stale state.

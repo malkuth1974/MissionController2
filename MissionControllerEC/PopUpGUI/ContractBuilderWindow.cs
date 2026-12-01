@@ -574,10 +574,10 @@ namespace MissionControllerEC
 
             DrawPreviewAndSubmit<BuildComNetwork>(
                 body,
-                12000,
-                75000,
-                75000,
-                "25 - 40",
+                8000,
+                48000,
+                48000,
+                "15 - 25",
                 summary,
                 SaveInfo.ComSatValid,
                 "Enter a contract title and description.",
@@ -689,10 +689,10 @@ namespace MissionControllerEC
 
             DrawPreviewAndSubmit<CustomLandingOrbit>(
                 body,
-                12000,
-                100000,
-                100000,
-                "25 - 50",
+                10000,
+                62000,
+                62000,
+                "15 - 30",
                 summary,
                 SaveInfo.LandingOrbitValid,
                 "Enter a contract title and description.",
@@ -755,10 +755,10 @@ namespace MissionControllerEC
 
             DrawPreviewAndSubmit<CustomBuildStation>(
                 body,
-                25000,
-                120000,
-                120000,
-                "25 - 50",
+                15000,
+                75000,
+                75000,
+                "15 - 30",
                 summary,
                 SaveInfo.BuildSpaceStationValid,
                 "Enter a contract title and description.",
@@ -870,10 +870,10 @@ namespace MissionControllerEC
 
             DrawPreviewAndSubmit<CustomCrewTransfer>(
                 body,
-                12000,
-                85000,
-                85000,
-                "25 - 50",
+                8000,
+                52000,
+                52000,
+                "15 - 30",
                 summary,
                 vessels.Count > 0 && SaveInfo.CrewTransferValid,
                 invalidReason,
@@ -965,10 +965,10 @@ namespace MissionControllerEC
 
             DrawPreviewAndSubmit<CustomSupply>(
                 body,
-                8000,
-                55000,
-                55000,
-                "20 - 40",
+                6000,
+                38000,
+                38000,
+                "12 - 25",
                 summary,
                 vessels.Count > 0 && SaveInfo.ResourceSupplyValid,
                 invalidReason,
