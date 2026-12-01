@@ -9,12 +9,14 @@ using static MissionControllerEC.RegisterToolbar;
 namespace MissionControllerEC
 {
     /// <summary>
-    /// Modern ClickThroughBlocker-backed Revert confirmation window and post-revert charge processor.
+    /// Modernized MCE3 ClickThroughBlocker-backed Revert confirmation window and post-revert charge processor,
+    /// matching the dark-slate dossier styling with live flight telemetry, surcharge tier indicators, and
+    /// balance-after-revert preview.
     /// </summary>
     internal class RevertWindow : MonoBehaviour
     {
-        private const float WindowWidth = 390f;
-        private const float WindowHeight = 320f;
+        private const float WindowWidth = 460f;
+        private const float WindowHeight = 380f;
         private const int WindowId = 48291735;
 
         private const double LowAltitudeSurchargeRate = 0.05;
@@ -25,7 +27,12 @@ namespace MissionControllerEC
         internal struct RevertQuote
         {
             public string VesselName;
+            public string BodyName;
             public string SituationLabel;
+            public int TierIndex; // 0=Free/Prelaunch, 1=LowAlt, 2=HighAlt, 3=Orbit
+            public int PartCount;
+            public double AltitudeMeters;
+            public double SpeedMs;
             public double VesselValue;
             public int RatePercent;
             public double VesselCharge;
@@ -42,7 +49,11 @@ namespace MissionControllerEC
         private static RevertWindow instance;
         private static Texture2D windowBgTex;
         private static Texture2D boxBgTex;
+        private static Texture2D headerBgTex;
+        private static Texture2D tierActiveTex;
         private static Texture2D dividerTexture;
+        private static Texture2D revertIconTex;
+        private static bool iconSearched;
         private static Rect windowRect = new Rect(
             (Screen.width - WindowWidth) * 0.5f,
             (Screen.height - WindowHeight) * 0.5f,
@@ -56,13 +67,20 @@ namespace MissionControllerEC
         private bool stylesInitialized;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
+        private GUIStyle headerBoxStyle;
+        private GUIStyle tierActiveStyle;
+        private GUIStyle mastheadStyle;
+        private GUIStyle subtitleCyanStyle;
         private GUIStyle headerTitleStyle;
         private GUIStyle subLabelStyle;
         private GUIStyle rowLabelStyle;
         private GUIStyle rowValueStyle;
         private GUIStyle totalLabelStyle;
         private GUIStyle totalValueStyle;
+        private GUIStyle okValueStyle;
         private GUIStyle warningStyle;
+        private GUIStyle tierIdleStyle;
+        private GUIStyle tierHighlightStyle;
         private GUIStyle dividerStyle;
 
         internal static bool IsOpen => instance != null;
@@ -134,24 +152,23 @@ namespace MissionControllerEC
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
 
-            if (windowBgTex != null)
-            {
-                Destroy(windowBgTex);
-                windowBgTex = null;
-            }
-            if (boxBgTex != null)
-            {
-                Destroy(boxBgTex);
-                boxBgTex = null;
-            }
-            if (dividerTexture != null)
-            {
-                Destroy(dividerTexture);
-                dividerTexture = null;
-            }
+            DestroyTex(ref windowBgTex);
+            DestroyTex(ref boxBgTex);
+            DestroyTex(ref headerBgTex);
+            DestroyTex(ref tierActiveTex);
+            DestroyTex(ref dividerTexture);
 
             if (instance == this)
                 instance = null;
+        }
+
+        private static void DestroyTex(ref Texture2D tex)
+        {
+            if (tex != null)
+            {
+                Destroy(tex);
+                tex = null;
+            }
         }
 
         private void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> data)
@@ -162,8 +179,25 @@ namespace MissionControllerEC
         private void RefreshQuote()
         {
             quote = CalculateRevertQuote();
-            // Reset height so GUILayoutWindow sizes snugly to the current state.
             windowRect.height = 0f;
+        }
+
+        private static Texture2D GetRevertIcon()
+        {
+            if (iconSearched)
+                return revertIconTex;
+
+            iconSearched = true;
+            if (GameDatabase.Instance != null)
+            {
+                revertIconTex = GameDatabase.Instance.GetTexture("Missioncontroller/PluginData/MCERevert", false)
+                             ?? GameDatabase.Instance.GetTexture("Missioncontroller/PluginData/MCEStockToolbar", false);
+            }
+
+            if (revertIconTex == null)
+                revertIconTex = ContractBuilderVisuals.GetMceEmblem();
+
+            return revertIconTex;
         }
 
         internal static RevertQuote CalculateRevertQuote()
@@ -176,6 +210,7 @@ namespace MissionControllerEC
             RevertQuote result = new RevertQuote
             {
                 VesselName = vessel != null ? vessel.vesselName : "Unknown Vessel",
+                BodyName = (vessel != null && vessel.mainBody != null) ? vessel.mainBody.bodyName : "Unknown",
                 RatePercent = ratePercent,
                 IsCareer = isCareer,
                 CanRevert = FlightDriver.CanRevertToPrelaunch
@@ -187,9 +222,16 @@ namespace MissionControllerEC
                 return result;
             }
 
+            result.AltitudeMeters = Math.Max(0.0, vessel.altitude);
+            result.SpeedMs = (vessel.situation == Vessel.Situations.ORBITING || vessel.situation == Vessel.Situations.ESCAPING || vessel.situation == Vessel.Situations.SUB_ORBITAL)
+                ? vessel.obt_speed
+                : vessel.srfSpeed;
+
             double rawVesselCost = 0;
+            int partCount = 0;
             if (vessel.protoVessel != null && vessel.protoVessel.protoPartSnapshots != null)
             {
+                partCount = vessel.protoVessel.protoPartSnapshots.Count;
                 foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
                 {
                     if (pps == null || pps.partInfo == null)
@@ -200,18 +242,25 @@ namespace MissionControllerEC
                     rawVesselCost += Math.Max(0f, dryCost) + Math.Max(0f, fuelCost);
                 }
             }
+            else if (vessel.Parts != null)
+            {
+                partCount = vessel.Parts.Count;
+            }
 
+            result.PartCount = partCount;
             result.VesselValue = Math.Round(rawVesselCost, MidpointRounding.AwayFromZero);
 
             if (vessel.situation == Vessel.Situations.PRELAUNCH)
             {
                 result.IsPrelaunch = true;
-                result.SituationLabel = "Prelaunch (No Charge)";
+                result.TierIndex = 0;
+                result.SituationLabel = "Prelaunch (Pad Hold)";
                 return result;
             }
 
             if (!isCareer)
             {
+                result.TierIndex = 0;
                 result.SituationLabel = FormatSituation(vessel);
                 return result;
             }
@@ -220,18 +269,21 @@ namespace MissionControllerEC
 
             if (vessel.situation == Vessel.Situations.ORBITING || vessel.situation == Vessel.Situations.ESCAPING)
             {
+                result.TierIndex = 3;
                 result.SituationLabel = vessel.situation == Vessel.Situations.ESCAPING ? "Escaping SOI" : "In Orbit";
                 result.OrbitSurchargeRate = OrbitSurchargeRate;
                 result.OrbitCharge = Math.Round(result.VesselCharge * OrbitSurchargeRate, MidpointRounding.AwayFromZero);
             }
             else if (vessel.altitude > HighAltitudeThresholdMeters)
             {
+                result.TierIndex = 2;
                 result.SituationLabel = string.Format("High Altitude ({0:N0} m)", vessel.altitude);
                 result.AltitudeSurchargeRate = HighAltitudeSurchargeRate;
                 result.AltitudeCharge = Math.Round(result.VesselCharge * HighAltitudeSurchargeRate, MidpointRounding.AwayFromZero);
             }
             else
             {
+                result.TierIndex = 1;
                 result.SituationLabel = string.Format("Low Altitude / Surface ({0:N0} m)", Math.Max(0.0, vessel.altitude));
                 result.AltitudeSurchargeRate = LowAltitudeSurchargeRate;
                 result.AltitudeCharge = Math.Round(result.VesselCharge * LowAltitudeSurchargeRate, MidpointRounding.AwayFromZero);
@@ -320,19 +372,11 @@ namespace MissionControllerEC
             stylesInitialized = true;
             GUI.skin = HighLogic.Skin;
 
-            if (windowBgTex == null)
-            {
-                windowBgTex = new Texture2D(1, 1);
-                windowBgTex.SetPixel(0, 0, new Color(0.11f, 0.13f, 0.16f, 0.96f));
-                windowBgTex.Apply();
-            }
-
-            if (boxBgTex == null)
-            {
-                boxBgTex = new Texture2D(1, 1);
-                boxBgTex.SetPixel(0, 0, new Color(0.06f, 0.08f, 0.10f, 0.90f));
-                boxBgTex.Apply();
-            }
+            windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
+            boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
+            headerBgTex = MakeTex(headerBgTex, new Color(0.08f, 0.13f, 0.19f, 0.96f));
+            tierActiveTex = MakeTex(tierActiveTex, new Color(0.16f, 0.25f, 0.35f, 0.98f));
+            dividerTexture = MakeTex(dividerTexture, new Color(0.45f, 0.65f, 0.85f, 0.28f));
 
             windowStyle = new GUIStyle(HighLogic.Skin.window);
             windowStyle.normal.background = windowBgTex;
@@ -344,26 +388,50 @@ namespace MissionControllerEC
 
             boxStyle = new GUIStyle(HighLogic.Skin.box);
             boxStyle.normal.background = boxBgTex;
+            boxStyle.padding = new RectOffset(10, 10, 8, 8);
+
+            headerBoxStyle = new GUIStyle(HighLogic.Skin.box);
+            headerBoxStyle.normal.background = headerBgTex;
+            headerBoxStyle.padding = new RectOffset(10, 10, 8, 8);
+
+            tierActiveStyle = new GUIStyle(HighLogic.Skin.box);
+            tierActiveStyle.normal.background = tierActiveTex;
+            tierActiveStyle.padding = new RectOffset(4, 4, 4, 4);
+
+            mastheadStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 13,
+                normal = { textColor = Color.white }
+            };
+
+            subtitleCyanStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.45f, 0.86f, 1f) }
+            };
 
             headerTitleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontStyle = FontStyle.Bold,
-                fontSize = 14,
+                fontSize = 13,
                 wordWrap = true,
                 normal = { textColor = Color.white }
             };
 
             subLabelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 12,
-                normal = { textColor = new Color(0.84f, 0.88f, 0.93f) }
+                fontSize = 11,
+                wordWrap = true,
+                normal = { textColor = new Color(0.76f, 0.83f, 0.90f) }
             };
 
             rowLabelStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 12,
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = new Color(0.88f, 0.91f, 0.95f) }
+                normal = { textColor = new Color(0.86f, 0.90f, 0.95f) }
             };
 
             rowValueStyle = new GUIStyle(GUI.skin.label)
@@ -383,10 +451,18 @@ namespace MissionControllerEC
 
             totalValueStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 13,
+                fontSize = 14,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight,
-                normal = { textColor = new Color(1f, 0.85f, 0.35f) }
+                normal = { textColor = new Color(1f, 0.84f, 0.32f) }
+            };
+
+            okValueStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = new Color(0.42f, 0.95f, 0.55f) }
             };
 
             warningStyle = new GUIStyle(GUI.skin.label)
@@ -397,18 +473,38 @@ namespace MissionControllerEC
                 normal = { textColor = new Color(1f, 0.45f, 0.35f) }
             };
 
-            if (dividerTexture == null)
+            tierIdleStyle = new GUIStyle(GUI.skin.label)
             {
-                dividerTexture = new Texture2D(1, 1);
-                dividerTexture.SetPixel(0, 0, new Color(1f, 1f, 1f, 0.25f));
-                dividerTexture.Apply();
-            }
+                fontSize = 10,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.55f, 0.62f, 0.70f) }
+            };
+
+            tierHighlightStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(1f, 0.85f, 0.35f) }
+            };
+
             dividerStyle = new GUIStyle
             {
                 normal = { background = dividerTexture },
-                margin = new RectOffset(4, 4, 4, 4),
+                margin = new RectOffset(2, 2, 5, 5),
                 fixedHeight = 1f
             };
+        }
+
+        private static Texture2D MakeTex(Texture2D existing, Color col)
+        {
+            if (existing != null)
+                return existing;
+
+            Texture2D tex = new Texture2D(1, 1);
+            tex.SetPixel(0, 0, col);
+            tex.Apply();
+            return tex;
         }
 
         private void OnGUI()
@@ -418,7 +514,7 @@ namespace MissionControllerEC
 
             string title = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
             if (string.IsNullOrEmpty(title))
-                title = "Mission Controller Revert";
+                title = "Mission Controller — Simulation Rollback";
 
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
@@ -433,110 +529,182 @@ namespace MissionControllerEC
         {
             using (new GUILayout.VerticalScope())
             {
-                // Vessel & situation header
-                using (new GUILayout.VerticalScope(boxStyle))
-                {
-                    GUILayout.Label(quote.VesselName, headerTitleStyle);
-                    GUILayout.Label("Flight Status: " + quote.SituationLabel, subLabelStyle);
-                }
-
+                DrawMasthead();
                 GUILayout.Space(4f);
 
-                // Cost breakdown
-                using (new GUILayout.VerticalScope(boxStyle))
-                {
-                    DrawRow("Vessel Value:", string.Format("${0:N0}", quote.VesselValue));
+                DrawTelemetryAndTierStrip();
+                GUILayout.Space(4f);
 
-                    if (!quote.IsCareer)
-                    {
-                        GUILayout.Space(2f);
-                        GUILayout.Label("Funds are not charged in non-Career modes.", subLabelStyle);
-                    }
-                    else if (quote.IsPrelaunch)
-                    {
-                        GUILayout.Space(2f);
-                        GUILayout.Label("Vessel has not launched — revert is free.", subLabelStyle);
-                    }
-                    else
-                    {
-                        DrawRow(
-                            string.Format("Simulation Fee ({0}%):", quote.RatePercent),
-                            string.Format("${0:N0}", quote.VesselCharge));
-                        DrawRow(
-                            string.Format("Altitude Surcharge (+{0:0}%):", quote.AltitudeSurchargeRate * 100.0),
-                            string.Format("${0:N0}", quote.AltitudeCharge));
-                        DrawRow(
-                            string.Format("Orbit Surcharge (+{0:0}%):", quote.OrbitSurchargeRate * 100.0),
-                            string.Format("${0:N0}", quote.OrbitCharge));
-                    }
-
-                    GUILayout.Box(GUIContent.none, dividerStyle, GUILayout.ExpandWidth(true), GUILayout.Height(1f));
-
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Label("Total Revert Cost:", totalLabelStyle);
-                        GUILayout.FlexibleSpace();
-                        GUILayout.Label(string.Format("${0:N0}", quote.TotalCharge), totalValueStyle);
-                    }
-
-                    if (quote.IsCareer && Funding.Instance != null)
-                    {
-                        double currentFunds = Funding.Instance.Funds;
-                        DrawRow("Available Funds:", string.Format("${0:N0}", currentFunds));
-                        if (quote.TotalCharge > currentFunds)
-                        {
-                            GUILayout.Space(2f);
-                            GUILayout.Label("Warning: Revert cost exceeds your available Funds.", warningStyle);
-                        }
-                    }
-                }
-
+                DrawCostLedger();
                 GUILayout.Space(6f);
 
-                // Action buttons
-                if (!quote.CanRevert)
-                {
-                    GUILayout.Label(
-                        "Revert to Prelaunch is unavailable for this flight (already saved/reloaded or disabled).",
-                        warningStyle);
-                    GUILayout.Space(6f);
-                    if (GUILayout.Button("Close", GUILayout.Height(30f)))
-                    {
-                        Close();
-                    }
-                }
-                else
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button(string.Format("Revert to VAB (${0:N0})", quote.TotalCharge), GUILayout.Height(32f)))
-                        {
-                            ExecuteRevert(EditorFacility.VAB);
-                        }
-                        GUILayout.Space(6f);
-                        if (GUILayout.Button(string.Format("Revert to SPH (${0:N0})", quote.TotalCharge), GUILayout.Height(32f)))
-                        {
-                            ExecuteRevert(EditorFacility.SPH);
-                        }
-                    }
-
-                    GUILayout.Space(4f);
-
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button("Refresh", GUILayout.Width(90f), GUILayout.Height(26f)))
-                        {
-                            RefreshQuote();
-                        }
-                        if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), GUILayout.Height(26f)))
-                        {
-                            Close();
-                        }
-                    }
-                }
+                DrawActions();
             }
 
             GUI.DragWindow();
+        }
+
+        private void DrawMasthead()
+        {
+            using (new GUILayout.VerticalScope(headerBoxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    Texture2D icon = GetRevertIcon();
+                    Rect iconRect = GUILayoutUtility.GetRect(38f, 38f, GUILayout.Width(38f), GUILayout.Height(38f));
+                    if (icon != null)
+                        GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit);
+
+                    GUILayout.Space(8f);
+
+                    using (new GUILayout.VerticalScope())
+                    {
+                        GUILayout.Label("FLIGHT SIMULATION ROLLBACK", subtitleCyanStyle);
+                        GUILayout.Label(quote.VesselName, headerTitleStyle);
+                        GUILayout.Label(
+                            string.Format("Body: {0}  •  Status: {1}", quote.BodyName, quote.SituationLabel),
+                            subLabelStyle);
+                    }
+                }
+            }
+        }
+
+        private void DrawTelemetryAndTierStrip()
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(
+                        string.Format("Altitude: {0:N0} m   •   Speed: {1:N1} m/s   •   Parts: {2}",
+                            quote.AltitudeMeters, quote.SpeedMs, quote.PartCount),
+                        subLabelStyle);
+                }
+
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    DrawTierPill("PRELAUNCH\nFree", quote.TierIndex == 0);
+                    GUILayout.Space(3f);
+                    DrawTierPill("LOW ALT\n+5% fee", quote.TierIndex == 1);
+                    GUILayout.Space(3f);
+                    DrawTierPill("HIGH (>10km)\n+10% fee", quote.TierIndex == 2);
+                    GUILayout.Space(3f);
+                    DrawTierPill("ORBITAL\n+15% fee", quote.TierIndex == 3);
+                }
+            }
+        }
+
+        private void DrawTierPill(string text, bool active)
+        {
+            using (new GUILayout.VerticalScope(active ? tierActiveStyle : boxStyle))
+            {
+                GUILayout.Label(text, active ? tierHighlightStyle : tierIdleStyle);
+            }
+        }
+
+        private void DrawCostLedger()
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                DrawRow("Vessel Valuation:", string.Format("${0:N0}", quote.VesselValue));
+
+                if (!quote.IsCareer)
+                {
+                    GUILayout.Space(2f);
+                    GUILayout.Label("Funds are not charged in Science or Sandbox modes.", subLabelStyle);
+                }
+                else if (quote.IsPrelaunch)
+                {
+                    GUILayout.Space(2f);
+                    GUILayout.Label("Vessel has not left the pad — reverting to editor is free.", subLabelStyle);
+                }
+                else
+                {
+                    DrawRow(
+                        string.Format("Base Simulation Fee ({0}%):", quote.RatePercent),
+                        string.Format("-${0:N0}", quote.VesselCharge));
+                    DrawRow(
+                        string.Format("Altitude Surcharge (+{0:0}%):", quote.AltitudeSurchargeRate * 100.0),
+                        quote.AltitudeCharge > 0 ? string.Format("-${0:N0}", quote.AltitudeCharge) : "$0");
+                    DrawRow(
+                        string.Format("Orbit Surcharge (+{0:0}%):", quote.OrbitSurchargeRate * 100.0),
+                        quote.OrbitCharge > 0 ? string.Format("-${0:N0}", quote.OrbitCharge) : "$0");
+                }
+
+                GUILayout.Box(GUIContent.none, dividerStyle, GUILayout.ExpandWidth(true), GUILayout.Height(1f));
+
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("TOTAL REVERT COST:", totalLabelStyle);
+                    GUILayout.FlexibleSpace();
+                    GUILayout.Label(
+                        quote.TotalCharge > 0 ? string.Format("-${0:N0}", quote.TotalCharge) : "$0 (FREE)",
+                        quote.TotalCharge > 0 ? totalValueStyle : okValueStyle);
+                }
+
+                if (quote.IsCareer && Funding.Instance != null)
+                {
+                    double currentFunds = Funding.Instance.Funds;
+                    double afterFunds = currentFunds - quote.TotalCharge;
+                    DrawRow("Available Funds:", string.Format("${0:N0}", currentFunds));
+
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Balance After Revert:", rowLabelStyle);
+                        GUILayout.FlexibleSpace();
+                        GUILayout.Label(
+                            string.Format("${0:N0}", afterFunds),
+                            afterFunds >= 0 ? okValueStyle : warningStyle);
+                    }
+
+                    if (afterFunds < 0)
+                    {
+                        GUILayout.Space(2f);
+                        GUILayout.Label("Warning: Revert cost exceeds your available Funds!", warningStyle);
+                    }
+                }
+            }
+        }
+
+        private void DrawActions()
+        {
+            if (!quote.CanRevert)
+            {
+                GUILayout.Label(
+                    "Revert to Prelaunch is unavailable for this flight (already saved/reloaded or disabled).",
+                    warningStyle);
+                GUILayout.Space(6f);
+                if (GUILayout.Button("Close", GUILayout.Height(30f)))
+                    Close();
+                return;
+            }
+
+            string feeTag = quote.TotalCharge > 0
+                ? string.Format("-${0:N0}", quote.TotalCharge)
+                : "Free";
+
+            using (new GUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(string.Format("Revert to VAB ({0})", feeTag), GUILayout.Height(32f)))
+                    ExecuteRevert(EditorFacility.VAB);
+
+                GUILayout.Space(6f);
+
+                if (GUILayout.Button(string.Format("Revert to SPH ({0})", feeTag), GUILayout.Height(32f)))
+                    ExecuteRevert(EditorFacility.SPH);
+            }
+
+            GUILayout.Space(4f);
+
+            using (new GUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Refresh Quote", GUILayout.Width(115f), GUILayout.Height(26f)))
+                    RefreshQuote();
+
+                if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), GUILayout.Height(26f)))
+                    Close();
+            }
         }
 
         private void DrawRow(string label, string value)
@@ -551,7 +719,6 @@ namespace MissionControllerEC
 
         private void ExecuteRevert(EditorFacility facility)
         {
-            // Recompute right at execution time so altitude/orbit values match the moment of revert.
             RefreshQuote();
             if (!quote.CanRevert)
                 return;
