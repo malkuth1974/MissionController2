@@ -176,6 +176,8 @@ namespace MissionControllerEC
             GameEvents.onVesselUnloaded.Add(this.OnVesselUnloaded);
             GameEvents.onVesselRecovered.Add(this.OnVesselRecovered);
             GameEvents.onVesselTerminated.Add(this.OnVesselTerminated);
+            GameEvents.onPartDie.Add(this.OnPartDie);
+            GameEvents.onVesselCreate.Add(this.OnVesselCreate);
             getSupplyList(false);
             MceCreateButtons();
             Log.Info("MCE MissionControllerEC Main Awake called");
@@ -199,6 +201,16 @@ namespace MissionControllerEC
         {
             if (pv != null && pv.vesselRef != null)
                 StageRecoveryEngine.MarkVesselIgnored(pv.vesselRef);
+        }
+
+        private void OnPartDie(Part part)
+        {
+            StageRecoveryEngine.OnPartDied(part);
+        }
+
+        private void OnVesselCreate(Vessel vessel)
+        {
+            StageRecoveryEngine.OnVesselCreated(vessel);
         }
 
         private void OnVesselWillDestroy(Vessel vessel)
@@ -344,6 +356,8 @@ namespace MissionControllerEC
             GameEvents.onVesselUnloaded.Remove(this.OnVesselUnloaded);
             GameEvents.onVesselRecovered.Remove(this.OnVesselRecovered);
             GameEvents.onVesselTerminated.Remove(this.OnVesselTerminated);
+            GameEvents.onPartDie.Remove(this.OnPartDie);
+            GameEvents.onVesselCreate.Remove(this.OnVesselCreate);
             GameEvents.onGameSceneSwitchRequested.Remove(OnRepairSceneChange);
 
             MceDestroyButtons();

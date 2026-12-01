@@ -71,6 +71,8 @@ namespace MissionControllerEC
 
         public bool HasProbeCore;
         public int LandingLegCount;
+        public int TotalEngineCount;
+        public bool HasFuelTank;
         public int ControllableEngineCount;
         public double TotalEngineThrustKn;
         public double WeightedIspSec;
@@ -138,8 +140,19 @@ namespace MissionControllerEC
         private const double TargetReentryPeriapsisMeters = 20000.0;
         internal const double EstimatedLkoDeorbitDeltaV = 60.0;
 
+        private sealed class DebrisExplosionRecord
+        {
+            public Vector3d Position;
+            public float Realtime;
+        }
+
+        private const double ExplosionProximityRadiusMeters = 150.0;
+        private const float ExplosionWindowSeconds = 4.0f;
+
         private static readonly HashSet<Guid> IgnoredVesselIds = new HashSet<Guid>();
         private static readonly HashSet<Guid> ProcessedVesselIds = new HashSet<Guid>();
+        private static readonly HashSet<Guid> ExplodedVesselIds = new HashSet<Guid>();
+        private static readonly List<DebrisExplosionRecord> RecentDebrisExplosions = new List<DebrisExplosionRecord>();
 
         private static readonly string[] ParachuteRequiredTechs = { "start", "survivability" };
         private static readonly string[] PoweredRequiredTechs = { "heavyRocketry", "landing", "advFlightControl" };
@@ -165,6 +178,73 @@ namespace MissionControllerEC
         {
             IgnoredVesselIds.Clear();
             ProcessedVesselIds.Clear();
+            ExplodedVesselIds.Clear();
+            RecentDebrisExplosions.Clear();
+        }
+
+        private static void PruneExpiredExplosions()
+        {
+            float cutoff = Time.realtimeSinceStartup - ExplosionWindowSeconds;
+            RecentDebrisExplosions.RemoveAll(e => e.Realtime < cutoff);
+        }
+
+        internal static void OnPartDied(Part part)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.vessel == null)
+                return;
+
+            // Only track in-physics explosions on non-active, uncrewed vessels (colliding boosters / debris)
+            // so active-vessel hot-staging decouplers never interfere with healthy later stages.
+            Vessel src = part.vessel;
+            if (!src.loaded || src == FlightGlobals.ActiveVessel || src.GetCrewCount() > 0)
+                return;
+
+            Vector3d explosionPos = part.transform != null ? (Vector3d)part.transform.position : src.GetWorldPos3D();
+            ExplodedVesselIds.Add(src.id);
+
+            PruneExpiredExplosions();
+            RecentDebrisExplosions.Add(new DebrisExplosionRecord
+            {
+                Position = explosionPos,
+                Realtime = Time.realtimeSinceStartup
+            });
+
+            // Also mark any colliding neighboring booster / newly split debris fragments within 150 m.
+            if (FlightGlobals.Vessels != null)
+            {
+                double maxDistSq = ExplosionProximityRadiusMeters * ExplosionProximityRadiusMeters;
+                for (int i = 0; i < FlightGlobals.Vessels.Count; i++)
+                {
+                    Vessel v = FlightGlobals.Vessels[i];
+                    if (v == null || v == FlightGlobals.ActiveVessel || !v.loaded || v.GetCrewCount() > 0)
+                        continue;
+
+                    Vector3d delta = v.GetWorldPos3D() - explosionPos;
+                    if (delta.sqrMagnitude <= maxDistSq)
+                        ExplodedVesselIds.Add(v.id);
+                }
+            }
+        }
+
+        internal static void OnVesselCreated(Vessel vessel)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null || vessel == FlightGlobals.ActiveVessel || vessel.GetCrewCount() > 0)
+                return;
+
+            PruneExpiredExplosions();
+            if (RecentDebrisExplosions.Count == 0)
+                return;
+
+            Vector3d pos = vessel.GetWorldPos3D();
+            double maxDistSq = ExplosionProximityRadiusMeters * ExplosionProximityRadiusMeters;
+            for (int i = 0; i < RecentDebrisExplosions.Count; i++)
+            {
+                if ((RecentDebrisExplosions[i].Position - pos).sqrMagnitude <= maxDistSq)
+                {
+                    ExplodedVesselIds.Add(vessel.id);
+                    return;
+                }
+            }
         }
 
         internal static StageRecoveryProgression GetProgressionStatus()
@@ -835,6 +915,7 @@ namespace MissionControllerEC
                 {
                     foreach (ModuleEngines eng in engines)
                     {
+                        snap.TotalEngineCount++;
                         if (eng.throttleLocked)
                             continue;
 
@@ -915,7 +996,7 @@ namespace MissionControllerEC
             if (vessel == FlightGlobals.ActiveVessel)
                 return;
 
-            if (IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
+            if (ExplodedVesselIds.Contains(vessel.id) || IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
                 return;
 
             if (vessel.loaded || vessel.GetCrewCount() > 0)
@@ -938,6 +1019,10 @@ namespace MissionControllerEC
 
             StageSnapshot snap = BuildFlightSnapshot(vessel);
             if (snap == null || snap.PartCount == 0 || snap.GrossValue < 200)
+                return;
+
+            // Ignore detached bare nosecones/parachutes/decoupler wreckage without any engine, fuel tank, or probe core.
+            if (snap.TotalEngineCount == 0 && !snap.HasProbeCore && !snap.HasFuelTank)
                 return;
 
             StageRecoveryProgression prog = GetProgressionStatus();
@@ -1040,7 +1125,11 @@ namespace MissionControllerEC
                         if (res == null) continue;
                         PartResourceDefinition def = PartResourceLibrary.Instance.GetDefinition(res.resourceName);
                         if (def != null)
+                        {
                             snap.FuelMassTons += Math.Max(0.0, res.amount) * def.density;
+                            if (res.maxAmount > 0 && def.density > 0.0001f)
+                                snap.HasFuelTank = true;
+                        }
                     }
                 }
 
@@ -1073,6 +1162,7 @@ namespace MissionControllerEC
                 {
                     foreach (ModuleEngines eng in engines)
                     {
+                        snap.TotalEngineCount++;
                         if (eng.throttleLocked)
                             continue;
 
