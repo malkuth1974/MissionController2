@@ -10,6 +10,7 @@ namespace MissionControllerEC.MCEContracts
     /// </summary>
     internal sealed class CustomContractPreview
     {
+        public string PlayerTitle;
         public CelestialBody TargetBody;
         public double BaseAdvance;
         public double BaseCompletion;
@@ -182,6 +183,7 @@ namespace MissionControllerEC.MCEContracts
                     double minorb = Math.Max((body != null ? body.atmosphereDepth : 70000) + 500, SaveInfo.comSatmaxOrbital - 1000);
                     return new CustomContractPreview
                     {
+                        PlayerTitle = SaveInfo.ComSatContractName,
                         TargetBody = body,
                         BaseAdvance = 8000,
                         BaseCompletion = 48000,
@@ -222,6 +224,7 @@ namespace MissionControllerEC.MCEContracts
                     int tourists = SaveInfo.OrbitAllowCivs ? SaveInfo.LandingOrbitCivilians : 0;
                     return new CustomContractPreview
                     {
+                        PlayerTitle = SaveInfo.LandingOrbitName,
                         TargetBody = body,
                         BaseAdvance = 10000,
                         BaseCompletion = 62000,
@@ -261,6 +264,7 @@ namespace MissionControllerEC.MCEContracts
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
                     return new CustomContractPreview
                     {
+                        PlayerTitle = SaveInfo.BuildSpaceStationName,
                         TargetBody = body,
                         BaseAdvance = 15000,
                         BaseCompletion = 75000,
@@ -302,6 +306,7 @@ namespace MissionControllerEC.MCEContracts
                         : SaveInfo.crewVesName;
                     return new CustomContractPreview
                     {
+                        PlayerTitle = SaveInfo.crewTransferName,
                         TargetBody = body,
                         BaseAdvance = 8000,
                         BaseCompletion = 52000,
@@ -347,6 +352,7 @@ namespace MissionControllerEC.MCEContracts
                         : SaveInfo.SupplyVesName;
                     return new CustomContractPreview
                     {
+                        PlayerTitle = SaveInfo.SupplyContractName,
                         TargetBody = body,
                         BaseAdvance = 6000,
                         BaseCompletion = 38000,

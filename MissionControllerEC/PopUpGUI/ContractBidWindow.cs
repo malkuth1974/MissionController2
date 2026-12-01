@@ -29,6 +29,7 @@ namespace MissionControllerEC
 
         private CustomContractDefinition definition;
         private CelestialBody targetBody;
+        private string missionTitle;
         private string missionSummary;
         private readonly List<CustomContractBid> bids = new List<CustomContractBid>();
         private Action<string> onBidCommitted;
@@ -57,6 +58,7 @@ namespace MissionControllerEC
         internal static void Open(
             CustomContractDefinition definition,
             CelestialBody targetBody,
+            string missionTitle,
             string missionSummary,
             Action<string> onBidCommitted)
         {
@@ -71,6 +73,7 @@ namespace MissionControllerEC
 
             instance.definition = definition;
             instance.targetBody = targetBody;
+            instance.missionTitle = missionTitle != null ? missionTitle.Trim() : string.Empty;
             instance.missionSummary = missionSummary ?? string.Empty;
             instance.onBidCommitted = onBidCommitted;
             instance.RerollBids();
@@ -240,14 +243,23 @@ namespace MissionControllerEC
             };
         }
 
+        private string GetDisplayContractTitle()
+        {
+            if (!string.IsNullOrEmpty(missionTitle))
+                return missionTitle;
+            if (bids.Count > 0 && bids[0].Contract != null && !string.IsNullOrEmpty(bids[0].Contract.Title))
+                return bids[0].Contract.Title;
+            if (definition != null && !string.IsNullOrEmpty(definition.DisplayTitle))
+                return definition.DisplayTitle;
+            return "Sponsor Contract Bids";
+        }
+
         private void OnGUI()
         {
             InitStyles();
             GUI.skin = HighLogic.Skin;
 
-            string title = definition != null
-                ? "Sponsor Bids — " + definition.DisplayTitle
-                : "Sponsor Contract Bids";
+            string title = "Sponsor Bids — " + GetDisplayContractTitle();
 
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
@@ -284,7 +296,7 @@ namespace MissionControllerEC
                 {
                     string bodyText = targetBody != null ? targetBody.bodyName : "Target Body";
                     GUILayout.Label(
-                        string.Format("Sponsor Tenders for {0} ({1} offers)", bodyText, bids.Count),
+                        string.Format("{0} ({1} — {2} offers)", GetDisplayContractTitle(), bodyText, bids.Count),
                         headerStyle);
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button("Re-Roll Agency Bids", GUILayout.Width(165f), GUILayout.Height(26f)))

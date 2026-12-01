@@ -1158,6 +1158,7 @@ namespace MissionControllerEC
                     ContractBidWindow.Open(
                         def,
                         preview.TargetBody,
+                        preview.PlayerTitle,
                         preview.Summary,
                         msg => { bidStatusMessage = msg; });
                 }
