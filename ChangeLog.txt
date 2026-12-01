@@ -7,11 +7,12 @@ Changelog
 		- Simplified satellite core configuration to Satellite Type (locks at launch) + Frequency (tunable in Flight);
 		  removed Module Type while keeping existing contract saves backward-compatible.
 		- Modernized ContractBuilderWindow into a two-column Custom Mission Dossier with procedural template icons, live planet & orbit preview, quick mission presets, and live vessel/cargo telemetry.
-		- Added ContractBidWindow & CustomContractBidService: soliciting bids now generates 2-5 randomized offers from real in-game KSP Agencies (with agency logos and Commercial Funds, R&D Science Grant, Prestige Showcase, and Balanced variants) that can be sent directly to Mission Control or accepted immediately.
+		- Added ContractBidWindow & CustomContractBidService: soliciting bids now generates 2-5 randomized offers from real in-game KSP Agencies (with agency logos and Commercial Funds, R&D Science Grant, Prestige Showcase, and Balanced variants) that can be sent directly to Mission Control or accepted immediately; Custom Contract Builder hides cleanly while reviewing bids and returns on close.
 		- Upgraded RevertWindow with an MCE3 simulation-rollback masthead, live flight telemetry (altitude, speed, parts), surcharge tier indicator pills, itemized cost ledger, and balance-after-revert preview.
-		- Overhauled StageRecoveryEditorWindow in VAB/SPH into a two-column Interactive Ship Separation Stack: click any separable booster stage to highlight its 3D parts on the rocket and view an itemized "What Does This Stage Need?" checklist plus ship-wide Launch Cost vs Net Recovery rollup.
+		- Overhauled StageRecoveryEditorWindow in VAB/SPH into a two-column Interactive Ship Separation Stack: groups symmetric radial boosters (xK), excludes Launch Stability Enhancers (LaunchClamp), defaults simulated fuel reserve to 0% (0%-100% slider), highlights 3D parts on the rocket, displays matching Parachute / SpaceX / Stage Lost artwork, and swaps cleanly inline to the Tech & Rules view.
 	New Gameplay Systems:
 		- Added StageRecoveryEngine for automatic parachute & powered booster recovery (with optional range cleanup fees).
+		- Added Re-entry Thermal Heat Damage & TPS Shielding progression (Composites OR Heavy Aerodynamics, or physical ModuleAblator shield): models 40% unshielded / 10% shielded damage on orbital reentries (20% / 5% on hot suborbital) as repair costs rather than extra RNG burnup loss.
 		- Added ContractFilterManager to toggle Stock, MCE, and mod contract types live from Settings or the MCE window.
 		- Added MCEStageRecoveryPatch.cfg / MCEStageRecoveryTag for probe-equipped recoverable stages.
 	Contract & Bug Fixes:
