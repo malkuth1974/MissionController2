@@ -471,9 +471,21 @@ namespace MissionControllerEC
             int removed = 0;
             int restored = 0;
 
+            // Keep abstract base classes (e.g., CustomContractBase) and non-pending custom builder
+            // types out of ContractSystem's random procedural pool to prevent instantiation errors.
+            for (int i = ContractSystem.ContractTypes.Count - 1; i >= 0; i--)
+            {
+                Type t = ContractSystem.ContractTypes[i];
+                if (t != null && (t.IsAbstract || (CustomContractRegistry.IsCustomContractType(t) && !HasLegacyPendingCustomOffer(t))))
+                {
+                    ContractSystem.ContractTypes.RemoveAt(i);
+                    removed++;
+                }
+            }
+
             foreach (Type t in InitialContractSystemSnapshot)
             {
-                if (t == null || CustomContractRegistry.IsCustomContractType(t))
+                if (t == null || t.IsAbstract || CustomContractRegistry.IsCustomContractType(t))
                     continue;
 
                 bool disabled = s2.DisabledContractTypes.Contains(t.FullName ?? t.Name);
@@ -497,6 +509,18 @@ namespace MissionControllerEC
                     "ContractFilterManager applied filters: {0} removed, {1} restored, {2} total disabled.",
                     removed, restored, s2.DisabledContractTypes.Count));
             }
+        }
+
+        private static bool HasLegacyPendingCustomOffer(Type contractType)
+        {
+            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                CustomContractDefinition def = defs[i];
+                if (def.ContractType == contractType && def.IsPending != null && def.IsPending())
+                    return true;
+            }
+            return false;
         }
 
         internal static int ClearDisabledOfferedContracts()

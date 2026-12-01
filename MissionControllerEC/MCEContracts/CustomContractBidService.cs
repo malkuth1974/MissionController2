@@ -280,10 +280,12 @@ namespace MissionControllerEC.MCEContracts
                 {
                     bid.Contract.Accept();
                     statusMessage = string.Format("Accepted \"{0}\" ({1}) — now in Active Contracts!", bid.Contract.Title, bid.CategoryLabel);
+                    Log.Info(string.Format("CustomContractBidService: Accepted custom contract '{0}' (GUID {1}, Agent {2}) directly to Active.", bid.Contract.Title, bid.Contract.ContractGuid, bid.SponsorAgent?.Name ?? "none"));
                 }
                 else
                 {
                     statusMessage = string.Format("Sent \"{0}\" ({1}) to Mission Control (Available Offers).", bid.Contract.Title, bid.CategoryLabel);
+                    Log.Info(string.Format("CustomContractBidService: Sent custom contract '{0}' (GUID {1}, Agent {2}) to Mission Control Available Offers.", bid.Contract.Title, bid.Contract.ContractGuid, bid.SponsorAgent?.Name ?? "none"));
                 }
 
                 GameEvents.Contract.onContractsListChanged.Fire();
