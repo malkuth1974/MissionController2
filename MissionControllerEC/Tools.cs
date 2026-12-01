@@ -16,6 +16,15 @@ namespace MissionControllerEC
             return Planetarium.fetch != null ? Planetarium.fetch.Home : null;
         }
 
+        internal static Contracts.Agents.Agent GetMalkuthAgent()
+        {
+            if (Contracts.Agents.AgentList.Instance == null)
+                return null;
+
+            return Contracts.Agents.AgentList.Instance.GetAgent("Malkuth Industries")
+                ?? Contracts.Agents.AgentList.Instance.GetAgentbyTitle("Malkuth Industries Space Division");
+        }
+
         public static int GetSafeBodyIndex(int index)
         {
             CelestialBody body = GetSafeBody(index);

@@ -418,6 +418,7 @@ namespace MissionControllerEC.MCEContracts
             }
 
             base.SetReputation(15, 30, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
 #endregion
@@ -634,6 +635,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetDeadlineDays(100f, targetBody);
             base.SetReputation(5f * PaymentMultipllier, targetBody);
             base.SetScience(1f * PaymentMultipllier, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
 

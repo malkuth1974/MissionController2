@@ -193,6 +193,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetExpiry(1f, 3f);
             base.SetDeadlineYears(1f, targetBody);
 
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
 
@@ -430,6 +431,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetFunds(5000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 30000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 85000f * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
             base.SetReputation(75f, 125f, targetBody);
 
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
 

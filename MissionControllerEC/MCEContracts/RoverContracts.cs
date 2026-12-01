@@ -72,6 +72,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetFunds(25000, 125000, 125000, targetBody);
             base.SetReputation(10, 20, targetBody);
             base.SetScience(2, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
         public override bool CanBeCancelled()
@@ -184,6 +185,7 @@ namespace MissionControllerEC.MCEContracts
             base.SetFunds(500, 5000, 3000, targetBody);
             base.SetReputation(5, 10, targetBody);
             base.SetScience(9, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
         }
         public override bool CanBeCancelled()
