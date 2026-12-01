@@ -15,6 +15,13 @@ namespace MissionControllerEC
         PoweredLanding = 2
     }
 
+    internal enum ReentryHeatTier
+    {
+        None = 0,
+        HotSuborbital = 1,
+        Orbital = 2
+    }
+
     internal struct RequirementItem
     {
         public string Label;
@@ -36,10 +43,12 @@ namespace MissionControllerEC
         public bool ParachuteUnlocked;
         public bool PoweredUnlocked;
         public bool OrbitalDeorbitUnlocked;
+        public bool ThermalProtectionUnlocked;
 
         public readonly List<RequirementItem> ParachuteRequirements = new List<RequirementItem>();
         public readonly List<RequirementItem> PoweredRequirements = new List<RequirementItem>();
         public readonly List<RequirementItem> OrbitalRequirements = new List<RequirementItem>();
+        public readonly List<RequirementItem> ThermalRequirements = new List<RequirementItem>();
         public readonly List<RequirementItem> BonusTechItems = new List<RequirementItem>();
     }
 
@@ -71,6 +80,8 @@ namespace MissionControllerEC
         public bool IsHomeBody = true;
 
         public bool IsOrbitalReentry;
+        public ReentryHeatTier HeatTier;
+        public bool HasPhysicalHeatShield;
         public double DeorbitDeltaV;
         public bool AutoDeorbitArmed;
         public string PrimaryPartSummary = string.Empty;
@@ -101,7 +112,10 @@ namespace MissionControllerEC
         public double ManpowerFee;
         public double CleanupAndSafetyFee;
         public double RefurbishmentFee;
-        public double TotalCharges => RecoveryTransportFee + ManpowerFee + CleanupAndSafetyFee + RefurbishmentFee;
+        public double ThermalDamageFee;
+        public int ThermalDamagePercent;
+        public bool IsThermallyShielded;
+        public double TotalCharges => RecoveryTransportFee + ManpowerFee + CleanupAndSafetyFee + RefurbishmentFee + ThermalDamageFee;
         public double EstimatedNetRecovery;
         public double FailureCleanupFee;
         public int UnitCount => Snapshot != null ? Snapshot.UnitCount : 1;
@@ -267,6 +281,17 @@ namespace MissionControllerEC
             });
             prog.OrbitalDeorbitUnlocked = trackingFinal && unmannedTechOk && anyTouchdownUnlocked;
 
+            // Thermal Protection Systems (reduces re-entry scorch/heat damage from 40% to 10% orbital, 20% to 5% hot suborbital)
+            bool compositesOk = IsTechAvailable("composites", isSandbox);
+            bool heavyAeroOk = IsTechAvailable("heavyAerodynamics", isSandbox);
+            prog.ThermalProtectionUnlocked = compositesOk || heavyAeroOk;
+            prog.ThermalRequirements.Add(new RequirementItem
+            {
+                Label = string.Format("Tech: {0} OR {1}", GetTechDisplayTitle("composites"), GetTechDisplayTitle("heavyAerodynamics")),
+                Detail = "Upgrades stage heat shielding (Orbital heat dmg 40% -> 10%, Hot Suborbital 20% -> 5%)",
+                IsMet = prog.ThermalProtectionUnlocked
+            });
+
             // Bonus science progression score
             prog.MaxTechScore = BonusTechNodes.Length;
             foreach (string techId in BonusTechNodes)
@@ -360,6 +385,8 @@ namespace MissionControllerEC
                 case "advFlightControl": return "Advanced Flight Control";
                 case "unmannedTech": return "Unmanned Tech";
                 case "specializedControl": return "Specialized Control";
+                case "composites": return "Composites";
+                case "heavyAerodynamics": return "Heavy Aerodynamics";
                 default: return techId;
             }
         }
@@ -427,7 +454,7 @@ namespace MissionControllerEC
                 result.MinFuelReservePercent = Math.Min(100.0, Math.Max(0.0, (neededPropMass / snap.MaxEngineFuelMassTons) * 100.0));
             }
 
-            double orbitalPenalty = snap.IsOrbitalReentry ? 4.0 : 0.0;
+            // Thermal heat stress is modeled as repair/refurbishment damage cost rather than extra RNG burnup.
             bool orbitalGateOk = !snap.IsOrbitalReentry ||
                                  (prog.OrbitalDeorbitUnlocked &&
                                   snap.HasProbeCore &&
@@ -444,7 +471,7 @@ namespace MissionControllerEC
                 double baseChuteRel = 60.0 * vtFactor;
                 double vabBonus = Math.Max(0, prog.VabLevel - 1) * 5.0; // +5% at L2, +10% at L3
                 double sciBonus = Math.Min(12.0, prog.RecoveryTechScore * 1.5);
-                result.ParachuteReliabilityPct = Math.Min(84.0, Math.Max(15.0, Math.Round(baseChuteRel + vabBonus + sciBonus - orbitalPenalty, 1)));
+                result.ParachuteReliabilityPct = Math.Min(84.0, Math.Max(15.0, Math.Round(baseChuteRel + vabBonus + sciBonus, 1)));
                 result.CanAttemptParachute = snap.IsHomeBody && prog.ParachuteUnlocked && orbitalGateOk;
             }
 
@@ -456,7 +483,7 @@ namespace MissionControllerEC
                 double marginBonus = Math.Min(4.0, Math.Max(0.0, (result.LandingTwr - MinPoweredTwr) * 4.0))
                                    + Math.Min(3.0, Math.Max(0.0, (result.AvailableDeltaV - requiredPoweredDv) / 100.0));
                 double sciBonus = Math.Min(6.0, prog.RecoveryTechScore * 0.75);
-                result.PoweredReliabilityPct = Math.Min(95.0, Math.Round(basePowRel + marginBonus + sciBonus - orbitalPenalty, 1));
+                result.PoweredReliabilityPct = Math.Min(95.0, Math.Round(basePowRel + marginBonus + sciBonus, 1));
                 result.CanAttemptPowered = snap.IsHomeBody && prog.PoweredUnlocked && (!snap.IsOrbitalReentry || prog.OrbitalDeorbitUnlocked);
             }
 
@@ -540,17 +567,35 @@ namespace MissionControllerEC
             return "No parachutes or SpaceX powered-landing hardware on stage.";
         }
 
+        private static void ComputeThermalDamage(StageRecoveryAssessment eval, StageRecoveryProgression prog)
+        {
+            StageSnapshot snap = eval.Snapshot;
+            bool shielded = prog.ThermalProtectionUnlocked || snap.HasPhysicalHeatShield;
+            eval.IsThermallyShielded = shielded;
+
+            if (snap.HeatTier == ReentryHeatTier.Orbital)
+                eval.ThermalDamagePercent = shielded ? 10 : 40;
+            else if (snap.HeatTier == ReentryHeatTier.HotSuborbital)
+                eval.ThermalDamagePercent = shielded ? 5 : 20;
+            else
+                eval.ThermalDamagePercent = 0;
+
+            eval.ThermalDamageFee = eval.ThermalDamagePercent > 0
+                ? Math.Round(snap.DryCost * (eval.ThermalDamagePercent / 100.0))
+                : 0.0;
+        }
+
         private static void ComputeParachuteCharges(StageRecoveryAssessment eval, StageRecoveryProgression prog)
         {
             StageSnapshot snap = eval.Snapshot;
             double distFactor = Math.Min(0.25, snap.DistanceFromKscKm / 4000.0);
             double vabDiscount = prog.VabLevel >= 3 ? 0.85 : prog.VabLevel >= 2 ? 0.92 : 1.0;
-            double reentryTpsPct = snap.IsOrbitalReentry ? 0.05 : 0.0;
 
             eval.RecoveryTransportFee = Math.Round((snap.GrossValue * (0.08 + distFactor * 0.70)) + snap.TotalMassTons * 35.0);
             eval.ManpowerFee = Math.Round((450.0 + snap.PartCount * 35.0) * vabDiscount);
             eval.CleanupAndSafetyFee = Math.Round(snap.DryCost * 0.04 + snap.ParachuteCount * 160.0);
-            eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.13 + reentryTpsPct) * vabDiscount);
+            eval.RefurbishmentFee = Math.Round(snap.DryCost * 0.13 * vabDiscount);
+            ComputeThermalDamage(eval, prog);
 
             eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue, MidpointRounding.AwayFromZero) - eval.TotalCharges);
         }
@@ -560,12 +605,12 @@ namespace MissionControllerEC
             StageSnapshot snap = eval.Snapshot;
             double distFactor = Math.Min(0.25, snap.DistanceFromKscKm / 4000.0);
             double vabDiscount = prog.VabLevel >= 3 ? 0.85 : 1.0;
-            double reentryTpsPct = snap.IsOrbitalReentry ? 0.05 : 0.0;
 
             eval.RecoveryTransportFee = Math.Round((snap.GrossValue * (0.03 + distFactor * 0.35)) + snap.TotalMassTons * 20.0);
             eval.ManpowerFee = Math.Round((300.0 + snap.PartCount * 20.0) * vabDiscount);
             eval.CleanupAndSafetyFee = Math.Round(220.0 + snap.DryCost * 0.015);
-            eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.08 + reentryTpsPct) * vabDiscount);
+            eval.RefurbishmentFee = Math.Round(snap.DryCost * 0.08 * vabDiscount);
+            ComputeThermalDamage(eval, prog);
 
             eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue, MidpointRounding.AwayFromZero) - eval.TotalCharges);
         }
@@ -716,6 +761,7 @@ namespace MissionControllerEC
                 DistanceFromKscKm = 80.0,
                 IsHomeBody = true,
                 IsOrbitalReentry = orbitalMode,
+                HeatTier = orbitalMode ? ReentryHeatTier.Orbital : ReentryHeatTier.None,
                 DeorbitDeltaV = orbitalMode ? EstimatedLkoDeorbitDeltaV : 0.0
             };
 
@@ -765,6 +811,9 @@ namespace MissionControllerEC
                 List<ModuleCommand> cmds = p.FindModulesImplementing<ModuleCommand>();
                 if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
                     snap.HasProbeCore = true;
+
+                if (p.Modules != null && p.Modules.Contains("ModuleAblator"))
+                    snap.HasPhysicalHeatShield = true;
 
                 List<MCEStageRecoveryTag> tags = p.FindModulesImplementing<MCEStageRecoveryTag>();
                 if (tags != null)
@@ -946,13 +995,22 @@ namespace MissionControllerEC
                 distKm = Math.Max(0.0, SpaceCenter.Instance.GreatCircleDistance(nrm) / 1000.0);
             }
 
+            double entrySpeed = Math.Max(vessel.srfSpeed, vessel.obt_speed);
+            double apAlt = vessel.orbit != null ? vessel.orbit.ApA : vessel.altitude;
+            ReentryHeatTier flightHeatTier = entrySpeed >= 1800.0
+                ? ReentryHeatTier.Orbital
+                : (entrySpeed >= 1250.0 || apAlt >= 90000.0)
+                    ? ReentryHeatTier.HotSuborbital
+                    : ReentryHeatTier.None;
+
             StageSnapshot snap = new StageSnapshot
             {
                 StageLabel = !string.IsNullOrEmpty(vessel.vesselName) ? vessel.vesselName : "Discarded Stage",
                 StageNumber = 0,
                 PartCount = vessel.protoVessel.protoPartSnapshots.Count,
                 DistanceFromKscKm = distKm,
-                IsHomeBody = isHome
+                IsHomeBody = isHome,
+                HeatTier = flightHeatTier
             };
 
             HashSet<string> enginePropellants = new HashSet<string>(StringComparer.Ordinal);
@@ -1002,6 +1060,9 @@ namespace MissionControllerEC
                 List<ModuleCommand> cmds = prefab.FindModulesImplementing<ModuleCommand>();
                 if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
                     snap.HasProbeCore = true;
+
+                if (prefab.Modules != null && prefab.Modules.Contains("ModuleAblator"))
+                    snap.HasPhysicalHeatShield = true;
 
                 List<ModuleWheelBase> wheels = prefab.FindModulesImplementing<ModuleWheelBase>();
                 if (wheels != null)
@@ -1093,6 +1154,7 @@ namespace MissionControllerEC
                 return;
 
             snap.IsOrbitalReentry = true;
+            snap.HeatTier = ReentryHeatTier.Orbital;
             snap.DeorbitDeltaV = CalculateDeorbitDeltaV(vessel.orbit, vessel.mainBody);
 
             StageRecoveryProgression prog = GetProgressionStatus();
@@ -1233,6 +1295,12 @@ namespace MissionControllerEC
             {
                 title = "Stage Recovered: " + snap.StageLabel;
                 color = MessageSystemButton.MessageButtonColor.GREEN;
+                string thermalLine = eval.ThermalDamageFee > 0
+                    ? string.Format("Re-entry Heat Damage ({0}% {1}): -${2:N0}\n",
+                        eval.ThermalDamagePercent,
+                        eval.IsThermallyShielded ? "TPS Shielded" : "No Heat Shielding",
+                        eval.ThermalDamageFee)
+                    : string.Empty;
                 body = string.Format(
                     "Stage: {0}\n" +
                     "Method: {1} (Reliability: {2:0.#}%)\n" +
@@ -1243,8 +1311,9 @@ namespace MissionControllerEC
                     "Manpower & Operations: -${7:N0}\n" +
                     "{8}: -${9:N0}\n" +
                     "Refurbishment & Inspection: -${10:N0}\n" +
+                    "{11}" +
                     "----------------------------\n" +
-                    "Net Funds Recovered: +${11:N0}",
+                    "Net Funds Recovered: +${12:N0}",
                     snap.StageLabel,
                     eval.MethodLabel,
                     eval.ActiveReliabilityPct,
@@ -1256,6 +1325,7 @@ namespace MissionControllerEC
                     eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Propellant Purge & Pad Safety" : "Cleanup & Chute Repack",
                     eval.CleanupAndSafetyFee,
                     eval.RefurbishmentFee,
+                    thermalLine,
                     netDelta);
             }
             else

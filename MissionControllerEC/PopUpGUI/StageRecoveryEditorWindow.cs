@@ -452,9 +452,10 @@ namespace MissionControllerEC
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Chutes: " + (progression.ParachuteUnlocked ? "OK" : "LOCKED"), progression.ParachuteUnlocked ? okStyle : lockedStyle, GUILayout.Width(120f));
-                    GUILayout.Label("Powered: " + (progression.PoweredUnlocked ? "OK" : "LOCKED"), progression.PoweredUnlocked ? okStyle : lockedStyle, GUILayout.Width(130f));
-                    GUILayout.Label("Orbital: " + (progression.OrbitalDeorbitUnlocked ? "OK" : "LOCKED"), progression.OrbitalDeorbitUnlocked ? okStyle : lockedStyle, GUILayout.Width(120f));
+                    GUILayout.Label("Chutes: " + (progression.ParachuteUnlocked ? "OK" : "LOCKED"), progression.ParachuteUnlocked ? okStyle : lockedStyle, GUILayout.Width(96f));
+                    GUILayout.Label("Powered: " + (progression.PoweredUnlocked ? "OK" : "LOCKED"), progression.PoweredUnlocked ? okStyle : lockedStyle, GUILayout.Width(110f));
+                    GUILayout.Label("Orbital: " + (progression.OrbitalDeorbitUnlocked ? "OK" : "LOCKED"), progression.OrbitalDeorbitUnlocked ? okStyle : lockedStyle, GUILayout.Width(98f));
+                    GUILayout.Label("TPS: " + (progression.ThermalProtectionUnlocked ? "OK" : "BASIC"), progression.ThermalProtectionUnlocked ? okStyle : warnStyle, GUILayout.Width(82f));
                     GUILayout.Label(
                         string.Format("VAB Lv{0} • Pad Lv{1} • Radar Lv{2} • Tech {3}/{4}",
                             progression.VabLevel, progression.PadLevel, progression.TrackingLevel,
@@ -851,6 +852,15 @@ namespace MissionControllerEC
                             eval.CleanupAndSafetyFee,
                             eval.RefurbishmentFee),
                         smallMutedStyle);
+                    if (eval.ThermalDamageFee > 0)
+                    {
+                        GUILayout.Label(
+                            string.Format("• Re-entry Heat Damage (-{0}% {1}): -${2:N0}",
+                                eval.ThermalDamagePercent,
+                                eval.IsThermallyShielded ? "TPS Shielded" : "No TPS Tech — Heavy Heat Scorch",
+                                eval.ThermalDamageFee),
+                            eval.IsThermallyShielded ? smallMutedStyle : warnStyle);
+                    }
                 }
                 else
                 {
@@ -943,6 +953,14 @@ namespace MissionControllerEC
                     progression.OrbitalDeorbitUnlocked,
                     progression.OrbitalRequirements,
                     "Arm a stage's Probe Core ('Orbital Auto-Recover') to de-orbit automatically after payload separation in Kerbin orbit.");
+
+                GUILayout.Space(4f);
+
+                DrawRequirementSection(
+                    "Re-entry Heat Shielding (TPS)",
+                    progression.ThermalProtectionUnlocked,
+                    progression.ThermalRequirements,
+                    "Orbital / fast suborbital stages take re-entry scorch damage instead of burning up: 40% damage unshielded (10% shielded) for Orbital, 20% -> 5% for Hot Suborbital.");
 
                 GUILayout.Space(4f);
 
