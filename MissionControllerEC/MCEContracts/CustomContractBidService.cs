@@ -279,11 +279,11 @@ namespace MissionControllerEC.MCEContracts
                 if (acceptImmediately)
                 {
                     bid.Contract.Accept();
-                    statusMessage = string.Format("Accepted \"{0}\" ({1}) — active now!", bid.Contract.Title, bid.CategoryLabel);
+                    statusMessage = string.Format("Accepted \"{0}\" ({1}) — now in Active Contracts!", bid.Contract.Title, bid.CategoryLabel);
                 }
                 else
                 {
-                    statusMessage = string.Format("Sent \"{0}\" ({1}) to Mission Control.", bid.Contract.Title, bid.CategoryLabel);
+                    statusMessage = string.Format("Sent \"{0}\" ({1}) to Mission Control (Available Offers).", bid.Contract.Title, bid.CategoryLabel);
                 }
 
                 GameEvents.Contract.onContractsListChanged.Fire();

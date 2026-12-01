@@ -409,12 +409,12 @@ namespace MissionControllerEC
         {
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Send to Mission Control", GUILayout.Height(28f)))
+                if (GUILayout.Button("Send as Offer (MC)", GUILayout.Height(28f)))
                     CommitBid(bid, false);
 
                 GUILayout.Space(4f);
 
-                if (GUILayout.Button("Accept Now", GUILayout.Width(105f), GUILayout.Height(28f)))
+                if (GUILayout.Button("Accept to Active", GUILayout.Width(148f), GUILayout.Height(28f)))
                     CommitBid(bid, true);
             }
         }
@@ -443,7 +443,7 @@ namespace MissionControllerEC
 
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Tip: Re-roll to hear from different KSP agencies & terms.", statLabelStyle);
+                GUILayout.Label("Send as Offer = Mission Control Available tab  |  Accept to Active = Active Contracts now.", statLabelStyle);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Cancel", GUILayout.Width(110f), GUILayout.Height(28f)))
                     Close();
