@@ -47,6 +47,7 @@ namespace MissionControllerEC
     {
         public string StageLabel;
         public int StageNumber;
+        public int UnitCount = 1;
         public int PartCount;
         public double DryMassTons;
         public double FuelMassTons;
@@ -54,6 +55,7 @@ namespace MissionControllerEC
         public double DryCost;
         public double FuelCost;
         public double GrossValue => DryCost + FuelCost;
+        public double GroupGrossValue => GrossValue * UnitCount;
 
         public int ParachuteCount;
         public double TotalChuteCapacityTons;
@@ -102,6 +104,8 @@ namespace MissionControllerEC
         public double TotalCharges => RecoveryTransportFee + ManpowerFee + CleanupAndSafetyFee + RefurbishmentFee;
         public double EstimatedNetRecovery;
         public double FailureCleanupFee;
+        public int UnitCount => Snapshot != null ? Snapshot.UnitCount : 1;
+        public double GroupNetRecovery => EstimatedNetRecovery * UnitCount;
     }
 
     /// <summary>
@@ -599,6 +603,8 @@ namespace MissionControllerEC
 
             stageSeeds.Sort((a, b) => b.DecouplerStage.CompareTo(a.DecouplerStage));
 
+            Dictionary<string, StageRecoveryAssessment> groupedByKey = new Dictionary<string, StageRecoveryAssessment>(StringComparer.Ordinal);
+
             foreach (EditorStageSeed seed in stageSeeds)
             {
                 List<Part> stageParts = new List<Part>();
@@ -610,7 +616,32 @@ namespace MissionControllerEC
                 if (snap.GrossValue < 250 && snap.ParachuteCount == 0 && snap.ControllableEngineCount == 0)
                     continue;
 
-                results.Add(AnalyzeSnapshot(snap, prog, KerbinSurfaceGravity));
+                // Merge symmetric radial boosters from the same separation stage into one visual group
+                // while preserving per-unit physics calculations and combined 3D part highlights.
+                string signature = string.Format(
+                    "{0}|{1}|{2}|{3}|{4}|{5}",
+                    snap.StageNumber,
+                    snap.PartCount,
+                    Math.Round(snap.GrossValue),
+                    snap.ParachuteCount,
+                    snap.ControllableEngineCount,
+                    snap.PrimaryPartSummary);
+
+                StageRecoveryAssessment existing;
+                if (groupedByKey.TryGetValue(signature, out existing))
+                {
+                    existing.Snapshot.UnitCount += 1;
+                    existing.Snapshot.EditorParts.AddRange(snap.EditorParts);
+                    existing.Snapshot.EditorTagModules.AddRange(snap.EditorTagModules);
+                    if (snap.AutoDeorbitArmed)
+                        existing.Snapshot.AutoDeorbitArmed = true;
+                }
+                else
+                {
+                    StageRecoveryAssessment assessed = AnalyzeSnapshot(snap, prog, KerbinSurfaceGravity);
+                    groupedByKey[signature] = assessed;
+                    results.Add(assessed);
+                }
             }
 
             return results;

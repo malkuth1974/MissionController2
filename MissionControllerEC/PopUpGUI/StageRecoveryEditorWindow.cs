@@ -37,7 +37,7 @@ namespace MissionControllerEC
         private StageRecoveryProgression progression;
         private List<StageRecoveryAssessment> stageAssessments = new List<StageRecoveryAssessment>();
         private readonly List<Part> highlightedParts = new List<Part>();
-        private int selectedStageNumber = -1;
+        private int selectedAssessmentIndex = 0;
         private double shipTotalCost;
         private Vector2 stackScrollPos;
         private Vector2 inspectorScrollPos;
@@ -125,13 +125,13 @@ namespace MissionControllerEC
 
         private void OnEditorRestart()
         {
-            selectedStageNumber = -1;
+            selectedAssessmentIndex = 0;
             RefreshAnalysis();
         }
 
         private void OnEditorLoad(ShipConstruct ship, CraftBrowserDialog.LoadType loadType)
         {
-            selectedStageNumber = -1;
+            selectedAssessmentIndex = 0;
             RefreshAnalysis();
         }
 
@@ -152,13 +152,12 @@ namespace MissionControllerEC
 
             if (stageAssessments.Count == 0)
             {
-                selectedStageNumber = -1;
+                selectedAssessmentIndex = 0;
                 return;
             }
 
-            bool exists = stageAssessments.Any(a => a.Snapshot.StageNumber == selectedStageNumber);
-            if (!exists)
-                selectedStageNumber = stageAssessments[0].Snapshot.StageNumber;
+            if (selectedAssessmentIndex < 0 || selectedAssessmentIndex >= stageAssessments.Count)
+                selectedAssessmentIndex = 0;
 
             ApplySelectedStageHighlight();
         }
@@ -168,18 +167,13 @@ namespace MissionControllerEC
             if (stageAssessments == null || stageAssessments.Count == 0)
                 return null;
 
-            for (int i = 0; i < stageAssessments.Count; i++)
-            {
-                if (stageAssessments[i].Snapshot.StageNumber == selectedStageNumber)
-                    return stageAssessments[i];
-            }
-
-            return stageAssessments[0];
+            int idx = Mathf.Clamp(selectedAssessmentIndex, 0, stageAssessments.Count - 1);
+            return stageAssessments[idx];
         }
 
-        private void SelectStage(int stageNumber)
+        private void SelectAssessment(int index)
         {
-            selectedStageNumber = stageNumber;
+            selectedAssessmentIndex = index;
             ApplySelectedStageHighlight();
         }
 
@@ -399,7 +393,7 @@ namespace MissionControllerEC
             MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
             bool recoveryEnabled = settings == null || settings.StageRecoveryEnabled;
 
-            double totalRecoverable = stageAssessments.Sum(a => a.SelectedMethod != RecoveryMethod.None ? a.EstimatedNetRecovery : 0.0);
+            double totalRecoverable = stageAssessments.Sum(a => a.SelectedMethod != RecoveryMethod.None ? a.GroupNetRecovery : 0.0);
             double netLaunchCost = Math.Max(0.0, shipTotalCost - totalRecoverable);
             double recoveryPct = shipTotalCost > 1.0 ? (totalRecoverable / shipTotalCost) * 100.0 : 0.0;
 
@@ -490,7 +484,7 @@ namespace MissionControllerEC
                 using (new GUILayout.VerticalScope(boxStyle))
                 {
                     GUILayout.Label("PAYLOAD / UPPER CRAFT", smallHeaderStyle);
-                    double droppedGross = stageAssessments.Sum(a => a.Snapshot.GrossValue);
+                    double droppedGross = stageAssessments.Sum(a => a.Snapshot.GroupGrossValue);
                     double payloadCost = Math.Max(0.0, shipTotalCost - droppedGross);
                     GUILayout.Label(string.Format("Retained upper vessel: ${0:N0}", payloadCost), smallMutedStyle);
                 }
@@ -506,13 +500,17 @@ namespace MissionControllerEC
                 }
                 else
                 {
+                    int currentSelectedIdx = Mathf.Clamp(selectedAssessmentIndex, 0, stageAssessments.Count - 1);
                     for (int i = 0; i < stageAssessments.Count; i++)
                     {
                         StageRecoveryAssessment eval = stageAssessments[i];
                         StageSnapshot snap = eval.Snapshot;
-                        bool isSelected = snap.StageNumber == selectedStageNumber;
+                        bool isSelected = i == currentSelectedIdx;
 
-                        GUILayout.Label(string.Format("--- << SEPARATE STAGE {0} >> ---", snap.StageNumber), dividerStyle);
+                        string sepLabel = snap.UnitCount > 1
+                            ? string.Format("--- << SEPARATE STAGE {0} (x{1}) >> ---", snap.StageNumber, snap.UnitCount)
+                            : string.Format("--- << SEPARATE STAGE {0} >> ---", snap.StageNumber);
+                        GUILayout.Label(sepLabel, dividerStyle);
 
                         using (new GUILayout.VerticalScope(isSelected ? selectedBoxStyle : boxStyle))
                         {
@@ -536,7 +534,10 @@ namespace MissionControllerEC
                                     badgeStyle = lockedStyle;
                                 }
 
-                                GUILayout.Label(isSelected ? "> " + snap.StageLabel : snap.StageLabel, smallHeaderStyle);
+                                string stageTitle = snap.UnitCount > 1
+                                    ? string.Format("{0} (x{1})", snap.StageLabel, snap.UnitCount)
+                                    : snap.StageLabel;
+                                GUILayout.Label(isSelected ? "> " + stageTitle : stageTitle, smallHeaderStyle);
                                 GUILayout.FlexibleSpace();
                                 GUILayout.Label(badge, badgeStyle);
                             }
@@ -545,20 +546,21 @@ namespace MissionControllerEC
 
                             using (new GUILayout.HorizontalScope())
                             {
-                                GUILayout.Label(
-                                    string.Format("{0} parts  |  ${1:N0}", snap.PartCount, snap.GrossValue),
-                                    smallMutedStyle);
+                                string costLabel = snap.UnitCount > 1
+                                    ? string.Format("{0} parts ea  |  ${1:N0} total", snap.PartCount, snap.GroupGrossValue)
+                                    : string.Format("{0} parts  |  ${1:N0}", snap.PartCount, snap.GrossValue);
+                                GUILayout.Label(costLabel, smallMutedStyle);
                                 GUILayout.FlexibleSpace();
                                 GUILayout.Label(
                                     eval.SelectedMethod != RecoveryMethod.None
-                                        ? string.Format("+${0:N0}", eval.EstimatedNetRecovery)
+                                        ? string.Format("+${0:N0}", eval.GroupNetRecovery)
                                         : "$0 back",
                                     eval.SelectedMethod != RecoveryMethod.None ? okStyle : lockedStyle);
                             }
 
                             if (GUILayout.Button(isSelected ? "Inspecting This Stage" : "Select & Highlight Stage", GUILayout.Height(22f)))
                             {
-                                SelectStage(snap.StageNumber);
+                                SelectAssessment(i);
                             }
                         }
                     }
@@ -592,9 +594,10 @@ namespace MissionControllerEC
 
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label(
-                        string.Format("{0} — {1} ({2} parts, {3:0.00}t land)", snap.StageLabel, snap.PrimaryPartSummary, snap.PartCount, snap.TotalMassTons),
-                        titleStyle);
+                    string headerTitle = snap.UnitCount > 1
+                        ? string.Format("{0} (x{1} Units) — {2} ({3} parts, {4:0.00}t ea)", snap.StageLabel, snap.UnitCount, snap.PrimaryPartSummary, snap.PartCount, snap.TotalMassTons)
+                        : string.Format("{0} — {1} ({2} parts, {3:0.00}t land)", snap.StageLabel, snap.PrimaryPartSummary, snap.PartCount, snap.TotalMassTons);
+                    GUILayout.Label(headerTitle, titleStyle);
 
                     if (snap.EditorTagModules.Count > 0)
                     {
@@ -628,14 +631,22 @@ namespace MissionControllerEC
                         GUILayout.FlexibleSpace();
                         if (eval.SelectedMethod != RecoveryMethod.None)
                         {
-                            GUILayout.Label(
-                                string.Format("Est. Net: +${0:N0} ({1:0.#}%)", eval.EstimatedNetRecovery, eval.ActiveReliabilityPct),
-                                okStyle);
+                            string netText = snap.UnitCount > 1
+                                ? string.Format("Est. Net: +${0:N0} (x{1} = +${2:N0})", eval.EstimatedNetRecovery, snap.UnitCount, eval.GroupNetRecovery)
+                                : string.Format("Est. Net: +${0:N0} ({1:0.#}%)", eval.EstimatedNetRecovery, eval.ActiveReliabilityPct);
+                            GUILayout.Label(netText, okStyle);
                         }
                         else
                         {
                             GUILayout.Label("Est. Net: $0", lockedStyle);
                         }
+                    }
+
+                    if (snap.UnitCount > 1)
+                    {
+                        GUILayout.Label(
+                            string.Format("Symmetry Group ({0} independent boosters): equip each unit separately.", snap.UnitCount),
+                            infoStyle);
                     }
 
                     GUILayout.Label(eval.StatusReason, mutedStyle);
@@ -733,9 +744,13 @@ namespace MissionControllerEC
             {
                 if (eval.SelectedMethod != RecoveryMethod.None)
                 {
-                    GUILayout.Label("Itemized Recovery Payout & Fees", smallHeaderStyle);
                     GUILayout.Label(
-                        string.Format("Stage Value: ${0:N0}   |   Total Fees: -${1:N0}   |   Net Refund: +${2:N0}",
+                        snap.UnitCount > 1
+                            ? string.Format("Itemized Recovery Payout & Fees (Per Unit, x{0} Total = +${1:N0})", snap.UnitCount, eval.GroupNetRecovery)
+                            : "Itemized Recovery Payout & Fees",
+                        smallHeaderStyle);
+                    GUILayout.Label(
+                        string.Format("Unit Value: ${0:N0}   |   Total Fees: -${1:N0}   |   Net Refund: +${2:N0}",
                             snap.GrossValue, eval.TotalCharges, eval.EstimatedNetRecovery),
                         boldValueStyle);
                     GUILayout.Label(
