@@ -28,7 +28,7 @@ namespace MissionControllerEC
         private static Texture2D dividerTex;
         private static Rect mainRect = new Rect(30f, 65f, MainWindowWidth, 650f);
         private static Rect reqRect = new Rect(870f, 65f, ReqWindowWidth, 550f);
-        private static float simulatedFuelPercent = 15f;
+        private static float simulatedFuelPercent = 0f;
         private static bool simulateOrbitalMode = false;
         private static bool highlightOnRocket = true;
 
@@ -439,14 +439,15 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label(string.Format("Fuel Reserve Sim: {0:0}%", simulatedFuelPercent), boldValueStyle, GUILayout.Width(150f));
-                    float newFuel = GUILayout.HorizontalSlider(simulatedFuelPercent, 5f, 100f, GUILayout.Width(155f));
+                    float newFuel = GUILayout.HorizontalSlider(simulatedFuelPercent, 0f, 100f, GUILayout.Width(145f));
                     if (Math.Abs(newFuel - simulatedFuelPercent) >= 0.5f)
                         SetFuelPercent(Mathf.Round(newFuel));
 
-                    if (GUILayout.Button("10%", GUILayout.Width(38f))) SetFuelPercent(10f);
-                    if (GUILayout.Button("15%", GUILayout.Width(38f))) SetFuelPercent(15f);
-                    if (GUILayout.Button("25%", GUILayout.Width(38f))) SetFuelPercent(25f);
-                    if (GUILayout.Button("50%", GUILayout.Width(38f))) SetFuelPercent(50f);
+                    if (GUILayout.Button("0%", GUILayout.Width(34f))) SetFuelPercent(0f);
+                    if (GUILayout.Button("10%", GUILayout.Width(36f))) SetFuelPercent(10f);
+                    if (GUILayout.Button("15%", GUILayout.Width(36f))) SetFuelPercent(15f);
+                    if (GUILayout.Button("25%", GUILayout.Width(36f))) SetFuelPercent(25f);
+                    if (GUILayout.Button("50%", GUILayout.Width(36f))) SetFuelPercent(50f);
 
                     GUILayout.Space(8f);
                     bool newOrbital = GUILayout.Toggle(simulateOrbitalMode, " Orbital Re-entry");
@@ -749,9 +750,15 @@ namespace MissionControllerEC
                             ? string.Format("Itemized Recovery Payout & Fees (Per Unit, x{0} Total = +${1:N0})", snap.UnitCount, eval.GroupNetRecovery)
                             : "Itemized Recovery Payout & Fees",
                         smallHeaderStyle);
+                    string unitValueLabel = snap.FuelCost >= 0.5
+                        ? string.Format("Unit Value: ${0:N0} (Dry ${1:N0} + Fuel ${2:N0})", snap.GrossValue, snap.DryCost, snap.FuelCost)
+                        : string.Format("Unit Value (Dry): ${0:N0}", snap.GrossValue);
+                    string netLabel = eval.TotalCharges > snap.GrossValue
+                        ? string.Format("+$0 (fees exceed value by ${0:N0})", eval.TotalCharges - Math.Round(snap.GrossValue, MidpointRounding.AwayFromZero))
+                        : string.Format("+${0:N0}", eval.EstimatedNetRecovery);
                     GUILayout.Label(
-                        string.Format("Unit Value: ${0:N0}   |   Total Fees: -${1:N0}   |   Net Refund: +${2:N0}",
-                            snap.GrossValue, eval.TotalCharges, eval.EstimatedNetRecovery),
+                        string.Format("{0}   |   Total Fees: -${1:N0}   |   Net Refund: {2}",
+                            unitValueLabel, eval.TotalCharges, netLabel),
                         boldValueStyle);
                     GUILayout.Label(
                         string.Format("• Distance/Transport: -${0:N0}   • Crew/Manpower: -${1:N0}\n• {2}: -${3:N0}   • Refurbishment: -${4:N0}",
@@ -810,7 +817,7 @@ namespace MissionControllerEC
 
         private void SetFuelPercent(float pct)
         {
-            simulatedFuelPercent = Mathf.Clamp(pct, 5f, 100f);
+            simulatedFuelPercent = Mathf.Clamp(pct, 0f, 100f);
             RefreshAnalysis();
         }
 

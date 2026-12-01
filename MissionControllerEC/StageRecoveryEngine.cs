@@ -552,7 +552,7 @@ namespace MissionControllerEC
             eval.CleanupAndSafetyFee = Math.Round(snap.DryCost * 0.04 + snap.ParachuteCount * 160.0);
             eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.13 + reentryTpsPct) * vabDiscount);
 
-            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue - eval.TotalCharges));
+            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue, MidpointRounding.AwayFromZero) - eval.TotalCharges);
         }
 
         private static void ComputePoweredCharges(StageRecoveryAssessment eval, StageRecoveryProgression prog)
@@ -567,7 +567,7 @@ namespace MissionControllerEC
             eval.CleanupAndSafetyFee = Math.Round(220.0 + snap.DryCost * 0.015);
             eval.RefurbishmentFee = Math.Round(snap.DryCost * (0.08 + reentryTpsPct) * vabDiscount);
 
-            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue - eval.TotalCharges));
+            eval.EstimatedNetRecovery = Math.Max(0.0, Math.Round(snap.GrossValue, MidpointRounding.AwayFromZero) - eval.TotalCharges);
         }
 
         #region Editor Ship Tree Analysis
