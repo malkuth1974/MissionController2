@@ -647,6 +647,11 @@ namespace MissionControllerEC
             return results;
         }
 
+        private static bool IsLaunchSupportPart(Part p)
+        {
+            return p != null && p.FindModuleImplementing<LaunchClamp>() != null;
+        }
+
         private static bool IsStageDecoupler(Part p)
         {
             if (p == null) return false;
@@ -666,13 +671,14 @@ namespace MissionControllerEC
 
             foreach (Part child in node.children)
             {
-                if (child == null) continue;
+                if (child == null || IsLaunchSupportPart(child)) continue;
                 if (IsStageDecoupler(child))
                 {
                     if (child.children != null && child.children.Count > 0)
                     {
                         foreach (Part subChild in child.children)
                         {
+                            if (subChild == null || IsLaunchSupportPart(subChild)) continue;
                             seeds.Add(new EditorStageSeed
                             {
                                 RootPart = subChild,
@@ -687,14 +693,14 @@ namespace MissionControllerEC
 
         private static void CollectStageParts(Part node, List<Part> collected)
         {
-            if (node == null) return;
+            if (node == null || IsLaunchSupportPart(node)) return;
             collected.Add(node);
 
             if (node.children == null) return;
             foreach (Part child in node.children)
             {
                 if (child == null) continue;
-                if (IsStageDecoupler(child))
+                if (IsStageDecoupler(child) || IsLaunchSupportPart(child))
                     continue;
                 CollectStageParts(child, collected);
             }
@@ -866,6 +872,10 @@ namespace MissionControllerEC
             if (vessel.loaded || vessel.GetCrewCount() > 0)
                 return;
 
+            // Never process vessels/launch-clamps sitting on the pad, ground, or water.
+            if (vessel.LandedOrSplashed || vessel.situation == Vessel.Situations.PRELAUNCH)
+                return;
+
             if (vessel.vesselType == VesselType.Flag ||
                 vessel.vesselType == VesselType.SpaceObject ||
                 vessel.vesselType == VesselType.Unknown)
@@ -952,6 +962,13 @@ namespace MissionControllerEC
             {
                 if (pps == null || pps.partInfo == null) continue;
 
+                Part prefab = pps.partInfo.partPrefab;
+                if (prefab != null && prefab.FindModuleImplementing<LaunchClamp>() != null)
+                {
+                    snap.PartCount = Math.Max(0, snap.PartCount - 1);
+                    continue;
+                }
+
                 float dryCost, fuelCost;
                 ShipConstruction.GetPartCosts(pps, pps.partInfo, out dryCost, out fuelCost);
                 snap.DryCost += Math.Max(0f, dryCost);
@@ -969,7 +986,6 @@ namespace MissionControllerEC
                     }
                 }
 
-                Part prefab = pps.partInfo.partPrefab;
                 if (prefab == null) continue;
 
                 List<ModuleParachute> chutes = prefab.FindModulesImplementing<ModuleParachute>();
