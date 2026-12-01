@@ -382,7 +382,7 @@ namespace MissionControllerEC.MCEContracts
             bool repairEnabled = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings>().RepairContracts;
             if (parttechUnlock && repairEnabled && isComOrNavMission)
             {
-                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true, true), null);
                 repairGoal.Optional = true;
                 repairGoal.SetFunds(8000f * payMult, targetBody);
             }           

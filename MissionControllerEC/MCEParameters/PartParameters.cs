@@ -20,6 +20,7 @@ namespace MissionControllerEC.MCEParameters
         private bool twoPartsTrue = false;
         private bool updated = false;
         private bool disableRecheck = false;
+        private bool requireOrbit = false;
 
         public PartGoal()
         {
@@ -37,12 +38,17 @@ namespace MissionControllerEC.MCEParameters
         }
 
         public PartGoal(string name, string name2, int maxCount, bool partTrue)
+            : this(name, name2, maxCount, partTrue, false)
+        {
+        }
+
+        public PartGoal(string name, string name2, int maxCount, bool partTrue, bool requireOrbit)
         {
             this.partName = name;
             this.partName2 = name2;
             this.maxPartCount = maxCount;
             this.twoPartsTrue = partTrue;
-
+            this.requireOrbit = requireOrbit;
         }
 
         public PartGoal(string name, int maxCount, bool disableRecheck)
@@ -70,15 +76,15 @@ namespace MissionControllerEC.MCEParameters
                 baseTitle += " or " + partName2;
             }
             if (Optional)
-                baseTitle += " (Optional)";
+                baseTitle += requireOrbit ? " (Optional, In Orbit)" : " (Optional)";
             return baseTitle;
         }
 
         protected override void OnRegister()
         {
-            this.disableOnStateChange = false;
+            this.disableOnStateChange = requireOrbit;
             updated = false;
-            if (Root.ContractState == Contract.State.Active && !disableRecheck)
+            if (Root.ContractState == Contract.State.Active && !disableRecheck && !requireOrbit)
             {
                 GameEvents.onFlightReady.Add(flightReady);
                 GameEvents.onVesselChange.Add(vesselChange);
@@ -109,6 +115,7 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref partName, "Error Defaults Loaded", partName, "partname");
             Tools.ContractLoadCheck(node, ref partName2, "Error Defaults Loaded", partName2, "partname2");
             Tools.ContractLoadCheck(node, ref maxPartCount, 1, maxPartCount, "maxcount");
+            Tools.ContractLoadCheck(node, ref requireOrbit, false, requireOrbit, "requireorbit");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -116,11 +123,16 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("partname", partName);
             node.AddValue("partname2", partName2);
             node.AddValue("maxcount", maxPartCount);
+            node.AddValue("requireorbit", requireOrbit);
         }
 
         public void CheckPartGoal(Vessel vessel)
         {
-            if (vessel == null)
+            if (vessel == null || this.State == ParameterState.Complete)
+                return;
+            if (vessel.situation == Vessel.Situations.PRELAUNCH)
+                return;
+            if (requireOrbit && vessel.situation != Vessel.Situations.ORBITING)
                 return;
             if (vessel.launchTime > this.Root.DateAccepted)
             {

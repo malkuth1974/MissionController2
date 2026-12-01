@@ -59,7 +59,7 @@ namespace MissionControllerEC.MCEContracts
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             if (parttechUnlock)
             {
-                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true), null);
+                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true, true), null);
                 repairGoal.Optional = true;
                 repairGoal.SetFunds(8000f * payMult, targetBody);
             }
