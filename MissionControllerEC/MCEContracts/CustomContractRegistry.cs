@@ -178,7 +178,6 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = SaveInfo.ResetComSatDefaults,
                 BuildPreview = () =>
                 {
-                    SaveInfo.EnsureComSatDefaults();
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.comSatBodyName);
                     double minorb = Math.Max((body != null ? body.atmosphereDepth : 70000) + 500, SaveInfo.comSatmaxOrbital - 1000);
                     return new CustomContractPreview
@@ -219,7 +218,6 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = SaveInfo.ResetLandingOrbitDefaults,
                 BuildPreview = () =>
                 {
-                    SaveInfo.EnsureLandingOrbitDefaults();
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.LandingOrbitIDX);
                     int tourists = SaveInfo.OrbitAllowCivs ? SaveInfo.LandingOrbitCivilians : 0;
                     return new CustomContractPreview
@@ -260,7 +258,6 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = SaveInfo.ResetBuildSpaceStationDefaults,
                 BuildPreview = () =>
                 {
-                    SaveInfo.EnsureBuildSpaceStationDefaults();
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
                     return new CustomContractPreview
                     {
@@ -298,7 +295,6 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = SaveInfo.ResetCrewTransferDefaults,
                 BuildPreview = () =>
                 {
-                    SaveInfo.EnsureCrewTransferDefaults();
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.crewBodyIDX);
                     int tourists = SaveInfo.transferTouristTrue ? SaveInfo.transferTouristAmount : 0;
                     string vesselSummary = string.IsNullOrEmpty(SaveInfo.crewVesName) || SaveInfo.crewVesName == "None Loaded"
@@ -345,7 +341,6 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = () => SaveInfo.ResetResourceSupplyDefaults(ContractBuilderWindow.DefaultResourceFallback),
                 BuildPreview = () =>
                 {
-                    SaveInfo.EnsureResourceSupplyDefaults(ContractBuilderWindow.DefaultResourceFallback);
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.SupplyBodyIDX);
                     string vesselSummary = string.IsNullOrEmpty(SaveInfo.SupplyVesName) || SaveInfo.SupplyVesName == "None Loaded"
                         ? "No station/base selected"

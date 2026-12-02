@@ -634,7 +634,6 @@ namespace MissionControllerEC
 
         private void DrawRegisteredContractTab(CustomContractDefinition def)
         {
-            def.EnsureDefaults?.Invoke();
             DrawStatusCard(def);
             def.DrawConfigUI?.Invoke(this);
             DrawPreviewAndSolicit(def);
