@@ -129,6 +129,7 @@ namespace MissionControllerEC.MCEContracts
             SaveInfo.EnsureBuildSpaceStationDefaults();
             SaveInfo.EnsureCrewTransferDefaults();
             SaveInfo.EnsureResourceSupplyDefaults(defaultResourceName);
+            SaveInfo.EnsureSampleReturnDefaults();
         }
 
         internal static int CountPendingLegacyOffers()
@@ -179,7 +180,6 @@ namespace MissionControllerEC.MCEContracts
                 BuildPreview = () =>
                 {
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.comSatBodyName);
-                    double minorb = Math.Max((body != null ? body.atmosphereDepth : 70000) + 500, SaveInfo.comSatmaxOrbital - 1000);
                     return new CustomContractPreview
                     {
                         PlayerTitle = SaveInfo.ComSatContractName,
@@ -191,10 +191,9 @@ namespace MissionControllerEC.MCEContracts
                         RepRange = "15 - 25",
                         Summary = string.Format(
                             "• Place an uncrewed satellite around {0}\n" +
-                            "• Orbit: PeA >= {1:N0} m, ApA <= {2:N0} m, Inclination {3:0.#}°\n" +
-                            "• Maintain orbit; Repair Panel / Small Repair Panel is an optional bonus (if Adv. Construction unlocked)",
+                            "• Target Orbit Ring (Map View): ~{1:N0} m altitude, Inclination {2:0.#}°\n" +
+                            "• Hold target orbit for the timer; Repair Panel is an optional bonus (in orbit)",
                             body != null ? body.bodyName : "Target",
-                            minorb,
                             SaveInfo.comSatmaxOrbital,
                             SaveInfo.comSatminOrbital),
                         IsValid = SaveInfo.ComSatValid,
@@ -325,6 +324,51 @@ namespace MissionControllerEC.MCEContracts
                 },
                 DrawConfigUI = ui => ui.DrawCrewTransferFields(),
                 OnTabSelected = ui => ui.RefreshVesselsFromRegistry()
+            });
+
+            Register(new CustomContractDefinition
+            {
+                Id = "SampleReturn",
+                TabLabel = "Sample Return",
+                DisplayTitle = "Planetary Sample Return",
+                ContractType = typeof(CustomSampleReturn),
+                RequiredTechId = "survivability",
+                TechWarning = "Requires 'Survivability' tech node.",
+                IsPending = () => SaveInfo.SampleReturnOn,
+                SetPending = v => SaveInfo.SampleReturnOn = v,
+                EnsureDefaults = SaveInfo.EnsureSampleReturnDefaults,
+                ResetDefaults = SaveInfo.ResetSampleReturnDefaults,
+                BuildPreview = () =>
+                {
+                    CelestialBody body = Tools.GetSafeBody(SaveInfo.SampleReturnBodyIDX);
+                    CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+                    bool automated = SaveInfo.SampleReturnAutomated;
+                    int crew = automated ? 0 : Math.Max(1, SaveInfo.SampleReturnCrew);
+                    bool validBody = body != null && body != home && body.hasSolidSurface && !body.isStar;
+                    string homeName = home != null ? home.bodyName : "Kerbin";
+                    return new CustomContractPreview
+                    {
+                        PlayerTitle = SaveInfo.SampleReturnName,
+                        TargetBody = body,
+                        BaseAdvance = automated ? 9000 : 12000,
+                        BaseCompletion = automated ? 54000 : 72000,
+                        BaseFailure = automated ? 54000 : 72000,
+                        BaseScience = 0f,
+                        RepRange = automated ? "14 - 26" : "18 - 32",
+                        Summary = string.Format(
+                            "• Land {0} on {1}\n" +
+                            "• Collect surface sample / science experiment on {1}\n" +
+                            "• Return safely to {2} (cheaper Automated Probe mode uses 0 crew)",
+                            automated ? "an automated probe (0 crew)" : string.Format("a crewed lander ({0} crew)", crew),
+                            body != null ? body.bodyName : "Target",
+                            homeName),
+                        IsValid = SaveInfo.SampleReturnValid,
+                        InvalidReason = !validBody
+                            ? "Select any solid planet or moon other than your homeworld (no gas giants)."
+                            : "Enter a contract title and description."
+                    };
+                },
+                DrawConfigUI = ui => ui.DrawSampleReturnFields()
             });
 
             Register(new CustomContractDefinition

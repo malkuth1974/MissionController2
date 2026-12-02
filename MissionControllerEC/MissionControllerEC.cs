@@ -897,6 +897,13 @@ namespace MissionControllerEC
         [Persistent] public string BuildSpaceStationName = "Orbital Station Construction";
         [Persistent] public string BuildSpaceStationDesc = "Construct and place a new space station into orbit around the target body with sufficient crew capacity.";
 
+        [Persistent] public bool SampleReturnOn = false;
+        [Persistent] public bool SampleReturnAutomated = false;
+        [Persistent] public int SampleReturnBodyIDX = 2;
+        [Persistent] public int SampleReturnCrew = 1;
+        [Persistent] public string SampleReturnName = "Mun Sample Return";
+        [Persistent] public string SampleReturnDesc = "Land on the target body, collect surface science/samples, and return safely to Kerbin.";
+
         [Persistent] internal double savedroverLat = 0;
         [Persistent] internal double savedroverlong = 0;
         [Persistent] internal bool roverislanded = false;
@@ -951,11 +958,19 @@ namespace MissionControllerEC
             SaveInfo.BuildSpaceStationName = BuildSpaceStationName;
             SaveInfo.BuildSpaceStationDesc = BuildSpaceStationDesc;
 
+            SaveInfo.SampleReturnOn = SampleReturnOn;
+            SaveInfo.SampleReturnAutomated = SampleReturnAutomated;
+            SaveInfo.SampleReturnBodyIDX = SampleReturnBodyIDX;
+            SaveInfo.SampleReturnCrew = SampleReturnCrew;
+            SaveInfo.SampleReturnName = SampleReturnName;
+            SaveInfo.SampleReturnDesc = SampleReturnDesc;
+
             SaveInfo.EnsureComSatDefaults();
             SaveInfo.EnsureLandingOrbitDefaults();
             SaveInfo.EnsureBuildSpaceStationDefaults();
             SaveInfo.EnsureCrewTransferDefaults();
             SaveInfo.EnsureResourceSupplyDefaults();
+            SaveInfo.EnsureSampleReturnDefaults();
 
             SaveInfo.SavedRoverLat = savedroverLat;
             SaveInfo.savedRoverLong = savedroverlong;
@@ -1010,6 +1025,13 @@ namespace MissionControllerEC
             BuildSpaceStationCrewAmount = SaveInfo.BuildSpaceStationCrewAmount;
             BuildSpaceStationName = SaveInfo.BuildSpaceStationName;
             BuildSpaceStationDesc = SaveInfo.BuildSpaceStationDesc;
+
+            SampleReturnOn = SaveInfo.SampleReturnOn;
+            SampleReturnAutomated = SaveInfo.SampleReturnAutomated;
+            SampleReturnBodyIDX = SaveInfo.SampleReturnBodyIDX;
+            SampleReturnCrew = SaveInfo.SampleReturnCrew;
+            SampleReturnName = SaveInfo.SampleReturnName;
+            SampleReturnDesc = SaveInfo.SampleReturnDesc;
 
 
             savedroverLat = SaveInfo.SavedRoverLat;

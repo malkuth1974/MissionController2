@@ -44,17 +44,20 @@ namespace MissionControllerEC.MCEContracts
             ContractPlayerName = SaveInfo.ComSatContractName;
             MinOrb = Math.Max(-90, Math.Min(90, SaveInfo.comSatminOrbital));
             MaxOrb = Math.Max(targetBody.atmosphereDepth + 1000, SaveInfo.comSatmaxOrbital);
-            double minorb2 = Math.Max(targetBody.atmosphereDepth + 500, MaxOrb - 1000);
             sattime = Tools.RandomNumber(1000, 8000);
             double timemultiplier = Tools.ConvertDays(sattime);
 
-            this.Orbittime = this.AddParameter(new TimeCountdownOrbits(targetBody, sattime,true),null);
+            this.Orbittime = this.AddParameter(new TimeCountdownOrbits(targetBody, sattime, true), null);
             Orbittime.SetFunds(Tools.RandomNumber(600, 900) * (float)timemultiplier, targetBody);
             Orbittime.SetReputation(3, targetBody);
 
-            this.AddParameter(new ApAOrbitGoal(targetBody, MaxOrb, "Equatorial"), null);
-            this.AddParameter(new PeAOrbitGoal(targetBody, minorb2, "Equatorial"), null);
-            this.AddParameter(new Inclination(targetBody, MinOrb), null);
+            double semiMajorAxis = targetBody.Radius + MaxOrb;
+            double lan = Math.Abs(MinOrb) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
+            FinePrint.Utilities.OrbitType orbitType = Math.Abs(MinOrb) >= 75.0
+                ? FinePrint.Utilities.OrbitType.POLAR
+                : (Math.Abs(MinOrb) <= 5.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
+            this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
+                orbitType, MinOrb, 0.0, semiMajorAxis, lan, 0.0, 0.0, 0.0, targetBody, 4), null);
             
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             if (parttechUnlock)
@@ -95,7 +98,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetCustomCompletedMessage()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000270") + " " + targetBody.bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000271");		// #autoLOC_MissionController2_1000270 = You have delivered your ComSat to its assigned height around 		// #autoLOC_MissionController2_1000271 =  Continue to build you network.  When you're done you can turn off ComSat Contracts in the MCE Information Window.  Please note it will take a few contract cycles for them to disappear! 
+            return Localizer.Format("#autoLOC_MissionController2_1000270") + " " + targetBody.bodyName + Localizer.Format("#autoLOC_MissionController2_1000271");
         }
 
         protected override void OnLoad(ConfigNode node)

@@ -14,15 +14,22 @@ namespace MissionControllerEC.MCEParameters
         private bool AllowLandedWet = true;
         private bool updated = false;
         private bool LaunchTrue = false;
+        private bool requirePriorOffworldLanding = false;
 
         public LandingParameters()
         {
         }
 
         public LandingParameters(CelestialBody target, bool wetLanding)
+            : this(target, wetLanding, false)
+        {
+        }
+
+        public LandingParameters(CelestialBody target, bool wetLanding, bool requirePriorOffworldLanding)
         {
             this.targetBody = target;
             this.AllowLandedWet = wetLanding;
+            this.requirePriorOffworldLanding = requirePriorOffworldLanding;
         }
         protected override string GetHashString()
         {
@@ -86,6 +93,7 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetBody");          
             Tools.ContractLoadCheck(node, ref AllowLandedWet, true, AllowLandedWet , "wetland"); 
             Tools.ContractLoadCheck(node, ref LaunchTrue,true,LaunchTrue,"onlaunch");
+            Tools.ContractLoadCheck(node, ref requirePriorOffworldLanding, false, requirePriorOffworldLanding, "requireprior");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -93,13 +101,29 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("targetBody", bodyID);
             node.AddValue("wetland", AllowLandedWet);
             node.AddValue("onlaunch", LaunchTrue);
+            node.AddValue("requireprior", requirePriorOffworldLanding);
         }
 
         public void Landing(Vessel vessel)
         {
             if (vessel != null && vessel.orbit != null && vessel.orbit.referenceBody.Equals(targetBody) && LaunchTrue && vessel.situation != Vessel.Situations.PRELAUNCH)
-            {              
-                    base.SetComplete();                                                  
+            {
+                if (requirePriorOffworldLanding && Root != null)
+                {
+                    bool priorDone = false;
+                    foreach (ContractParameter param in Root.AllParameters)
+                    {
+                        LandingParameters lp = param as LandingParameters;
+                        if (lp != null && lp != this && lp.targetBody != targetBody && lp.State == ParameterState.Complete)
+                        {
+                            priorDone = true;
+                            break;
+                        }
+                    }
+                    if (!priorDone)
+                        return;
+                }
+                base.SetComplete();
             }
         }
         public void onLaunch(EventReport er)

@@ -51,6 +51,13 @@ namespace MissionControllerEC
         public static bool BuildSpaceStationOn = false;
         public static int BuildSpaceStationCrewAmount = 4;
 
+        public static bool SampleReturnOn = false;
+        public static bool SampleReturnAutomated = false;
+        public static int SampleReturnBodyIDX = 2;
+        public static int SampleReturnCrew = 1;
+        public static string SampleReturnName = "Mun Sample Return";
+        public static string SampleReturnDesc = "Land on the target body, collect a surface sample or science experiment, and return safely to Kerbin.";
+
         public static bool RepairContractGeneratedOn = false;
         public static bool RepairStationContractGeneratedOn = false;
         public static int SatelliteTypeChoice = 0;
@@ -107,6 +114,21 @@ namespace MissionControllerEC
         public static bool BuildSpaceStationValid
         {
             get { return !string.IsNullOrWhiteSpace(BuildSpaceStationName) && !string.IsNullOrWhiteSpace(BuildSpaceStationDesc); }
+        }
+
+        public static bool SampleReturnValid
+        {
+            get
+            {
+                CelestialBody body = Tools.GetSafeBody(SampleReturnBodyIDX);
+                CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+                return !string.IsNullOrWhiteSpace(SampleReturnName)
+                    && !string.IsNullOrWhiteSpace(SampleReturnDesc)
+                    && body != null
+                    && body != home
+                    && body.hasSolidSurface
+                    && !body.isStar;
+            }
         }
 
         public static bool ResourceSupplyValid
@@ -257,6 +279,67 @@ namespace MissionControllerEC
             ResourceTransferConDesc = "Deliver the requested resources to the selected station or base.";
         }
 
+        public static int GetFirstNonHomeSolidBodyIndex()
+        {
+            if (FlightGlobals.Bodies == null || FlightGlobals.Bodies.Count == 0)
+                return 2;
+
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            if (home != null && home.orbitingBodies != null)
+            {
+                for (int i = 0; i < home.orbitingBodies.Count; i++)
+                {
+                    CelestialBody moon = home.orbitingBodies[i];
+                    if (moon != null && moon.hasSolidSurface && !moon.isStar)
+                        return moon.flightGlobalsIndex;
+                }
+            }
+
+            for (int i = 0; i < FlightGlobals.Bodies.Count; i++)
+            {
+                CelestialBody b = FlightGlobals.Bodies[i];
+                if (b != null && b != home && !b.isStar && b.hasSolidSurface)
+                    return b.flightGlobalsIndex;
+            }
+
+            return Tools.GetSafeBodyIndex(2);
+        }
+
+        public static void EnsureSampleReturnDefaults()
+        {
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            SampleReturnBodyIDX = Tools.GetSafeBodyIndex(SampleReturnBodyIDX);
+            CelestialBody body = Tools.GetSafeBody(SampleReturnBodyIDX);
+            if (body == null || body == home || !body.hasSolidSurface || body.isStar)
+            {
+                SampleReturnBodyIDX = GetFirstNonHomeSolidBodyIndex();
+                body = Tools.GetSafeBody(SampleReturnBodyIDX);
+            }
+
+            SampleReturnCrew = SampleReturnAutomated ? 0 : Math.Max(1, SampleReturnCrew);
+            if (IsMissingText(SampleReturnName))
+                SampleReturnName = (body != null ? body.bodyName + " " : "") + (SampleReturnAutomated ? "Automated Sample Return" : "Sample Return");
+            if (IsMissingText(SampleReturnDesc))
+            {
+                string modeText = SampleReturnAutomated ? "an uncrewed automated probe" : "a crewed lander";
+                SampleReturnDesc = "Land " + modeText + " on " + (body != null ? body.bodyName : "the target body") +
+                    ", gather surface science/samples, and return safely to " + (home != null ? home.bodyName : "Kerbin") + ".";
+            }
+        }
+
+        public static void ResetSampleReturnDefaults()
+        {
+            SampleReturnOn = false;
+            SampleReturnAutomated = false;
+            SampleReturnCrew = 1;
+            SampleReturnBodyIDX = GetFirstNonHomeSolidBodyIndex();
+            CelestialBody body = Tools.GetSafeBody(SampleReturnBodyIDX);
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            SampleReturnName = (body != null ? body.bodyName + " " : "") + "Sample Return";
+            SampleReturnDesc = "Land a crewed lander on " + (body != null ? body.bodyName : "the target body") +
+                ", gather surface science/samples, and return safely to " + (home != null ? home.bodyName : "Kerbin") + ".";
+        }
+
         public static void InitSaveInfo()
         {
             ResetComSatDefaults();
@@ -264,6 +347,7 @@ namespace MissionControllerEC
             ResetBuildSpaceStationDefaults();
             ResetCrewTransferDefaults();
             ResetResourceSupplyDefaults();
+            ResetSampleReturnDefaults();
         }
     }
 }

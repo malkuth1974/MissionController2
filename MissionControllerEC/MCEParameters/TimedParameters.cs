@@ -15,7 +15,71 @@ using static MissionControllerEC.RegisterToolbar;
 
 namespace MissionControllerEC.MCEParameters
 {
-    
+    internal static class ContractTimerUI
+    {
+        private static readonly Dictionary<int, ScreenMessage> ActiveMessages = new Dictionary<int, ScreenMessage>();
+        private static readonly Dictionary<int, float> NextScreenTick = new Dictionary<int, float>();
+        private static readonly Dictionary<int, float> NextContractTick = new Dictionary<int, float>();
+
+        internal static void Update(ContractParameter param, string label, double remainingSeconds, bool showScreenTicker)
+        {
+            if (param == null || param.Root == null)
+                return;
+
+            int key = param.GetHashCode();
+            float now = Time.unscaledTime;
+
+            float nextContract;
+            if (!NextContractTick.TryGetValue(key, out nextContract) || now >= nextContract)
+            {
+                NextContractTick[key] = now + 1.0f;
+                GameEvents.Contract.onParameterChange.Fire(param.Root, param);
+            }
+
+            if (!showScreenTicker || !HighLogic.LoadedSceneIsFlight)
+                return;
+
+            float nextScreen;
+            if (!NextScreenTick.TryGetValue(key, out nextScreen) || now >= nextScreen)
+            {
+                NextScreenTick[key] = now + 0.5f;
+                string msgText = string.Format("MCE Timer ({0}): {1} left", label, Tools.formatTime(Math.Max(0.0, remainingSeconds)));
+                ScreenMessage prev;
+                if (ActiveMessages.TryGetValue(key, out prev) && prev != null)
+                    ScreenMessages.RemoveMessage(prev);
+                ActiveMessages[key] = ScreenMessages.PostScreenMessage(msgText, 1.5f, ScreenMessageStyle.UPPER_CENTER);
+            }
+        }
+
+        internal static void Complete(ContractParameter param, string doneText)
+        {
+            if (param == null)
+                return;
+
+            int key = param.GetHashCode();
+            ScreenMessage prev;
+            if (ActiveMessages.TryGetValue(key, out prev) && prev != null)
+            {
+                ScreenMessages.RemoveMessage(prev);
+                ActiveMessages.Remove(key);
+            }
+            NextScreenTick.Remove(key);
+            NextContractTick.Remove(key);
+
+            if (HighLogic.LoadedSceneIsFlight && !string.IsNullOrEmpty(doneText))
+                ScreenMessages.PostScreenMessage(doneText, 4.0f, ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        internal static string FormatTitleWithRemaining(string baseTitle, double totalTime, bool timerStarted, double elapsed, bool isComplete)
+        {
+            if (isComplete || !timerStarted)
+                return baseTitle + Tools.formatTime(totalTime);
+
+            double remaining = Math.Max(0.0, totalTime - elapsed);
+            return string.Format("{0}{1}  [Remaining: {2}]", baseTitle, Tools.formatTime(totalTime), Tools.formatTime(remaining));
+        }
+    }
+
     #region Time Countdown Orbits
     public class TimeCountdownOrbits : ContractParameter
     {
@@ -60,7 +124,12 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return contractTimeTitle + Tools.formatTime(missionTime);
+            return ContractTimerUI.FormatTitleWithRemaining(
+                contractTimeTitle,
+                missionTime,
+                !setTime && !KACWrapper.APIReady,
+                diff,
+                this.State == ParameterState.Complete);
         }
 
         protected override void OnRegister()
@@ -71,34 +140,35 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active)
+            if (Root.ContractState == Contract.State.Active && this.State == ParameterState.Incomplete)
             {
-                // Look for your orbit goal parameters without LINQ
                 ApAOrbitGoal apAParam = null;
                 PeAOrbitGoal peAParam = null;
+                FinePrint.Contracts.Parameters.SpecificOrbitParameter specParam = null;
 
                 foreach (ContractParameter param in contractRoot.AllParameters)
                 {
                     if (param is ApAOrbitGoal a) apAParam = a;
-                    if (param is PeAOrbitGoal p) peAParam = p;
+                    else if (param is PeAOrbitGoal p) peAParam = p;
+                    else if (param is FinePrint.Contracts.Parameters.SpecificOrbitParameter sp) specParam = sp;
                 }
 
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
+                bool orbitGoalMet = (specParam != null && specParam.State == ParameterState.Complete)
+                    || (apAParam != null && peAParam != null && apAParam.State == ParameterState.Complete && peAParam.State == ParameterState.Complete);
+
+                if (orbitGoalMet && HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                 {
                     if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                     {
                         CheckIfOrbit(FlightGlobals.ActiveVessel);
                     }
-                    else { }
                 }
-                if (apAParam != null && peAParam != null && apAParam.State == ParameterState.Complete && peAParam.State == ParameterState.Complete)
+
+                if (orbitGoalMet || (!setTime && !KACWrapper.APIReady))
                 {
                     timeCountDown();
                 }
-                else { }
             }
-            else { }
-
         }
         private IEnumerable<T> GetChildren<T>(ContractParameter parent) where T : ContractParameter
         {
@@ -164,36 +234,32 @@ namespace MissionControllerEC.MCEParameters
         {
             if (!KACWrapper.APIReady)
             {
-                Log.Warning("MCE tried to load the KAC Alarm but failed");
                 if (!setTime)
                 {
                     diff = Planetarium.GetUniversalTime() - savedTime;
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id.ToString() == vesselID)
+                    bool onTargetVessel = HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id.ToString() == vesselID;
+                    if (diff >= missionTime)
                     {
-                        ScreenMessages.PostScreenMessage(
-                        "Time Left To Complete: " + Tools.formatTime(missionTime - diff),
-                        .001f
-                        );
-                    }
-
-                    if (diff > missionTime)
+                        ContractTimerUI.Complete(this, "Orbit Timer Complete!");
                         base.SetComplete();
+                    }
+                    else
+                    {
+                        ContractTimerUI.Update(this, targetBody != null ? targetBody.bodyName + " Orbit" : "Orbit", missionTime - diff, onTargetVessel);
+                    }
                 }
             }
             else
             {
-                
-                    
-                    if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.id.ToString() == vesselID && kacCheck == false)
-                    {
-                        diff = Planetarium.GetUniversalTime() + missionTime;
-                        KACHelper.CreateAlarmMC2(contractTimeTitle, diff);
-                        kacCheck = true;
-                        Log.Info("KacAlarm Loade" + contractTimeTitle + "  " + missionTime + " " + kacCheck);                 
-                    }
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id.ToString() == vesselID && kacCheck == false)
+                {
+                    diff = Planetarium.GetUniversalTime() + missionTime;
+                    KACHelper.CreateAlarmMC2(contractTimeTitle, diff);
+                    kacCheck = true;
+                    Log.Info("KacAlarm Loade" + contractTimeTitle + "  " + missionTime + " " + kacCheck);
+                }
                 if (Planetarium.GetUniversalTime() > diff)
-                base.SetComplete();
-                
+                    base.SetComplete();
             }
         }
         public void contractSetTime()
@@ -251,14 +317,20 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return contractTimeTitle + Tools.formatTime(missionTime);
+            return ContractTimerUI.FormatTitleWithRemaining(
+                contractTimeTitle,
+                missionTime,
+                !setTime && !KACWrapper.APIReady,
+                diff,
+                this.State == ParameterState.Complete);
         }
       
         protected override void OnUpdate()
         {
-            if (Root.ContractState == Contract.State.Active)
+            if (Root.ContractState == Contract.State.Active && this.State == ParameterState.Incomplete)
             {
-                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) &&
+                if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null &&
+                    FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody) &&
                     (FlightGlobals.ActiveVessel.situation == Vessel.Situations.LANDED || FlightGlobals.ActiveVessel.situation == Vessel.Situations.SPLASHED))
                 {
                     timebool = true;
@@ -267,9 +339,7 @@ namespace MissionControllerEC.MCEParameters
                 {
                     CheckIfLanded(FlightGlobals.ActiveVessel);
                 }
-                else { }
             }
-            else { }
         }
         protected override void OnLoad(ConfigNode node)
         {          
@@ -302,20 +372,20 @@ namespace MissionControllerEC.MCEParameters
                 if (!setTime)
                 {
                     diff = Planetarium.GetUniversalTime() - savedTime;
-                    if (HighLogic.LoadedSceneIsFlight && vessel.id.ToString() == vesselID)
+                    bool onTargetVessel = HighLogic.LoadedSceneIsFlight && vessel != null && vessel.id.ToString() == vesselID;
+                    if (diff >= missionTime)
                     {
-                        ScreenMessages.PostScreenMessage(
-                        "Time Left To Complete: " + Tools.formatTime(missionTime - diff),
-                        .001f
-                        );
-                    }
-
-                    if (diff > missionTime)
+                        ContractTimerUI.Complete(this, "Surface Timer Complete!");
                         base.SetComplete();
+                    }
+                    else
+                    {
+                        ContractTimerUI.Update(this, targetBody != null ? targetBody.bodyName + " Surface" : "Surface", missionTime - diff, onTargetVessel);
+                    }
                 }
                 else if (hasToBeNewVessel && setTime)
                 {
-                    if (HighLogic.LoadedSceneIsFlight && vessel.launchTime > this.Root.DateAccepted)
+                    if (HighLogic.LoadedSceneIsFlight && vessel != null && vessel.launchTime > this.Root.DateAccepted)
                     {
                         contractSetTime();
                         vesselID = vessel.id.ToString();
@@ -400,7 +470,12 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return contractTimeTitle + Tools.formatTime(missionTime);
+            return ContractTimerUI.FormatTitleWithRemaining(
+                contractTimeTitle,
+                missionTime,
+                !setTime && !KACWrapper.APIReady,
+                diff,
+                this.State == ParameterState.Complete);
         }
 
         protected override void OnRegister()
@@ -516,19 +591,18 @@ namespace MissionControllerEC.MCEParameters
             {
                 if (!setTime)
                 {
-                    // Old code in case KAC is not installed on players game
                     diff = Planetarium.GetUniversalTime() - savedTime;
-                    if (HighLogic.LoadedSceneIsFlight &&
-                    (FlightGlobals.ActiveVessel.id.ToString() == vesselID || FlightGlobals.ActiveVessel.vesselName == vesselName))
+                    bool onTargetVessel = HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null &&
+                        (FlightGlobals.ActiveVessel.id.ToString() == vesselID || FlightGlobals.ActiveVessel.vesselName == vesselName);
+                    if (diff >= missionTime)
                     {
-                        ScreenMessages.PostScreenMessage(
-                        "Time Left To Complete: " + Tools.formatTime(missionTime - diff),
-                        .001f
-                        );
-                    }
-
-                    if (diff > missionTime)
+                        ContractTimerUI.Complete(this, "Docking Stay Complete!");
                         base.SetComplete();
+                    }
+                    else
+                    {
+                        ContractTimerUI.Update(this, !string.IsNullOrEmpty(vesselName) ? vesselName : "Docked Stay", missionTime - diff, onTargetVessel);
+                    }
                 }
             }
             else

@@ -1078,6 +1078,99 @@ namespace MissionControllerEC
             SetSupplyAmount(SaveInfo.supplyAmount + delta);
         }
 
+        internal void DrawSampleReturnFields()
+        {
+            CelestialBody body = Tools.GetSafeBody(SaveInfo.SampleReturnBodyIDX);
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("Crewed Sample Return"))
+                    {
+                        SaveInfo.SampleReturnAutomated = false;
+                        SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew);
+                    }
+                    if (GUILayout.Button("Automated Probe Return"))
+                    {
+                        SaveInfo.SampleReturnAutomated = true;
+                        SaveInfo.SampleReturnCrew = 0;
+                    }
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Sample Target & Return Profile", sectionTitleStyle);
+                DrawBodySelectorCard(
+                    body,
+                    false,
+                    0,
+                    0,
+                    idx =>
+                    {
+                        int bodyCount = FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Count : 0;
+                        int current = body != null ? body.flightGlobalsIndex : idx;
+                        int delta = (bodyCount > 1 && idx == Tools.CycleIndex(current, -1, bodyCount, 1)) ? -1 : 1;
+                        SaveInfo.SampleReturnBodyIDX = CycleSolidNonHomeBody(current, delta);
+                    },
+                    () => BodySelection.StartBodySelection(() => { }, sampleReturn: true));
+
+                GUILayout.Space(6f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Expedition Type:", mutedLabelStyle, GUILayout.Width(145f));
+                    if (GUILayout.Button("Crewed Lander", !SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.SampleReturnAutomated = false;
+                        SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew);
+                    }
+                    if (GUILayout.Button("Automated Probe", SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.SampleReturnAutomated = true;
+                        SaveInfo.SampleReturnCrew = 0;
+                    }
+                }
+
+                if (!SaveInfo.SampleReturnAutomated)
+                {
+                    GUILayout.Space(4f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Required Crew:", mutedLabelStyle, GUILayout.Width(145f));
+                        if (GUILayout.Button("-", GUILayout.Width(36f)))
+                            SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew - 1);
+                        GUILayout.Label(SaveInfo.SampleReturnCrew.ToString(), valueLabelStyle, GUILayout.Width(36f));
+                        if (GUILayout.Button("+", GUILayout.Width(36f)))
+                            SaveInfo.SampleReturnCrew++;
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+            }
+
+            DrawTitleDescSection(
+                ref SaveInfo.SampleReturnName,
+                ref SaveInfo.SampleReturnDesc);
+        }
+
+        private static int CycleSolidNonHomeBody(int currentIdx, int delta)
+        {
+            if (FlightGlobals.Bodies == null || FlightGlobals.Bodies.Count == 0)
+                return currentIdx;
+
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            int count = FlightGlobals.Bodies.Count;
+            for (int step = 1; step <= count; step++)
+            {
+                int next = ((currentIdx + delta * step) % count + count) % count;
+                CelestialBody candidate = FlightGlobals.Bodies[next];
+                if (candidate != null && candidate != home && candidate.hasSolidSurface && !candidate.isStar)
+                    return candidate.flightGlobalsIndex;
+            }
+            return currentIdx;
+        }
+
         private void DrawContractFiltersTab()
         {
             ContractFilterManager.SyncFromDifficultySettings();

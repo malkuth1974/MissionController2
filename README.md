@@ -30,10 +30,11 @@ Mission Controller 2 (MC3) is a career and science contract expansion for **Kerb
 Click the **MCE** button on the Space Center toolbar to open the **Custom Mission Dossier** (`ContractBuilderWindow`).
 
 ### Available Custom Mission Types
-- **ComSat:** Launch a satellite matching a specific orbit (Altitude & Inclination) around any stock or modded planetary body.
+- **ComSat:** Launch a satellite matching a specific orbit (Altitude & Inclination) around any stock or modded planetary body, complete with a **Map-View target orbit ring**.
 - **Landing / Orbit:** Land on a selected planet/moon or reach orbit and hold for a timed countdown.
 - **Space Station:** Build and launch an orbital station with custom crew capacity and docking requirements.
 - **Crew Transfer:** Transport Kerbals or up to 6 tourists to an existing orbital Station or Base.
+- **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather surface science/samples, and return safely to Kerbin.
 - **Resource Supply:** Deliver custom amounts of resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
 - **Contract Filters Tab:** Toggle Stock KSP, Mission Controller, and other mod contract types live without restarting KSP.
 
@@ -165,7 +166,8 @@ Where $\text{Gross Value} = \text{Dry Stage Cost} + \text{Remaining Fuel Value}$
 
 ## Flight — Paid "Non-Cheat" Revert (`MCERevert`)
 
-Click the **Revert (`$`)** toolbar button in Flight to preview an itemized simulation-rollback quote before reverting to **VAB** or **SPH**:
+Click the **Revert (`$`)** toolbar button in Flight to preview an itemized simulation-rollback quote before reverting to your **Launch Facility (`VAB` or `SPH`)** or **Launchpad / Runway**:
+- Automatically detects whether your vessel launched from the **VAB** or **SPH** and offers the matching **Revert to VAB / SPH** plus **Revert to Launchpad / Runway** options.
 - **Prelaunch / Science Mode:** Free (`$0`).
 - **In Flight (Career):** Base simulation % of total vessel value plus altitude & orbital surcharge tiers (`+5%` Low Altitude, `+10%` High Altitude above `10 km`, `+15%` Orbit), showing your current Funds and post-revert balance preview cleanly before confirming.
 

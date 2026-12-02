@@ -14,7 +14,8 @@ namespace MissionControllerEC
         {
             ComSat,
             LandingOrbit,
-            BuildSpaceStation
+            BuildSpaceStation,
+            SampleReturn
         }
 
         internal enum BodyTypeFilter
@@ -38,11 +39,13 @@ namespace MissionControllerEC
         private int originalBodyIndex;
         private const string indent = "     ";
 
-        internal static void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false, bool buildSpaceStation = false)
+        internal static void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false, bool buildSpaceStation = false, bool sampleReturn = false)
         {
             callback = c;
 
-            if (landingOrbit)
+            if (sampleReturn)
+                activeTarget = TargetKind.SampleReturn;
+            else if (landingOrbit)
                 activeTarget = TargetKind.LandingOrbit;
             else if (buildSpaceStation)
                 activeTarget = TargetKind.BuildSpaceStation;
@@ -81,6 +84,9 @@ namespace MissionControllerEC
                     break;
                 case TargetKind.BuildSpaceStation:
                     idx = SaveInfo.BuildSpaceStationIDX;
+                    break;
+                case TargetKind.SampleReturn:
+                    idx = SaveInfo.SampleReturnBodyIDX;
                     break;
                 default:
                     idx = SaveInfo.comSatBodyName;
@@ -195,6 +201,12 @@ namespace MissionControllerEC
                 sitesScrollPosition = GUILayout.BeginScrollView(sitesScrollPosition);
                 foreach (var b in celestialBodies)
                 {
+                    if (activeTarget == TargetKind.SampleReturn)
+                    {
+                        CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+                        if (b == home || !b.hasSolidSurface || b.isStar)
+                            continue;
+                    }
                     using (new GUILayout.HorizontalScope())
                     {
                         string label = indent + b.bodyName;
@@ -251,6 +263,9 @@ namespace MissionControllerEC
                     break;
                 case TargetKind.BuildSpaceStation:
                     SaveInfo.BuildSpaceStationIDX = safeIndex;
+                    break;
+                case TargetKind.SampleReturn:
+                    SaveInfo.SampleReturnBodyIDX = safeIndex;
                     break;
                 default:
                     SaveInfo.comSatBodyName = safeIndex;

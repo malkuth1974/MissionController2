@@ -64,6 +64,8 @@ namespace MissionControllerEC
                 created = BuildCrewTransferIcon();
             else if (string.Equals(key, "ResourceSupply", StringComparison.OrdinalIgnoreCase))
                 created = BuildSupplyIcon();
+            else if (string.Equals(key, "SampleReturn", StringComparison.OrdinalIgnoreCase))
+                created = BuildSampleReturnIcon();
             else if (string.Equals(key, "ContractFilters", StringComparison.OrdinalIgnoreCase))
                 created = BuildFiltersIcon();
             else
@@ -421,6 +423,21 @@ namespace MissionControllerEC
             DrawDisc(p, s, 24f, 28f, 3.5f, EmeraldAccent);
             DrawDisc(p, s, 14f, 20f, 3.5f, EmeraldAccent);
             DrawDisc(p, s, 27f, 12f, 3.5f, EmeraldAccent);
+            tex.SetPixels(p);
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildSampleReturnIcon()
+        {
+            const int s = 40;
+            Color[] p;
+            Texture2D tex = CreateIconCanvas(out p);
+            DrawDisc(p, s, 20f, -4f, 17f, new Color(0.55f, 0.58f, 0.65f, 1f));
+            DrawRect(p, s, 14, 15, 12, 8, GoldAccent);
+            DrawRect(p, s, 16, 23, 8, 4, SlateAccent);
+            DrawRect(p, s, 19, 28, 2, 7, EmeraldAccent);
+            DrawRect(p, s, 17, 32, 6, 2, EmeraldAccent);
             tex.SetPixels(p);
             tex.Apply();
             return tex;

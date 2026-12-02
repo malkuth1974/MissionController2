@@ -44,6 +44,8 @@ namespace MissionControllerEC
             public bool IsPrelaunch;
             public bool IsCareer;
             public bool CanRevert;
+            public bool CanRevertToLaunch;
+            public EditorFacility LaunchFacility;
         }
 
         private static RevertWindow instance;
@@ -123,7 +125,7 @@ namespace MissionControllerEC
         /// </summary>
         internal static void ApplyPendingChargeIfNeeded()
         {
-            if (!hasPendingCharge || HighLogic.LoadedScene != GameScenes.EDITOR)
+            if (!hasPendingCharge || (HighLogic.LoadedScene != GameScenes.EDITOR && HighLogic.LoadedScene != GameScenes.FLIGHT))
                 return;
 
             RevertQuote charged = pendingQuote;
@@ -213,7 +215,9 @@ namespace MissionControllerEC
                 BodyName = (vessel != null && vessel.mainBody != null) ? vessel.mainBody.bodyName : "Unknown",
                 RatePercent = ratePercent,
                 IsCareer = isCareer,
-                CanRevert = FlightDriver.CanRevertToPrelaunch
+                CanRevert = FlightDriver.CanRevertToPrelaunch,
+                CanRevertToLaunch = FlightDriver.CanRevertToPostInit,
+                LaunchFacility = ResolveLaunchFacility(vessel)
             };
 
             if (vessel == null)
@@ -297,6 +301,29 @@ namespace MissionControllerEC
                 result.AltitudeCharge, result.OrbitCharge, result.TotalCharge));
 
             return result;
+        }
+
+        private static EditorFacility ResolveLaunchFacility(Vessel vessel)
+        {
+            if (ShipConstruction.ShipType == EditorFacility.VAB || ShipConstruction.ShipType == EditorFacility.SPH)
+                return ShipConstruction.ShipType;
+
+            string site = !string.IsNullOrEmpty(FlightDriver.LaunchSiteName)
+                ? FlightDriver.LaunchSiteName
+                : (vessel != null ? vessel.launchedFrom : string.Empty);
+
+            if (!string.IsNullOrEmpty(site) &&
+                (site.IndexOf("Runway", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 site.IndexOf("Airfield", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 site.IndexOf("SPH", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return EditorFacility.SPH;
+            }
+
+            if (EditorDriver.editorFacility == EditorFacility.SPH || EditorDriver.editorFacility == EditorFacility.VAB)
+                return EditorDriver.editorFacility;
+
+            return EditorFacility.VAB;
         }
 
         private static string FormatSituation(Vessel vessel)
@@ -669,10 +696,10 @@ namespace MissionControllerEC
 
         private void DrawActions()
         {
-            if (!quote.CanRevert)
+            if (!quote.CanRevert && !quote.CanRevertToLaunch)
             {
                 GUILayout.Label(
-                    "Revert to Prelaunch is unavailable for this flight (already saved/reloaded or disabled).",
+                    "Revert is unavailable for this flight (already saved/reloaded or disabled).",
                     warningStyle);
                 GUILayout.Space(6f);
                 if (GUILayout.Button("Close", GUILayout.Height(30f)))
@@ -684,15 +711,26 @@ namespace MissionControllerEC
                 ? string.Format("-${0:N0}", quote.TotalCharge)
                 : "Free";
 
+            bool isSph = quote.LaunchFacility == EditorFacility.SPH;
+            string editorLabel = isSph
+                ? string.Format("Revert to SPH ({0})", feeTag)
+                : string.Format("Revert to VAB ({0})", feeTag);
+            string launchLabel = isSph
+                ? string.Format("Revert to Runway ({0})", feeTag)
+                : string.Format("Revert to Launchpad ({0})", feeTag);
+
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(string.Format("Revert to VAB ({0})", feeTag), GUILayout.Height(32f)))
-                    ExecuteRevert(EditorFacility.VAB);
+                GUI.enabled = quote.CanRevert;
+                if (GUILayout.Button(editorLabel, GUILayout.Height(32f)))
+                    ExecuteRevert(quote.LaunchFacility);
 
                 GUILayout.Space(6f);
 
-                if (GUILayout.Button(string.Format("Revert to SPH ({0})", feeTag), GUILayout.Height(32f)))
-                    ExecuteRevert(EditorFacility.SPH);
+                GUI.enabled = quote.CanRevertToLaunch;
+                if (GUILayout.Button(launchLabel, GUILayout.Height(32f)))
+                    ExecuteRevertToLaunch();
+                GUI.enabled = true;
             }
 
             GUILayout.Space(4f);
@@ -728,6 +766,19 @@ namespace MissionControllerEC
 
             Close();
             FlightDriver.RevertToPrelaunch(facility);
+        }
+
+        private void ExecuteRevertToLaunch()
+        {
+            RefreshQuote();
+            if (!quote.CanRevertToLaunch)
+                return;
+
+            pendingQuote = quote;
+            hasPendingCharge = true;
+
+            Close();
+            FlightDriver.RevertToLaunch();
         }
     }
 }

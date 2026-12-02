@@ -530,7 +530,12 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000221") + " " + Tools.formatTime(missionTime);		// #autoLOC_MissionController2_1000221 = Conduct Ionization Scan. Time For Completion: 
+            return ContractTimerUI.FormatTitleWithRemaining(
+                Localizer.Format("#autoLOC_MissionController2_1000221") + " ",
+                missionTime,
+                !setTime && !KACWrapper.APIReady,
+                diff,
+                this.State == ParameterState.Complete);
         }
 
         protected override void OnRegister()
@@ -599,15 +604,16 @@ namespace MissionControllerEC.MCEParameters
                         if (!KACWrapper.APIReady && !setTime)
                         {
                             diff = Planetarium.GetUniversalTime() - savedTime;
-
-                            ScreenMessages.PostScreenMessage("Time Left To Complete: " + Tools.formatTime(missionTime - diff), .001f);
-
-                            if (diff > missionTime)
+                            if (diff >= missionTime)
                             {
+                                ContractTimerUI.Complete(this, "Orbital Ionization Scan Complete!");
                                 base.SetComplete();
                                 Log.Info("Time Completed");
                             }
-                            else { }
+                            else
+                            {
+                                ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, true);
+                            }
                         }
                         if (KACWrapper.APIReady && !setTime && kacCheck == false)
                         {
@@ -672,7 +678,12 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000218") + " " + Tools.formatTime(missionTime);		// #autoLOC_MissionController2_1000218 = Conduct Research. Time For Completion: 
+            return ContractTimerUI.FormatTitleWithRemaining(
+                Localizer.Format("#autoLOC_MissionController2_1000218") + " ",
+                missionTime,
+                !setTime && !KACWrapper.APIReady,
+                diff,
+                this.State == ParameterState.Complete);
         }
 
         protected override void OnRegister()
@@ -738,15 +749,16 @@ namespace MissionControllerEC.MCEParameters
                         if (!setTime)
                         {
                             diff = Planetarium.GetUniversalTime() - savedTime;
-
-                            ScreenMessages.PostScreenMessage("Time Left To Complete: " + Tools.formatTime(missionTime - diff), .001f);
-
-                            if (diff > missionTime)
+                            if (diff >= missionTime)
                             {
+                                ContractTimerUI.Complete(this, "Surface Research Scan Complete!");
                                 base.SetComplete();
                                 Log.Info("Time Completed");
                             }
-                            else { }
+                            else
+                            {
+                                ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, true);
+                            }
                         }
                         else { }
 

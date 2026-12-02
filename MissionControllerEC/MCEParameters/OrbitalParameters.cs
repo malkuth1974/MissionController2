@@ -52,7 +52,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + OrbitType + " orbit around " + targetBody.bodyName + " (Target ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
+            return "Reach Target Apoapsis around " + targetBody.bodyName + " (" + OrbitType + " ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -188,7 +188,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + OrbitType + " orbit around " + targetBody.bodyName + " (Target ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
+            return "Reach Target Apoapsis around " + targetBody.bodyName + " (" + OrbitType + " ApA: " + ApA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -388,7 +388,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + orbitType + " orbit around " + targetBody.bodyName + " (Target PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
+            return "Reach Target Periapsis around " + targetBody.bodyName + " (" + orbitType + " PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -532,7 +532,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
-            return "Enter " + orbitType + " orbit around " + targetBody.bodyName + " (Target PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
+            return "Reach Target Periapsis around " + targetBody.bodyName + " (" + orbitType + " PeA: " + PeA.ToString("N0") + " m, ±" + HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEErrorOrbits.ToString("N0") + " m)";
         }
 
         protected override void OnRegister()
@@ -705,13 +705,16 @@ namespace MissionControllerEC.MCEParameters
             {
                 if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.orbit != null && FlightGlobals.ActiveVessel.orbit.referenceBody.Equals(targetBody))
                 {
-                    if (this.state == ParameterState.Incomplete)
+                    if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                     {
-                        CheckInclination(FlightGlobals.ActiveVessel);
+                        if (this.state == ParameterState.Incomplete)
+                            CheckInclination(FlightGlobals.ActiveVessel);
+                        else if (this.state == ParameterState.Complete && !lockOut)
+                            OffCheckInclination(FlightGlobals.ActiveVessel);
                     }
-                    if (this.state == ParameterState.Complete && !lockOut)
+                    else if (this.state == ParameterState.Complete && !lockOut)
                     {
-                        OffCheckInclination(FlightGlobals.ActiveVessel);
+                        base.SetIncomplete();
                     }
                 }
             }
