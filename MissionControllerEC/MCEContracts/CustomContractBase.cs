@@ -89,6 +89,12 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {
+            if (ContractState == State.Active || ContractState == State.Offered)
+                return true;
+
+            if (!CustomContractRegistry.IsGenerationAllowed(GetType(), LegacyPendingFlag))
+                return false;
+
             string techId = RequiredTechNode;
             if (string.IsNullOrEmpty(techId) || ResearchAndDevelopment.Instance == null)
                 return true;

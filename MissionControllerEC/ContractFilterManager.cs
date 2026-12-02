@@ -471,30 +471,57 @@ namespace MissionControllerEC
             int removed = 0;
             int restored = 0;
 
-            // Keep abstract base classes (e.g., CustomContractBase) and non-pending custom builder
-            // types out of ContractSystem's random procedural pool to prevent instantiation errors.
+            // Keep abstract base classes (e.g., CustomContractBase) out of ContractSystem's type list,
+            // while keeping all concrete Custom Contract classes registered so KSP can deserialize Active
+            // and Offered custom contracts across scene switches (VAB/SPH/Flight/Reload).
             for (int i = ContractSystem.ContractTypes.Count - 1; i >= 0; i--)
             {
                 Type t = ContractSystem.ContractTypes[i];
-                if (t != null && (t.IsAbstract || (CustomContractRegistry.IsCustomContractType(t) && !HasLegacyPendingCustomOffer(t))))
+                if (t != null && t.IsAbstract)
                 {
                     ContractSystem.ContractTypes.RemoveAt(i);
                     removed++;
                 }
             }
 
+            IReadOnlyList<CustomContractDefinition> customDefs = CustomContractRegistry.Definitions;
+            for (int i = 0; i < customDefs.Count; i++)
+            {
+                Type ct = customDefs[i].ContractType;
+                if (ct != null && !ct.IsAbstract && !ContractSystem.ContractTypes.Contains(ct))
+                {
+                    ContractSystem.ContractTypes.Add(ct);
+                    restored++;
+                }
+            }
+
             foreach (Type t in InitialContractSystemSnapshot)
             {
-                if (t == null || t.IsAbstract || CustomContractRegistry.IsCustomContractType(t))
+                if (t == null || t.IsAbstract)
                     continue;
+
+                if (CustomContractRegistry.IsCustomContractType(t))
+                {
+                    if (!ContractSystem.ContractTypes.Contains(t))
+                    {
+                        ContractSystem.ContractTypes.Add(t);
+                        restored++;
+                    }
+                    continue;
+                }
 
                 bool disabled = s2.DisabledContractTypes.Contains(t.FullName ?? t.Name);
                 bool currentlyPresent = ContractSystem.ContractTypes.Contains(t);
 
                 if (disabled && currentlyPresent)
                 {
-                    ContractSystem.ContractTypes.Remove(t);
-                    removed++;
+                    // Do not strip a filtered type if an Active/Offered contract of that type already exists
+                    // in the current save, otherwise KSP will fail to reload it on scene change.
+                    if (!HasExistingContractOfType(t))
+                    {
+                        ContractSystem.ContractTypes.Remove(t);
+                        removed++;
+                    }
                 }
                 else if (!disabled && !currentlyPresent)
                 {
@@ -511,14 +538,19 @@ namespace MissionControllerEC
             }
         }
 
-        private static bool HasLegacyPendingCustomOffer(Type contractType)
+        private static bool HasExistingContractOfType(Type contractType)
         {
-            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
-            for (int i = 0; i < defs.Count; i++)
+            if (contractType == null || ContractSystem.Instance == null || ContractSystem.Instance.Contracts == null)
+                return false;
+
+            for (int i = 0; i < ContractSystem.Instance.Contracts.Count; i++)
             {
-                CustomContractDefinition def = defs[i];
-                if (def.ContractType == contractType && def.IsPending != null && def.IsPending())
+                Contract c = ContractSystem.Instance.Contracts[i];
+                if (c != null && c.GetType() == contractType &&
+                    (c.ContractState == Contract.State.Active || c.ContractState == Contract.State.Offered))
+                {
                     return true;
+                }
             }
             return false;
         }
