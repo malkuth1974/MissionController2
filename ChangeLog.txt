@@ -1,5 +1,5 @@
 Changelog
-3.4.0.4 (Current Update - UI Overhaul, Stage Recovery, Contract Filters & Fixes)
+3.4.0.5 (Current Update - UI Overhaul, Stage Recovery, Contract Filters & Fixes)
 	UI Overhaul (ClickThroughBlocker dark slate theme across all MCE windows):
 		- Replaced the custom Unity AssetBundle Satellite Hub UI (mcesatelliteui.dat) with SatelliteCoreWindow:
 		  displays Active Satellite Contract Targets with live READY orbit indicators, 1-click Match syncing,
