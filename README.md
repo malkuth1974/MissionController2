@@ -34,7 +34,7 @@ Click the **MCE** button on the Space Center toolbar to open the **Custom Missio
 - **Landing / Orbit:** Land on a selected planet/moon or reach orbit and hold for a timed countdown.
 - **Space Station:** Build and launch an orbital station with custom crew capacity and docking requirements.
 - **Crew Transfer:** Transport Kerbals or up to 6 tourists to an existing orbital Station or Base.
-- **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather surface science/samples, and return safely to Kerbin.
+- **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather a surface sample (Goo / Science Jr. / EVA report), and return and **recover** the vessel at Kerbin. Transmitting does not count.
 - **Resource Supply:** Deliver custom amounts of resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
 - **Contract Filters Tab:** Toggle Stock KSP, Mission Controller, and other mod contract types live without restarting KSP.
 

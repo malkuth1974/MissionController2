@@ -357,7 +357,7 @@ namespace MissionControllerEC.MCEContracts
                         RepRange = automated ? "14 - 26" : "18 - 32",
                         Summary = string.Format(
                             "• Land {0} on {1}\n" +
-                            "• Collect surface sample / science experiment on {1}\n" +
+                            "• Collect a surface sample / run an experiment on {1} (must be RECOVERED, transmitting does not count)\n" +
                             "• Return safely to {2} (cheaper Automated Probe mode uses 0 crew)",
                             automated ? "an automated probe (0 crew)" : string.Format("a crewed lander ({0} crew)", crew),
                             body != null ? body.bodyName : "Target",

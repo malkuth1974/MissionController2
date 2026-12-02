@@ -49,7 +49,7 @@ namespace MissionControllerEC.MCEContracts
             landTarget.SetFunds((isAutomated ? 3500f : 5000f) * payMult, targetBody);
             landTarget.SetReputation(isAutomated ? 3f : 5f, targetBody);
 
-            ContractParameter sampleScience = AddParameter(new CollectScience(targetBody, BodyLocation.Surface), null);
+            ContractParameter sampleScience = AddParameter(new RecoverSurfaceSample(targetBody), null);
             sampleScience.DisableOnStateChange = true;
             sampleScience.SetFunds((isAutomated ? 4500f : 6500f) * payMult, targetBody);
             sampleScience.SetScience(isAutomated ? 2f : 4f, targetBody);
@@ -109,12 +109,19 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetNotes()
         {
-            return "Vessel must be launched after accepting this contract. Stored samples complete upon recovery, or transmit surface science before returning home.";
+            return isAutomated
+                ? "Vessel must be launched after accepting this contract. Run a surface experiment (e.g. Mystery Goo or Science Jr.) on the target body, then return and RECOVER the vessel. Transmitting science does not count."
+                : "Vessel must be launched after accepting this contract. Collect a surface sample on the target body (EVA report, Goo or Science Jr.), then return and RECOVER the vessel. Transmitting science does not count.";
         }
 
         protected override string GetSynopsys()
         {
-            return GetDescription();
+            // Synopsis must differ from the description (KSP shows both in the briefing).
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target body";
+            string homeName = Planetarium.fetch != null && Planetarium.fetch.Home != null ? Planetarium.fetch.Home.bodyName : "Kerbin";
+            return isAutomated
+                ? string.Format("Mode: Automated Probe (0 crew). Touch down on {0}, collect science, and bring it home to {1}.", bodyName, homeName)
+                : string.Format("Mode: Crewed Lander ({0} crew). Touch down on {1}, collect samples, and bring them home to {2}.", crewCount, bodyName, homeName);
         }
 
         protected override string GetCustomCompletedMessage()

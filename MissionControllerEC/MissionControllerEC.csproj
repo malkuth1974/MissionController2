@@ -139,6 +139,7 @@
     <Compile Include="MCEParameters\LandingParameters.cs" />
     <Compile Include="MCEParameters\OrbitalParameters.cs" />
     <Compile Include="MCEParameters\PartParameters.cs" />
+    <Compile Include="MCEParameters\RecoverSurfaceSample.cs" />
     <Compile Include="MCEParameters\ResourcesParameters.cs" />
     <Compile Include="MCEParameters\TimedParameters.cs" />
     <Compile Include="MCEParameters\VesselMustSurvive.cs" />

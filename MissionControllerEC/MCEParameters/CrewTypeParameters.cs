@@ -62,9 +62,8 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (FlightGlobals.ActiveVessel && HighLogic.LoadedSceneIsFlight)
+            if (Root != null && Root.ContractState == Contract.State.Active && HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 CheckCrewValues(FlightGlobals.ActiveVessel);
-            else { }
         }
 
         protected override void OnLoad(ConfigNode node)
@@ -78,23 +77,20 @@ namespace MissionControllerEC.MCEParameters
 
         public void CheckCrewValues(Vessel vessel)
         {
-            if (vessel.isActiveVessel)
+            if (vessel == null || !vessel.isActiveVessel)
+                return;
+
+            int currentcrew = vessel.GetCrewCount();
+            bool satisfied = (crewCount == 0) ? (currentcrew == 0) : (currentcrew >= crewCount);
+            if (satisfied)
             {
-                int currentcrew = FlightGlobals.ActiveVessel.GetCrewCount();
-                //Log.Error("Current crew is " + currentcrew + " crew can't be over " + crewCount);
-                if (currentcrew >= crewCount && currentcrew != 0)
-                {
+                if (this.State != ParameterState.Complete)
                     base.SetComplete();
-                    //Log.Info("Passed Crew Check");
-                }
-                else { }
-                if (crewCount == 0 && currentcrew == 0 )
-                {
-                    base.SetComplete();
-                }
-                else { }
             }
-            else { }
+            else if (this.State == ParameterState.Complete)
+            {
+                base.SetIncomplete();
+            }
         }
         public void flightReady()
         {
