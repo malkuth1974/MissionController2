@@ -60,12 +60,7 @@ namespace MissionControllerEC.MCEContracts
                 orbitType, MinOrb, 0.0, semiMajorAxis, lan, 0.0, 0.0, 0.0, targetBody, 4), null);
             
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
-            if (parttechUnlock)
-            {
-                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true, true), null);
-                repairGoal.Optional = true;
-                repairGoal.SetFunds(8000f * payMult, targetBody);
-            }
+            Tools.TryAddOptionalRepairPanel(this, targetBody);
             this.AddParameter(new GetCrewCount(crewCount), null);
             base.SetExpiry(3f, 15f);
             base.SetDeadlineYears(1f, targetBody);

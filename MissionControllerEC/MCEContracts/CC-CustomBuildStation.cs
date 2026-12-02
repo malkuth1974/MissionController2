@@ -22,6 +22,10 @@ namespace MissionControllerEC.MCEContracts
         public int EmptycrewAmount, totalContracts, TotalFinished;
         public string CTitle = Localizer.Format("Build Space Station");
         public bool StartSpaceBuild = false;
+        private bool overCapacityAwarded = false;
+        private int awardedExtraSeats = 0;
+        private double awardedBonusFunds = 0;
+        private float awardedBonusRep = 0f;
         ContractParameter Orbit1, crew1;
 
         protected override bool LegacyPendingFlag
@@ -48,13 +52,15 @@ namespace MissionControllerEC.MCEContracts
             ContractPlayerName = SaveInfo.BuildSpaceStationName;
             EmptycrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount);
             
-                this.Orbit1 = this.AddParameter(new Contracts.Parameters.EnterOrbit(targetBody));
-                Orbit1.SetFunds(2000 * EmptycrewAmount, 2000, targetBody);
-                Orbit1.SetReputation(3 * EmptycrewAmount, targetBody);
+            // MC3-REVIEW: Use InOrbitGoal + StationCrewCapacityGoal so older stations or pad vessels never auto-complete the contract.
+            this.Orbit1 = this.AddParameter(new InOrbitGoal(targetBody));
+            Orbit1.SetFunds(2000 * EmptycrewAmount, 2000, targetBody);
+            Orbit1.SetReputation(3 * EmptycrewAmount, targetBody);
 
-            crew1 = this.AddParameter(new FinePrint.Contracts.Parameters.CrewCapacityParameter(EmptycrewAmount), null);
+            crew1 = this.AddParameter(new StationCrewCapacityGoal(targetBody, EmptycrewAmount), null);
             crew1.SetFunds(5000 * EmptycrewAmount, targetBody);
-            crew1.SetReputation(2* EmptycrewAmount, targetBody);           
+            crew1.SetReputation(2* EmptycrewAmount, targetBody);
+            Tools.TryAddOptionalRepairPanel(this, targetBody);
 
             base.SetExpiry(15f, 40f);
             base.SetDeadlineYears(700, targetBody);
@@ -78,15 +84,68 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetNotes()
         {
-            return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyName + " That can support " + EmptycrewAmount + " crew!");
+            return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyName + " That can support " + EmptycrewAmount + " crew! Bringing extra crew capacity pays an Over-Capacity Bonus (+$5,000 Funds & +1 Rep per extra seat, scaled by planet weight, up to 2x required seats).");
         }
         protected override string GetSynopsys()
         {
-            return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " crew in orbit of " + targetBody.bodyName + ".");
+            return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " crew in orbit of " + targetBody.bodyName + ". Extra habitation modules beyond " + EmptycrewAmount + " seats earn an Over-Capacity Bonus (capped at +" + (EmptycrewAmount * 2) + " extra seats).");
+        }
+
+        // MC3-REVIEW: Award capped Over-Capacity Bonus when station completes with more crew seats than requested.
+        protected override void OnCompleted()
+        {
+            base.OnCompleted();
+            if (overCapacityAwarded)
+                return;
+
+            Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+            if (v == null)
+                return;
+
+            int actualSeats = v.GetCrewCapacity();
+            int extraSeats = Math.Max(0, actualSeats - EmptycrewAmount);
+            int maxBonusSeats = Math.Max(1, EmptycrewAmount * 2);
+            int cappedExtraSeats = Math.Min(extraSeats, maxBonusSeats);
+            if (cappedExtraSeats <= 0)
+                return;
+
+            overCapacityAwarded = true;
+            awardedExtraSeats = cappedExtraSeats;
+
+            float bodyWeight = (GameVariables.Instance != null && targetBody != null)
+                ? Math.Max(1f, GameVariables.Instance.GetContractDestinationWeight(targetBody))
+                : 1f;
+            float payMult = GetPayoutMultiplier();
+
+            awardedBonusFunds = Math.Round(5000.0 * cappedExtraSeats * bodyWeight * payMult);
+            awardedBonusRep = (float)Math.Round(1.0 * cappedExtraSeats * bodyWeight, 1);
+
+            if (HighLogic.CurrentGame != null && HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
+            {
+                if (Funding.Instance != null && awardedBonusFunds > 0)
+                    Funding.Instance.AddFunds(awardedBonusFunds, TransactionReasons.ContractReward);
+                if (Reputation.Instance != null && awardedBonusRep > 0f)
+                    Reputation.Instance.AddReputation(awardedBonusRep, TransactionReasons.ContractReward);
+            }
+
+            string capNote = extraSeats > cappedExtraSeats
+                ? string.Format(" (capped at +{0})", cappedExtraSeats)
+                : string.Empty;
+            ScreenMessages.PostScreenMessage(
+                string.Format("Station Over-Capacity Bonus: +{0} extra seats{1} (+${2:N0} Funds, +{3:0.#} Rep)!",
+                    extraSeats, capNote, awardedBonusFunds, awardedBonusRep),
+                8f,
+                ScreenMessageStyle.UPPER_CENTER);
         }
 
         protected override string GetCustomCompletedMessage()
         {
+            if (overCapacityAwarded && awardedExtraSeats > 0)
+            {
+                return string.Format(
+                    "We are impressed with the station you have built! Over-Capacity Bonus awarded for +{0} extra crew seats: +${1:N0} Funds, +{2:0.#} Rep.",
+                    awardedExtraSeats, awardedBonusFunds, awardedBonusRep);
+            }
             return Localizer.Format("We are impressed with the station you have built.  Good Job!");
         }
 
@@ -96,6 +155,7 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref ContractPlayerName, "Woops Defaults Loaded Error", ContractPlayerName, "contractplayername");
             Tools.ContractLoadCheck(node, ref EmptycrewAmount, 1, EmptycrewAmount, "crew");
             Tools.ContractLoadCheck(node, ref CTitle, "Defaults Loaded Error", CTitle, "ctitle");
+            Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -105,6 +165,7 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("crew", EmptycrewAmount);
             node.AddValue("ctitle", CTitle);
+            node.AddValue("overCapacityAwarded", overCapacityAwarded);
         }
     }
     #endregion

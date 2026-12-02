@@ -305,6 +305,7 @@ namespace MissionControllerEC.MCEParameters
         public static string testSatType = "test";
         public static float testModuleType = 0;
         public static float testFreq = 0;
+        private static float lastMismatchMessageTime = -10f;
         //Below Values set up Delegte and the two events that communicate between Parameter and PartModules.
         public delegate void OnSatelliteCall();
         public event OnSatelliteCall ChangeBool;
@@ -426,6 +427,9 @@ namespace MissionControllerEC.MCEParameters
             SatelliteCalled = true;
 
             Vessel activeVessel = FlightGlobals.ActiveVessel;
+            string lastFailureReason = null;
+            bool checkedAnyOnBody = false;
+
             if (HighLogic.LoadedSceneIsFlight &&
                 activeVessel != null &&
                 activeVessel.orbit != null &&
@@ -447,12 +451,48 @@ namespace MissionControllerEC.MCEParameters
                             coreCheck.State == ParameterState.Incomplete &&
                             activeVessel.orbit.referenceBody.Equals(coreCheck.targetBody))
                         {
+                            checkedAnyOnBody = true;
                             coreCheck.checkPartDataPacket();
+                            if (SatelliteCalled)
+                            {
+                                // MC3-REVIEW: Tell player why transmit failed (wrong type or wrong frequency) instead of failing silently.
+                                if (!string.Equals(testSatType, coreCheck.satType, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    lastFailureReason = string.Format(
+                                        System.Globalization.CultureInfo.InvariantCulture,
+                                        "Transmit Failed: Wrong Satellite Type (core is '{0}', contract requires '{1}').",
+                                        testSatType, coreCheck.satType);
+                                }
+                                else
+                                {
+                                    lastFailureReason = string.Format(
+                                        System.Globalization.CultureInfo.InvariantCulture,
+                                        "Transmit Failed: Wrong Frequency (core is {0:0.0}, contract requires {1:0.0}).",
+                                        testFreq, coreCheck.frequency);
+                                }
+                            }
                         }
                     }
 
                     if (!SatelliteCalled)
                         break;
+                }
+            }
+
+            if (SatelliteCalled && HighLogic.LoadedSceneIsFlight && (Time.unscaledTime - lastMismatchMessageTime) >= 2.0f)
+            {
+                if (checkedAnyOnBody && !string.IsNullOrEmpty(lastFailureReason))
+                {
+                    lastMismatchMessageTime = Time.unscaledTime;
+                    ScreenMessages.PostScreenMessage(lastFailureReason, 6f, ScreenMessageStyle.UPPER_CENTER);
+                }
+                else if (activeVessel != null && activeVessel.orbit != null)
+                {
+                    lastMismatchMessageTime = Time.unscaledTime;
+                    ScreenMessages.PostScreenMessage(
+                        "Transmit Failed: No active satellite data contract around " + activeVessel.orbit.referenceBody.bodyName + ".",
+                        5f,
+                        ScreenMessageStyle.UPPER_CENTER);
                 }
             }
 

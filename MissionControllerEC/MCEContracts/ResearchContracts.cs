@@ -63,6 +63,7 @@ namespace MissionControllerEC.MCEContracts
             orbitresearch2.SetReputation(3, targetBody);
             orbitresearch2.SetScience(2, targetBody);
             this.AddParameter(new PartGoal(partName, partNumber,false), null);
+            Tools.TryAddOptionalRepairPanel(this, targetBody);
             this.AddParameter(new GetCrewCount(0), null);
             this.prestige = ContractPrestige.Significant;
             base.SetExpiry(3f, 10f);

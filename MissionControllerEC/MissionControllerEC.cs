@@ -43,6 +43,7 @@ namespace MissionControllerEC
             base.OnSave(node);
             MCE_DataStorage mceData = new MCE_DataStorage();
             node.AddNode(mceData.AsConfigNode());
+            StageRecoveryEngine.SaveHistory(node);
         }
         public override void OnLoad(ConfigNode node)
         {
@@ -51,6 +52,7 @@ namespace MissionControllerEC
             ConfigNode CN = node.GetNode(mceData.GetType().Name);
             if (CN != null)
                 ConfigNode.LoadObjectFromConfig(mceData, CN);
+            StageRecoveryEngine.LoadHistory(node);
         }
 
         void OnDestroy()
@@ -96,6 +98,10 @@ namespace MissionControllerEC
         internal static ToolbarControl toolbarControl_MCEButton;
         internal static ToolbarControl toolbarControl_MCERevert;
         internal static ToolbarControl toolbarControl_MCEEditor;
+#if MC3_DEV
+        // MC3-REVIEW: dev-only toolbar button for the test menu (compiled out of Release builds).
+        internal static ToolbarControl toolbarControl_MCEDev;
+#endif
 
         private int id = new System.Random().Next(int.MaxValue);
         // Special thanks to Magico13 Of Kerbal Construction Time for showing me how to Get Scenario Persistance.
@@ -178,11 +184,21 @@ namespace MissionControllerEC
             GameEvents.onVesselTerminated.Add(this.OnVesselTerminated);
             GameEvents.onPartDie.Add(this.OnPartDie);
             GameEvents.onVesselCreate.Add(this.OnVesselCreate);
+            GameEvents.onLaunch.Add(this.OnVesselLaunched);
             getSupplyList(false);
             MceCreateButtons();
             Log.Info("MCE MissionControllerEC Main Awake called");
             //this creates a callback so that whenever the scene is changed we can destroy the UI
             GameEvents.onGameSceneSwitchRequested.Add(OnRepairSceneChange);
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequested);
+        }
+
+        private void Update()
+        {
+            if (!isSceneController)
+                return;
+
+            MCEParameters.ContractTimerUI.TickNonFlightTimers();
         }
 
         private void OnGameSettingsApplied()
@@ -213,6 +229,12 @@ namespace MissionControllerEC
             StageRecoveryEngine.OnVesselCreated(vessel);
         }
 
+        private void OnVesselLaunched(EventReport report)
+        {
+            Vessel v = FlightGlobals.ActiveVessel ?? (report != null && report.origin != null ? report.origin.vessel : null);
+            StageRecoveryEngine.RecordLaunch(v);
+        }
+
         private void OnVesselWillDestroy(Vessel vessel)
         {
             StageRecoveryEngine.TryProcessDestroyedVessel(vessel);
@@ -221,6 +243,12 @@ namespace MissionControllerEC
         private void OnVesselUnloaded(Vessel vessel)
         {
             StageRecoveryEngine.TryProcessOrbitalStageUnload(vessel);
+        }
+
+        private void OnGameSceneLoadRequested(GameScenes scene)
+        {
+            if (HighLogic.LoadedSceneIsFlight && scene != GameScenes.FLIGHT)
+                StageRecoveryEngine.ProcessSuborbitalStagesOnSceneExit();
         }
 #endregion
 #region GUI Events
@@ -358,7 +386,9 @@ namespace MissionControllerEC
             GameEvents.onVesselTerminated.Remove(this.OnVesselTerminated);
             GameEvents.onPartDie.Remove(this.OnPartDie);
             GameEvents.onVesselCreate.Remove(this.OnVesselCreate);
+            GameEvents.onLaunch.Remove(this.OnVesselLaunched);
             GameEvents.onGameSceneSwitchRequested.Remove(OnRepairSceneChange);
+            GameEvents.onGameSceneLoadRequested.Remove(OnGameSceneLoadRequested);
 
             MceDestroyButtons();
             ContractBuilderWindow.Close();

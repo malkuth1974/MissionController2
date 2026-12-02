@@ -70,6 +70,42 @@ namespace MissionControllerEC.MCEParameters
                 ScreenMessages.PostScreenMessage(doneText, 4.0f, ScreenMessageStyle.UPPER_CENTER);
         }
 
+        private static float nextNonFlightTick;
+
+        // MC3-REVIEW: Stock ContractSystem only ticks OnUpdate() in Flight; tick started non-KAC timers at ~1 Hz in KSC/Tracking Station.
+        internal static void TickNonFlightTimers()
+        {
+            if (HighLogic.LoadedScene != GameScenes.SPACECENTER && HighLogic.LoadedScene != GameScenes.TRACKSTATION)
+                return;
+            if (KACWrapper.APIReady || ContractSystem.Instance == null || ContractSystem.Instance.Contracts == null)
+                return;
+
+            float now = Time.unscaledTime;
+            if (now < nextNonFlightTick)
+                return;
+            nextNonFlightTick = now + 1.0f;
+
+            for (int i = 0; i < ContractSystem.Instance.Contracts.Count; i++)
+            {
+                Contract c = ContractSystem.Instance.Contracts[i];
+                if (c == null || c.ContractState != Contract.State.Active)
+                    continue;
+
+                foreach (ContractParameter p in c.AllParameters)
+                {
+                    if (p == null || p.State != ParameterState.Incomplete)
+                        continue;
+
+                    if (p is TimeCountdownOrbits orb)
+                        orb.TickNonFlight();
+                    else if (p is TimeCountdownLanding land)
+                        land.TickNonFlight();
+                    else if (p is TimeCountdownDocking dock)
+                        dock.TickNonFlight();
+                }
+            }
+        }
+
         internal static string FormatTitleWithRemaining(string baseTitle, double totalTime, bool timerStarted, double elapsed, bool isComplete)
         {
             if (isComplete || !timerStarted)
@@ -230,6 +266,12 @@ namespace MissionControllerEC.MCEParameters
             else { }
 
         }
+        internal void TickNonFlight()
+        {
+            if (!setTime && !KACWrapper.APIReady)
+                timeCountDown();
+        }
+
         public void timeCountDown()
         {
             if (!KACWrapper.APIReady)
@@ -363,6 +405,12 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("settime", setTime);
             node.AddValue("timebool", timebool);
             node.AddValue("vesid", vesselID);
+        }
+
+        internal void TickNonFlight()
+        {
+            if (!setTime && !KACWrapper.APIReady)
+                CheckIfLanded(null);
         }
 
         private void CheckIfLanded(Vessel vessel)
@@ -585,6 +633,12 @@ namespace MissionControllerEC.MCEParameters
             }
             else { }
         }
+        internal void TickNonFlight()
+        {
+            if (!setTime && !KACWrapper.APIReady)
+                timeCountDown();
+        }
+
         public void timeCountDown()
         {
             if (!KACWrapper.APIReady)

@@ -37,6 +37,8 @@ namespace MissionControllerEC
 
         private ToolbarControl toolbarButton;
         private bool showRequirementsPopup;
+        private bool showHistoryPopup;
+        private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
         private StageRecoveryProgression progression;
         private List<StageRecoveryAssessment> stageAssessments = new List<StageRecoveryAssessment>();
         private readonly List<Part> highlightedParts = new List<Part>();
@@ -112,6 +114,7 @@ namespace MissionControllerEC
             GameEvents.onEditorShipModified.Remove(OnEditorShipModified);
             GameEvents.onEditorRestart.Remove(OnEditorRestart);
             GameEvents.onEditorLoad.Remove(OnEditorLoad);
+            historyUI.DestroyTextures();
             if (instance == this)
                 instance = null;
         }
@@ -393,13 +396,18 @@ namespace MissionControllerEC
             if (progression == null)
                 RefreshAnalysis();
 
+            GUI.WindowFunction windowFn = showRequirementsPopup
+                ? (GUI.WindowFunction)DrawRequirementsView
+                : (showHistoryPopup ? (GUI.WindowFunction)DrawHistoryView : DrawMainWindow);
+            string windowTitle = showRequirementsPopup
+                ? "Mission Controller — Stage Recovery Tech & Rules"
+                : (showHistoryPopup ? "Mission Controller — Stage Recovery History" : "Mission Controller — HAB Stage Recovery Planner");
+
             mainRect = ClickThruBlocker.GUILayoutWindow(
                 MainWindowId,
                 mainRect,
-                showRequirementsPopup ? (GUI.WindowFunction)DrawRequirementsView : DrawMainWindow,
-                showRequirementsPopup
-                    ? "Mission Controller — Stage Recovery Tech & Rules"
-                    : "Mission Controller — HAB Stage Recovery Planner",
+                windowFn,
+                windowTitle,
                 windowStyle,
                 GUILayout.Width(MainWindowWidth));
         }
@@ -462,9 +470,16 @@ namespace MissionControllerEC
                             progression.RecoveryTechScore, progression.MaxTechScore),
                         smallMutedStyle);
                     GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("History...", GUILayout.Width(96f), GUILayout.Height(22f)))
+                    {
+                        showHistoryPopup = true;
+                        showRequirementsPopup = false;
+                    }
+                    GUILayout.Space(4f);
                     if (GUILayout.Button("Tech & Rules...", GUILayout.Width(120f), GUILayout.Height(22f)))
                     {
                         showRequirementsPopup = true;
+                        showHistoryPopup = false;
                         RefreshAnalysis();
                     }
                 }
@@ -912,6 +927,25 @@ namespace MissionControllerEC
         {
             simulatedFuelPercent = Mathf.Clamp(pct, 0f, 100f);
             RefreshAnalysis();
+        }
+
+        private void DrawHistoryView(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(boxStyle))
+                {
+                    GUILayout.Label("Stage Recovery — Career Recovery Ledger", titleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Planner", GUILayout.Width(140f), GUILayout.Height(24f)))
+                        showHistoryPopup = false;
+                }
+
+                GUILayout.Space(6f);
+                historyUI.Draw(455f);
+            }
+
+            GUI.DragWindow();
         }
 
         private void DrawRequirementsView(int id)

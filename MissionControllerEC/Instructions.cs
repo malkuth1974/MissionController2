@@ -62,10 +62,39 @@ namespace MissionControllerEC
             DestroyToolbarButton(ref toolbarControl_MCEButton);
             DestroyToolbarButton(ref toolbarControl_MCERevert);
             DestroyToolbarButton(ref toolbarControl_MCEEditor);
+#if MC3_DEV
+            DestroyToolbarButton(ref toolbarControl_MCEDev);
+#endif
         }
+
+#if MC3_DEV
+        // MC3-REVIEW: dev-only test menu button (Flight scene). Not compiled in Release.
+        private void MceCreateDevButton()
+        {
+            if (HighLogic.LoadedScene != GameScenes.FLIGHT)
+            {
+                DestroyToolbarButton(ref toolbarControl_MCEDev);
+                return;
+            }
+            if (toolbarControl_MCEDev != null) return;
+            toolbarControl_MCEDev = gameObject.AddComponent<ToolbarControl>();
+            toolbarControl_MCEDev.AddToAllToolbars(
+                () => PopUpGUI.DevTestWindow.Open(toolbarControl_MCEDev),
+                () => PopUpGUI.DevTestWindow.Close(),
+                ApplicationLauncher.AppScenes.FLIGHT,
+                MODID,
+                "MCEDev_Button",
+                "Missioncontroller/PluginData/MCERevert",
+                "Missioncontroller/PluginData/MCERevert-24",
+                MODNAME + " Dev");
+        }
+#endif
 
         public void MceCreateButtons()
         {
+#if MC3_DEV
+            MceCreateDevButton();
+#endif
             if (HighLogic.CurrentGame != null &&
                 (HighLogic.CurrentGame.Mode == Game.Modes.CAREER || HighLogic.CurrentGame.Mode == Game.Modes.SCIENCE_SANDBOX))
             {

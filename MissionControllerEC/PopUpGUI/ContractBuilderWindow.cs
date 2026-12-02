@@ -55,6 +55,7 @@ namespace MissionControllerEC
         private static int activeTabIndex;
 
         private ToolbarControl toolbarButton;
+        private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
         private readonly Settings settings = new Settings("Config.cfg");
         private readonly List<SupplyVesselList> vessels = new List<SupplyVesselList>();
         private readonly Dictionary<string, VesselTelemetry> vesselTelemetry = new Dictionary<string, VesselTelemetry>(StringComparer.Ordinal);
@@ -134,6 +135,7 @@ namespace MissionControllerEC
         private void OnDestroy()
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
+            historyUI.DestroyTextures();
             if (instance == this)
                 instance = null;
         }
@@ -452,27 +454,35 @@ namespace MissionControllerEC
         {
             IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
             int filterTabIndex = defs.Count;
-            if (activeTabIndex < 0 || activeTabIndex > filterTabIndex)
+            int historyTabIndex = filterTabIndex + 1;
+            if (activeTabIndex < 0 || activeTabIndex > historyTabIndex)
                 activeTabIndex = 0;
 
             using (new GUILayout.VerticalScope())
             {
-                DrawMasthead(defs, filterTabIndex);
+                DrawMasthead(defs, filterTabIndex, historyTabIndex);
                 GUILayout.Space(6f);
 
                 using (new GUILayout.HorizontalScope(GUILayout.Height(488f)))
                 {
-                    DrawSidebarTiles(defs, filterTabIndex);
+                    DrawSidebarTiles(defs, filterTabIndex, historyTabIndex);
                     GUILayout.Space(8f);
 
                     using (new GUILayout.VerticalScope())
                     {
-                        bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(488f));
-                        if (activeTabIndex == filterTabIndex)
-                            DrawContractFiltersTab();
+                        if (activeTabIndex == historyTabIndex)
+                        {
+                            historyUI.Draw(380f);
+                        }
                         else
-                            DrawRegisteredContractTab(defs[activeTabIndex]);
-                        GUILayout.EndScrollView();
+                        {
+                            bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(488f));
+                            if (activeTabIndex == filterTabIndex)
+                                DrawContractFiltersTab();
+                            else
+                                DrawRegisteredContractTab(defs[activeTabIndex]);
+                            GUILayout.EndScrollView();
+                        }
                     }
                 }
 
@@ -483,7 +493,7 @@ namespace MissionControllerEC
             GUI.DragWindow();
         }
 
-        private void DrawMasthead(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
+        private void DrawMasthead(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex, int historyTabIndex)
         {
             using (new GUILayout.VerticalScope(headerBoxStyle))
             {
@@ -501,14 +511,16 @@ namespace MissionControllerEC
                         GUILayout.Label("MALKUTH MISSION DIRECTORATE — CUSTOM CONTRACT DESIGNER", mastheadTitleStyle);
                         string stepText = activeTabIndex == filterTabIndex
                             ? "Active View: All-Mod Contract Filters (Live Control of Mission Control Pool)"
-                            : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters & Presets   >>   3. Request Agency Bids";
+                            : (activeTabIndex == historyTabIndex
+                                ? "Active View: Stage Recovery History Ledger (Career Persistent)"
+                                : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters & Presets   >>   3. Request Agency Bids");
                         GUILayout.Label(stepText, breadcrumbStyle);
                     }
                 }
             }
         }
 
-        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
+        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex, int historyTabIndex)
         {
             using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(SidebarWidth)))
             {
@@ -555,6 +567,10 @@ namespace MissionControllerEC
                 GUILayout.Space(4f);
                 if (DrawSidebarCard("Contract Filters", "MOD MANAGER", statusDraftStyle, ContractBuilderVisuals.GetMissionIcon("ContractFilters"), activeTabIndex == filterTabIndex))
                     SelectTab(filterTabIndex, defs, filterTabIndex);
+
+                GUILayout.Space(4f);
+                if (DrawSidebarCard("Recovery History", "STAGE LEDGER", statusDraftStyle, ContractBuilderVisuals.GetMissionIcon("SpaceStation"), activeTabIndex == historyTabIndex))
+                    SelectTab(historyTabIndex, defs, filterTabIndex);
 
                 GUILayout.EndScrollView();
             }

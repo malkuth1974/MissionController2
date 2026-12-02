@@ -270,9 +270,11 @@ namespace MissionControllerEC.MCEContracts
                         Summary = string.Format(
                             "• Launch a new station into orbit around {0}\n" +
                             "• Station crew capacity >= {1} Kerbals\n" +
-                            "• Objective bonuses scale per crew seat (+$5,000, +5 Rep each)",
+                            "• Objective bonuses scale per crew seat (+$5,000, +5 Rep each)\n" +
+                            "• Over-Capacity Bonus: extra seats beyond {1} pay +$5,000 Funds & +1 Rep each (planet-scaled, capped at +{2} extra seats)",
                             body != null ? body.bodyName : "Target",
-                            SaveInfo.BuildSpaceStationCrewAmount),
+                            SaveInfo.BuildSpaceStationCrewAmount,
+                            Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount) * 2),
                         IsValid = SaveInfo.BuildSpaceStationValid,
                         InvalidReason = "Enter a contract title and description."
                     };

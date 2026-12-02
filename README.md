@@ -7,6 +7,7 @@ Mission Controller 2 (MC3) is a career and science contract expansion for **Kerb
 ## Dependencies & Installation
 
 ### Required Dependencies
+- **Harmony 2 (`000_Harmony`)** — required by `000_ClickThroughBlocker` (without it, `CTBHarmonyLoader` fails and KSP's Maneuver Mode UI can throw `SoftMasking` / `0Harmony` errors)
 - **ClickThroughBlocker** (`000_ClickThroughBlocker`)
 - **ToolbarControl** (`001_ToolbarControl`)
 - **SpaceTuxLibrary** (`SpaceTuxLibrary`)

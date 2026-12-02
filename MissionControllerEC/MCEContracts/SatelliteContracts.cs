@@ -378,14 +378,7 @@ namespace MissionControllerEC.MCEContracts
                 return false;
             }            
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
-            bool isComOrNavMission = SaveInfo.SatelliteTypeChoice == 0 || SaveInfo.SatelliteTypeChoice == 2 || SaveInfo.SatelliteTypeChoice == 4 || SaveInfo.SatelliteTypeChoice == 5;
-            bool repairEnabled = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings>().RepairContracts;
-            if (parttechUnlock && repairEnabled && isComOrNavMission)
-            {
-                ContractParameter repairGoal = this.AddParameter(new PartGoal(partName, "Small Repair Panel", partAmount, true, true), null);
-                repairGoal.Optional = true;
-                repairGoal.SetFunds(8000f * payMult, targetBody);
-            }           
+            Tools.TryAddOptionalRepairPanel(this, targetBody);
             if (HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().VesselMustSurvive == true)
             {
                 this.OnDestroy = this.AddParameter(new VesselMustSurvive(), null);

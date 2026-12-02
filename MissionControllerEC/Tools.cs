@@ -25,6 +25,26 @@ namespace MissionControllerEC
                 ?? Contracts.Agents.AgentList.Instance.GetAgentbyTitle("Malkuth Industries Space Division");
         }
 
+        // MC3-REVIEW: Shared optional repair-panel goal for all satellite/station orbit contracts (never mandatory).
+        internal static void TryAddOptionalRepairPanel(Contracts.Contract contract, CelestialBody targetBody, float bonusFunds = 8000f)
+        {
+            if (contract == null || targetBody == null)
+                return;
+
+            if (ResearchAndDevelopment.GetTechnologyState("advConstruction") != RDTech.State.Available)
+                return;
+
+            MCE_IntergratedSettings s1 = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings>();
+            if (s1 != null && !s1.RepairContracts)
+                return;
+
+            float payMult = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>()?.MCEContractPayoutMult ?? 1f;
+            Contracts.ContractParameter repairGoal = contract.AddParameter(
+                new MCEParameters.PartGoal("Repair Panel", "Small Repair Panel", 1, true, true), null);
+            repairGoal.Optional = true;
+            repairGoal.SetFunds(bonusFunds * payMult, targetBody);
+        }
+
         public static int GetSafeBodyIndex(int index)
         {
             CelestialBody body = GetSafeBody(index);

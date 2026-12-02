@@ -344,6 +344,78 @@ namespace MissionControllerEC.MCEParameters
         }             
     }
     #endregion
+
+    #region Station Crew Capacity Goal
+    // MC3-REVIEW: Require newly launched station in orbit (never on pad or from pre-existing stations).
+    public class StationCrewCapacityGoal : ContractParameter
+    {
+        private CelestialBody targetBody;
+        private int requiredSeats = 1;
+
+        public StationCrewCapacityGoal()
+        {
+        }
+
+        public StationCrewCapacityGoal(CelestialBody target, int seats)
+        {
+            this.targetBody = target;
+            this.requiredSeats = Math.Max(1, seats);
+        }
+
+        protected override string GetHashString()
+        {
+            return "StationCrewCapacityGoal" + (targetBody != null ? targetBody.bodyName : "") + requiredSeats + (Root != null ? Root.MissionSeed.ToString() : "");
+        }
+
+        protected override string GetTitle()
+        {
+            return string.Format("Have a newly launched station in orbit supporting at least {0} kerbals", requiredSeats);
+        }
+
+        protected override void OnRegister()
+        {
+            base.OnRegister();
+            this.disableOnStateChange = false;
+        }
+
+        protected override void OnUpdate()
+        {
+            if (Root == null || Root.ContractState != Contract.State.Active)
+                return;
+
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null || FlightGlobals.ActiveVessel.orbit == null)
+            {
+                if (this.State == ParameterState.Complete)
+                    base.SetIncomplete();
+                return;
+            }
+
+            Vessel v = FlightGlobals.ActiveVessel;
+            bool met = v.launchTime > Root.DateAccepted
+                && v.situation == Vessel.Situations.ORBITING
+                && (targetBody == null || v.orbit.referenceBody.Equals(targetBody))
+                && v.GetCrewCapacity() >= requiredSeats;
+
+            if (met && this.State != ParameterState.Complete)
+                base.SetComplete();
+            else if (!met && this.State == ParameterState.Complete)
+                base.SetIncomplete();
+        }
+
+        protected override void OnLoad(ConfigNode node)
+        {
+            Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetBody");
+            Tools.ContractLoadCheck(node, ref requiredSeats, 1, requiredSeats, "requiredSeats");
+        }
+
+        protected override void OnSave(ConfigNode node)
+        {
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
+            node.AddValue("targetBody", bodyID);
+            node.AddValue("requiredSeats", requiredSeats);
+        }
+    }
+    #endregion
     #region PeA OrbitGoal
     public class PeAOrbitGoal : ContractParameter
     {

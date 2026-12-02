@@ -18,7 +18,7 @@
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
     <OutputPath>C:\Program Files (x86)\Steam\steamapps\common\Kerbal Space Program\GameData\Missioncontroller\Plugins\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DefineConstants>DEBUG;TRACE;MC3_DEV</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
     <GenerateSerializationAssemblies>Off</GenerateSerializationAssemblies>
@@ -150,6 +150,8 @@
     <Compile Include="PopUpGUI\ContractBidWindow.cs" />
     <Compile Include="PopUpGUI\ContractBuilderVisuals.cs" />
     <Compile Include="PopUpGUI\ContractBuilderWindow.cs" />
+    <Compile Include="PopUpGUI\DevTestWindow.cs" />
+    <Compile Include="PopUpGUI\RecoveryHistoryUI.cs" />
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />
     <Compile Include="PopUpGUI\StageRecoveryEditorWindow.cs" />

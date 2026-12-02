@@ -8,6 +8,39 @@ using UnityEngine;
 
 namespace MissionControllerEC
 {
+    internal sealed class LaunchHistoryEntry
+    {
+        public double LaunchUt;
+        public string CraftName = string.Empty;
+        public string LaunchSite = "LaunchPad";
+        public double UtSeconds;
+        public double LaunchCost;
+    }
+
+    internal sealed class RecoveryHistoryEntry
+    {
+        public double LaunchUt;
+        public string CraftName = string.Empty;
+        public string StageName = string.Empty;
+        public int UnitCount = 1;
+        public double UtSeconds;
+        public string Method = "Lost"; // Powered | Parachute | Lost
+        public bool IsOrbital;
+        public bool Recovered;
+        public double DistanceKm;
+        public double GrossValue;
+        public double TransportFee;
+        public double ManpowerFee;
+        public double CleanupFee;
+        public double RefurbFee;
+        public double ThermalFee;
+        public int ThermalPct;
+        public bool IsThermallyShielded;
+        public double TotalFees;
+        public double NetRefund;
+        public string Reason = string.Empty;
+    }
+
     internal enum RecoveryMethod
     {
         None = 0,
@@ -152,6 +185,7 @@ namespace MissionControllerEC
         private static readonly HashSet<Guid> IgnoredVesselIds = new HashSet<Guid>();
         private static readonly HashSet<Guid> ProcessedVesselIds = new HashSet<Guid>();
         private static readonly HashSet<Guid> ExplodedVesselIds = new HashSet<Guid>();
+        private static readonly HashSet<Guid> SessionCreatedVesselIds = new HashSet<Guid>();
         private static readonly List<DebrisExplosionRecord> RecentDebrisExplosions = new List<DebrisExplosionRecord>();
 
         private static readonly string[] ParachuteRequiredTechs = { "start", "survivability" };
@@ -168,6 +202,223 @@ namespace MissionControllerEC
             "specializedControl"
         };
 
+        private const int MaxHistoryEntries = 150;
+        private static readonly List<RecoveryHistoryEntry> HistoryEntries = new List<RecoveryHistoryEntry>();
+        private static readonly List<LaunchHistoryEntry> LaunchEntries = new List<LaunchHistoryEntry>();
+
+        internal static IReadOnlyList<RecoveryHistoryEntry> History => HistoryEntries;
+        internal static IReadOnlyList<LaunchHistoryEntry> Launches => LaunchEntries;
+
+        internal static void ClearHistory()
+        {
+            HistoryEntries.Clear();
+            LaunchEntries.Clear();
+        }
+
+        // MC3-REVIEW: Record each vessel launch (via GameEvents.onLaunch) so stage recoveries link back to their launch cost.
+        internal static void RecordLaunch(Vessel vessel)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null)
+                return;
+
+            double launchUt = vessel.launchTime > 0 ? vessel.launchTime : Planetarium.GetUniversalTime();
+            for (int i = 0; i < LaunchEntries.Count; i++)
+            {
+                if (Math.Abs(LaunchEntries[i].LaunchUt - launchUt) < 0.01)
+                    return;
+            }
+
+            double totalCost = 0.0;
+            if (vessel.Parts != null && vessel.Parts.Count > 0)
+            {
+                for (int i = 0; i < vessel.Parts.Count; i++)
+                {
+                    Part p = vessel.Parts[i];
+                    if (p == null || p.partInfo == null) continue;
+                    double partCost = Math.Max(0f, p.partInfo.cost + p.GetModuleCosts(p.partInfo.cost, ModifierStagingSituation.CURRENT));
+                    double resCost = 0.0;
+                    if (p.Resources != null)
+                    {
+                        for (int r = 0; r < p.Resources.Count; r++)
+                        {
+                            PartResource pr = p.Resources[r];
+                            if (pr != null && pr.info != null)
+                                resCost += pr.amount * pr.info.unitCost;
+                        }
+                    }
+                    totalCost += partCost + Math.Max(0.0, resCost);
+                }
+            }
+            else if (vessel.protoVessel != null && vessel.protoVessel.protoPartSnapshots != null)
+            {
+                for (int i = 0; i < vessel.protoVessel.protoPartSnapshots.Count; i++)
+                {
+                    ProtoPartSnapshot pps = vessel.protoVessel.protoPartSnapshots[i];
+                    if (pps == null || pps.partInfo == null) continue;
+                    float dry, fuel;
+                    ShipConstruction.GetPartCosts(pps, pps.partInfo, out dry, out fuel);
+                    totalCost += Math.Max(0f, dry) + Math.Max(0f, fuel);
+                }
+            }
+
+            string site = !string.IsNullOrEmpty(FlightDriver.LaunchSiteName) ? FlightDriver.LaunchSiteName : "LaunchPad";
+            LaunchEntries.Insert(0, new LaunchHistoryEntry
+            {
+                LaunchUt = launchUt,
+                CraftName = !string.IsNullOrEmpty(vessel.vesselName) ? vessel.vesselName : "Unnamed Vessel",
+                LaunchSite = site,
+                UtSeconds = Planetarium.GetUniversalTime(),
+                LaunchCost = Math.Round(totalCost)
+            });
+
+            if (LaunchEntries.Count > MaxHistoryEntries)
+                LaunchEntries.RemoveRange(MaxHistoryEntries, LaunchEntries.Count - MaxHistoryEntries);
+        }
+
+        // MC3-REVIEW: Persist recovery ledger in Career ScenarioModule (capped at 150 entries) so reverts roll back automatically.
+        internal static void SaveHistory(ConfigNode rootNode)
+        {
+            if (rootNode == null) return;
+            ConfigNode listNode = rootNode.AddNode("MCE_RECOVERY_HISTORY");
+            for (int i = 0; i < LaunchEntries.Count; i++)
+            {
+                LaunchHistoryEntry l = LaunchEntries[i];
+                if (l == null) continue;
+                ConfigNode ln = listNode.AddNode("LAUNCH");
+                ln.AddValue("launchUt", l.LaunchUt);
+                ln.AddValue("craft", l.CraftName ?? string.Empty);
+                ln.AddValue("site", l.LaunchSite ?? "LaunchPad");
+                ln.AddValue("ut", l.UtSeconds);
+                ln.AddValue("cost", l.LaunchCost);
+            }
+            for (int i = 0; i < HistoryEntries.Count; i++)
+            {
+                RecoveryHistoryEntry e = HistoryEntries[i];
+                if (e == null) continue;
+                ConfigNode n = listNode.AddNode("ENTRY");
+                n.AddValue("launchUt", e.LaunchUt);
+                n.AddValue("craft", e.CraftName ?? string.Empty);
+                n.AddValue("stage", e.StageName ?? string.Empty);
+                n.AddValue("units", e.UnitCount);
+                n.AddValue("ut", e.UtSeconds);
+                n.AddValue("method", e.Method ?? "Lost");
+                n.AddValue("orbital", e.IsOrbital);
+                n.AddValue("recovered", e.Recovered);
+                n.AddValue("dist", e.DistanceKm);
+                n.AddValue("gross", e.GrossValue);
+                n.AddValue("transport", e.TransportFee);
+                n.AddValue("manpower", e.ManpowerFee);
+                n.AddValue("cleanup", e.CleanupFee);
+                n.AddValue("refurb", e.RefurbFee);
+                n.AddValue("thermal", e.ThermalFee);
+                n.AddValue("thermalPct", e.ThermalPct);
+                n.AddValue("tps", e.IsThermallyShielded);
+                n.AddValue("totalFees", e.TotalFees);
+                n.AddValue("net", e.NetRefund);
+                n.AddValue("reason", e.Reason ?? string.Empty);
+            }
+        }
+
+        internal static void LoadHistory(ConfigNode rootNode)
+        {
+            HistoryEntries.Clear();
+            LaunchEntries.Clear();
+            if (rootNode == null) return;
+            ConfigNode listNode = rootNode.GetNode("MCE_RECOVERY_HISTORY");
+            if (listNode == null) return;
+
+            ConfigNode[] launchNodes = listNode.GetNodes("LAUNCH");
+            for (int i = 0; i < launchNodes.Length && LaunchEntries.Count < MaxHistoryEntries; i++)
+            {
+                ConfigNode ln = launchNodes[i];
+                LaunchHistoryEntry l = new LaunchHistoryEntry();
+                double d;
+                if (ln.HasValue("launchUt") && double.TryParse(ln.GetValue("launchUt"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) l.LaunchUt = d;
+                if (ln.HasValue("craft")) l.CraftName = ln.GetValue("craft");
+                if (ln.HasValue("site")) l.LaunchSite = ln.GetValue("site");
+                if (ln.HasValue("ut") && double.TryParse(ln.GetValue("ut"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) l.UtSeconds = d;
+                if (ln.HasValue("cost") && double.TryParse(ln.GetValue("cost"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) l.LaunchCost = d;
+                LaunchEntries.Add(l);
+            }
+
+            ConfigNode[] nodes = listNode.GetNodes("ENTRY");
+            for (int i = 0; i < nodes.Length && HistoryEntries.Count < MaxHistoryEntries; i++)
+            {
+                ConfigNode n = nodes[i];
+                RecoveryHistoryEntry e = new RecoveryHistoryEntry();
+                double d;
+                if (n.HasValue("launchUt") && double.TryParse(n.GetValue("launchUt"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.LaunchUt = d;
+                if (n.HasValue("craft")) e.CraftName = n.GetValue("craft");
+                if (n.HasValue("stage")) e.StageName = n.GetValue("stage");
+                int units; if (n.HasValue("units") && int.TryParse(n.GetValue("units"), out units)) e.UnitCount = Math.Max(1, units);
+                if (n.HasValue("ut") && double.TryParse(n.GetValue("ut"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.UtSeconds = d;
+                if (n.HasValue("method")) e.Method = n.GetValue("method");
+                bool b;
+                if (n.HasValue("orbital") && bool.TryParse(n.GetValue("orbital"), out b)) e.IsOrbital = b;
+                if (n.HasValue("recovered") && bool.TryParse(n.GetValue("recovered"), out b)) e.Recovered = b;
+                if (n.HasValue("dist") && double.TryParse(n.GetValue("dist"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.DistanceKm = d;
+                if (n.HasValue("gross") && double.TryParse(n.GetValue("gross"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.GrossValue = d;
+                if (n.HasValue("transport") && double.TryParse(n.GetValue("transport"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.TransportFee = d;
+                if (n.HasValue("manpower") && double.TryParse(n.GetValue("manpower"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.ManpowerFee = d;
+                if (n.HasValue("cleanup") && double.TryParse(n.GetValue("cleanup"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.CleanupFee = d;
+                if (n.HasValue("refurb") && double.TryParse(n.GetValue("refurb"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.RefurbFee = d;
+                if (n.HasValue("thermal") && double.TryParse(n.GetValue("thermal"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.ThermalFee = d;
+                int tp; if (n.HasValue("thermalPct") && int.TryParse(n.GetValue("thermalPct"), out tp)) e.ThermalPct = tp;
+                if (n.HasValue("tps") && bool.TryParse(n.GetValue("tps"), out b)) e.IsThermallyShielded = b;
+                if (n.HasValue("totalFees") && double.TryParse(n.GetValue("totalFees"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.TotalFees = d;
+                if (n.HasValue("net") && double.TryParse(n.GetValue("net"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.NetRefund = d;
+                if (n.HasValue("reason")) e.Reason = n.GetValue("reason");
+                HistoryEntries.Add(e);
+            }
+        }
+
+        private static void RecordHistory(StageRecoveryAssessment eval, double launchUt, bool succeeded, double netDelta, bool unrecoverable)
+        {
+            if (eval == null || eval.Snapshot == null)
+                return;
+
+            StageSnapshot snap = eval.Snapshot;
+            string activeCraft = (FlightGlobals.ActiveVessel != null && !string.IsNullOrEmpty(FlightGlobals.ActiveVessel.vesselName))
+                ? FlightGlobals.ActiveVessel.vesselName
+                : snap.StageLabel;
+
+            string method = !succeeded || unrecoverable
+                ? "Lost"
+                : (eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Powered" : "Parachute");
+
+            string reason = unrecoverable
+                ? eval.StatusReason
+                : (!succeeded ? string.Format("Reliability roll failed ({0:0.#}%)", eval.ActiveReliabilityPct) : eval.MethodLabel);
+
+            RecoveryHistoryEntry entry = new RecoveryHistoryEntry
+            {
+                LaunchUt = launchUt,
+                CraftName = activeCraft,
+                StageName = snap.StageLabel,
+                UnitCount = Math.Max(1, snap.UnitCount),
+                UtSeconds = Planetarium.GetUniversalTime(),
+                Method = method,
+                IsOrbital = snap.IsOrbitalReentry,
+                Recovered = succeeded && !unrecoverable,
+                DistanceKm = snap.DistanceFromKscKm,
+                GrossValue = snap.GrossValue,
+                TransportFee = eval.RecoveryTransportFee,
+                ManpowerFee = eval.ManpowerFee,
+                CleanupFee = succeeded ? eval.CleanupAndSafetyFee : eval.FailureCleanupFee,
+                RefurbFee = eval.RefurbishmentFee,
+                ThermalFee = eval.ThermalDamageFee,
+                ThermalPct = eval.ThermalDamagePercent,
+                IsThermallyShielded = eval.IsThermallyShielded,
+                TotalFees = (succeeded && !unrecoverable) ? eval.TotalCharges : (netDelta < 0 ? -netDelta : 0.0),
+                NetRefund = netDelta,
+                Reason = reason ?? string.Empty
+            };
+
+            HistoryEntries.Insert(0, entry);
+            if (HistoryEntries.Count > MaxHistoryEntries)
+                HistoryEntries.RemoveRange(MaxHistoryEntries, HistoryEntries.Count - MaxHistoryEntries);
+        }
+
         internal static void MarkVesselIgnored(Vessel vessel)
         {
             if (vessel != null)
@@ -179,6 +430,7 @@ namespace MissionControllerEC
             IgnoredVesselIds.Clear();
             ProcessedVesselIds.Clear();
             ExplodedVesselIds.Clear();
+            SessionCreatedVesselIds.Clear();
             RecentDebrisExplosions.Clear();
         }
 
@@ -186,6 +438,30 @@ namespace MissionControllerEC
         {
             float cutoff = Time.realtimeSinceStartup - ExplosionWindowSeconds;
             RecentDebrisExplosions.RemoveAll(e => e.Realtime < cutoff);
+        }
+
+        private static bool IsStagingHardwarePart(Part part)
+        {
+            if (part == null) return false;
+            return part.FindModuleImplementing<ModuleDecouple>() != null
+                || part.FindModuleImplementing<ModuleAnchoredDecoupler>() != null
+                || part.FindModuleImplementing<ModuleProceduralFairing>() != null
+                || part.FindModuleImplementing<LaunchClamp>() != null;
+        }
+
+        private static bool HasIntactGuidanceAndEngine(Vessel v)
+        {
+            if (v == null || v.parts == null) return false;
+            bool hasCmd = false, hasEng = false;
+            for (int i = 0; i < v.parts.Count; i++)
+            {
+                Part p = v.parts[i];
+                if (p == null) continue;
+                if (!hasCmd && p.FindModuleImplementing<ModuleCommand>() != null) hasCmd = true;
+                if (!hasEng && p.FindModuleImplementing<ModuleEngines>() != null) hasEng = true;
+                if (hasCmd && hasEng) return true;
+            }
+            return false;
         }
 
         internal static void OnPartDied(Part part)
@@ -199,8 +475,13 @@ namespace MissionControllerEC
             if (!src.loaded || src == FlightGlobals.ActiveVessel || src.GetCrewCount() > 0)
                 return;
 
+            // MC3-REVIEW: Staging decouplers/fairings overheating in upper-stage exhaust must not poison intact boosters.
+            if (IsStagingHardwarePart(part))
+                return;
+
             Vector3d explosionPos = part.transform != null ? (Vector3d)part.transform.position : src.GetWorldPos3D();
-            ExplodedVesselIds.Add(src.id);
+            if (!HasIntactGuidanceAndEngine(src))
+                ExplodedVesselIds.Add(src.id);
 
             PruneExpiredExplosions();
             RecentDebrisExplosions.Add(new DebrisExplosionRecord
@@ -209,7 +490,8 @@ namespace MissionControllerEC
                 Realtime = Time.realtimeSinceStartup
             });
 
-            // Also mark any colliding neighboring booster / newly split debris fragments within 150 m.
+            // Also mark any colliding neighboring booster / newly split debris fragments within 150 m
+            // (skip intact probe+engine boosters).
             if (FlightGlobals.Vessels != null)
             {
                 double maxDistSq = ExplosionProximityRadiusMeters * ExplosionProximityRadiusMeters;
@@ -217,6 +499,8 @@ namespace MissionControllerEC
                 {
                     Vessel v = FlightGlobals.Vessels[i];
                     if (v == null || v == FlightGlobals.ActiveVessel || !v.loaded || v.GetCrewCount() > 0)
+                        continue;
+                    if (HasIntactGuidanceAndEngine(v))
                         continue;
 
                     Vector3d delta = v.GetWorldPos3D() - explosionPos;
@@ -230,6 +514,8 @@ namespace MissionControllerEC
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null || vessel == FlightGlobals.ActiveVessel || vessel.GetCrewCount() > 0)
                 return;
+
+            SessionCreatedVesselIds.Add(vessel.id);
 
             PruneExpiredExplosions();
             if (RecentDebrisExplosions.Count == 0)
@@ -996,11 +1282,19 @@ namespace MissionControllerEC
             if (vessel == FlightGlobals.ActiveVessel)
                 return;
 
-            if (ExplodedVesselIds.Contains(vessel.id) || IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
+            if (ExplodedVesselIds.Contains(vessel.id))
+            {
+                Debug.Log("[MCE StageRecovery] Skipped (exploded): " + vessel.vesselName);
+                return;
+            }
+            if (IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
                 return;
 
             if (vessel.loaded || vessel.GetCrewCount() > 0)
+            {
+                Debug.Log("[MCE StageRecovery] Skipped (loaded=" + vessel.loaded + ", crew=" + vessel.GetCrewCount() + "): " + vessel.vesselName);
                 return;
+            }
 
             // Never process vessels/launch-clamps sitting on the pad, ground, or water.
             if (vessel.LandedOrSplashed || vessel.situation == Vessel.Situations.PRELAUNCH)
@@ -1015,26 +1309,101 @@ namespace MissionControllerEC
                 return;
 
             if (vessel.altitude <= 0 || vessel.altitude > vessel.mainBody.atmosphereDepth)
+            {
+                Debug.Log("[MCE StageRecovery] Skipped (alt=" + vessel.altitude.ToString("0") + "): " + vessel.vesselName);
+                return;
+            }
+
+            EvaluateAndApplyRecovery(vessel, settings);
+        }
+
+        // MC3-REVIEW: Process unrecovered suborbital/reentry stages on Kerbin when leaving Flight for Space Center/Tracking Station
+        // so falling boosters don't vanish unpaid before hitting KSP's ~23 km atmospheric deletion altitude.
+        internal static void ProcessSuborbitalStagesOnSceneExit()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.Vessels == null)
                 return;
 
+            MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
+            if (settings == null || !settings.StageRecoveryEnabled)
+                return;
+
+            if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER && HighLogic.CurrentGame.Mode != Game.Modes.SCIENCE_SANDBOX)
+                return;
+
+            CelestialBody homeBody = Planetarium.fetch != null ? Planetarium.fetch.Home : FlightGlobals.GetHomeBody();
+            if (homeBody == null || !homeBody.atmosphere)
+                return;
+
+            List<Vessel> candidates = new List<Vessel>(FlightGlobals.Vessels);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Vessel v = candidates[i];
+                if (v == null || v == FlightGlobals.ActiveVessel || v.GetCrewCount() > 0)
+                    continue;
+
+                // MC3-REVIEW: Only recover suborbital stages separated during THIS flight session,
+                // never pre-existing debris/satellites already in the save file.
+                if (!SessionCreatedVesselIds.Contains(v.id))
+                    continue;
+
+                if (v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH)
+                    continue;
+
+                if (v.vesselType == VesselType.Flag ||
+                    v.vesselType == VesselType.SpaceObject ||
+                    v.vesselType == VesselType.Unknown)
+                    continue;
+
+                if (v.mainBody == null || v.mainBody != homeBody)
+                    continue;
+
+                if (v.orbit == null || v.orbit.PeA >= v.mainBody.atmosphereDepth)
+                    continue;
+
+                if (ExplodedVesselIds.Contains(v.id) || IgnoredVesselIds.Contains(v.id) || !ProcessedVesselIds.Add(v.id))
+                    continue;
+
+                if (v.loaded)
+                    v.BackupVessel();
+
+                IgnoredVesselIds.Add(v.id);
+                if (EvaluateAndApplyRecovery(v, settings))
+                    v.Die();
+            }
+        }
+
+        private static bool EvaluateAndApplyRecovery(Vessel vessel, MCE_IntergratedSettings3 settings)
+        {
             StageSnapshot snap = BuildFlightSnapshot(vessel);
             if (snap == null || snap.PartCount == 0 || snap.GrossValue < 200)
-                return;
+            {
+                Debug.Log("[MCE StageRecovery] Skipped (low value/empty): " + vessel.vesselName);
+                return false;
+            }
 
             // Ignore detached bare nosecones/parachutes/decoupler wreckage without any engine, fuel tank, or probe core.
             if (snap.TotalEngineCount == 0 && !snap.HasProbeCore && !snap.HasFuelTank)
-                return;
+            {
+                Debug.Log("[MCE StageRecovery] Skipped (bare fragment): " + vessel.vesselName);
+                return false;
+            }
 
             StageRecoveryProgression prog = GetProgressionStatus();
             double gravity = Math.Max(0.1, vessel.mainBody.GeeASL * KerbinSurfaceGravity);
             StageRecoveryAssessment eval = AnalyzeSnapshot(snap, prog, gravity);
+            Debug.Log(string.Format("[MCE StageRecovery] Evaluated {0}: method={1}, rel={2:0.#}%, net=${3:N0}, reason={4}",
+                snap.StageLabel, eval.MethodLabel, eval.ActiveReliabilityPct, eval.EstimatedNetRecovery, eval.StatusReason));
 
             bool hasAttemptHardware = snap.ParachuteCount > 0 || (snap.ControllableEngineCount > 0 && snap.HasProbeCore);
             if (eval.SelectedMethod == RecoveryMethod.None)
             {
                 if (settings.StageRecoveryReportUnrecoverable || hasAttemptHardware)
+                {
+                    RecordHistory(eval, vessel.launchTime, false, 0.0, true);
                     SendRecoveryMail(eval, false, 0.0, true);
-                return;
+                }
+                return true;
             }
 
             double roll = SaveInfo.rnd.NextDouble() * 100.0;
@@ -1064,7 +1433,9 @@ namespace MissionControllerEC
                     ScreenMessageStyle.UPPER_CENTER);
             }
 
+            RecordHistory(eval, vessel.launchTime, succeeded, netDelta, false);
             SendRecoveryMail(eval, succeeded, netDelta, false);
+            return true;
         }
 
         private static StageSnapshot BuildFlightSnapshot(Vessel vessel)
@@ -1288,6 +1659,7 @@ namespace MissionControllerEC
                     ScreenMessageStyle.UPPER_CENTER);
             }
 
+            RecordHistory(eval, vessel.launchTime, succeeded, netDelta, false);
             SendRecoveryMail(eval, succeeded, netDelta, false);
             vessel.Die();
         }
