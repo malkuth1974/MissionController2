@@ -56,7 +56,7 @@ namespace MissionControllerEC
 
         private ToolbarControl toolbarButton;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
-        private readonly Settings settings = new Settings("Config.cfg");
+        private readonly Settings settings = new Settings("../Config.cfg");
         private readonly List<SupplyVesselList> vessels = new List<SupplyVesselList>();
         private readonly Dictionary<string, VesselTelemetry> vesselTelemetry = new Dictionary<string, VesselTelemetry>(StringComparer.Ordinal);
         private int selectedVesselIndex;

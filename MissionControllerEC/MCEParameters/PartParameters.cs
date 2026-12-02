@@ -116,6 +116,7 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref partName2, "Error Defaults Loaded", partName2, "partname2");
             Tools.ContractLoadCheck(node, ref maxPartCount, 1, maxPartCount, "maxcount");
             Tools.ContractLoadCheck(node, ref requireOrbit, false, requireOrbit, "requireorbit");
+            Tools.ContractLoadCheck(node, ref disableRecheck, false, disableRecheck, "disablerecheck");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -124,6 +125,7 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("partname2", partName2);
             node.AddValue("maxcount", maxPartCount);
             node.AddValue("requireorbit", requireOrbit);
+            node.AddValue("disablerecheck", disableRecheck);
         }
 
         public void CheckPartGoal(Vessel vessel)

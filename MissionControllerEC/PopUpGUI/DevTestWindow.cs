@@ -398,10 +398,46 @@ namespace MissionControllerEC.PopUpGUI
         private static List<Waypoint> GetContractWaypoints(Contract c)
         {
             List<Waypoint> list = new List<Waypoint>();
-            if (WaypointManager.Instance() == null) return list;
-            foreach (Waypoint wp in WaypointManager.Instance().Waypoints)
-                if (wp != null && wp.contractReference == c) list.Add(wp);
+            if (WaypointManager.Instance() != null)
+            {
+                foreach (Waypoint wp in WaypointManager.Instance().Waypoints)
+                    if (wp != null && wp.contractReference == c) list.Add(wp);
+            }
+            if (list.Count == 0 && c != null)
+            {
+                for (int i = 0; i < c.ParameterCount; i++)
+                    ScanWaypoints(c.GetParameter(i), list);
+            }
             return list;
+        }
+
+        private static void ScanWaypoints(ContractParameter p, List<Waypoint> list)
+        {
+            if (p == null) return;
+            Waypoint wp = GetField<Waypoint>(p, "wp");
+            if (wp != null && !string.IsNullOrEmpty(wp.celestialName) && !list.Contains(wp))
+            {
+                list.Add(wp);
+            }
+            else
+            {
+                CelestialBody tb = GetField<CelestialBody>(p, "targetBody");
+                double lat = GetField<double>(p, "SavedLat");
+                double lon = GetField<double>(p, "SavedLong");
+                if (tb != null && (lat != 0.0 || lon != 0.0))
+                {
+                    string name = GetField<string>(p, "LandingName") ?? GetField<string>(p, "GroundWaypointName") ?? "Target";
+                    list.Add(new Waypoint
+                    {
+                        celestialName = tb.name,
+                        latitude = lat,
+                        longitude = lon,
+                        name = name
+                    });
+                }
+            }
+            for (int i = 0; i < p.ParameterCount; i++)
+                ScanWaypoints(p.GetParameter(i), list);
         }
 
         private static T GetField<T>(object o, string name)

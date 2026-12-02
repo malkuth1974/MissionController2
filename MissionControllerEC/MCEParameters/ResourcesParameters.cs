@@ -72,6 +72,7 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref targetName, "Error Defaults Loaded", targetName, "targetname");
             Tools.ContractLoadCheck(node, ref ResourceAmount, 1.0f, ResourceAmount, "resourceamount");
             Tools.ContractLoadCheck(node, ref contractTitle, "Error Defaults Loaded", contractTitle, "contracttitle");
+            Tools.ContractLoadCheck(node, ref disableRecheck, false, disableRecheck, "disablerecheck");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -79,6 +80,7 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("targetname", targetName);
             node.AddValue("resourceamount", ResourceAmount);
             node.AddValue("contracttitle", contractTitle);
+            node.AddValue("disablerecheck", disableRecheck);
         }
 
         private void OnResourceCheck(Vessel v)
@@ -276,7 +278,7 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
                 ResourceCheck(FlightGlobals.ActiveVessel);
             else { }
         }
@@ -285,6 +287,7 @@ namespace MissionControllerEC.MCEParameters
         {
             Tools.ContractLoadCheck(node,ref targetName, "Error Defaults Loaded", targetName, "targetname");
             Tools.ContractLoadCheck(node, ref RsAmount, 1.0f, RsAmount, "mintons");
+            Tools.ContractLoadCheck(node, ref DisableReset, false, DisableReset, "disablereset");
 
         }
         protected override void OnSave(ConfigNode node)
@@ -292,6 +295,7 @@ namespace MissionControllerEC.MCEParameters
 
             node.AddValue("targetname", targetName);
             node.AddValue("mintons", RsAmount);
+            node.AddValue("disablereset", DisableReset);
 
         }
 

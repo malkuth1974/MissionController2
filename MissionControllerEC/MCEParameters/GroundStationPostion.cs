@@ -207,6 +207,7 @@ namespace MissionControllerEC.MCEParameters
                     wp.altitude = 0;
                     wp.isOnSurface = true;
                     wp.isNavigatable = true;
+                    wp.contractReference = this.Root;
                     FinePrint.WaypointManager.AddWaypoint(wp);
                     submittedWaypoint = true;
                 }
@@ -237,6 +238,7 @@ namespace MissionControllerEC.MCEParameters
                             wp.altitude = 0;
                             wp.isOnSurface = true;
                             wp.isNavigatable = true;
+                            wp.contractReference = this.Root;
                             FinePrint.WaypointManager.AddWaypoint(wp);
                             submittedWaypoint = true;
                         }
@@ -301,6 +303,7 @@ namespace MissionControllerEC.MCEParameters
                 wp.altitude = 0;
                 wp.isOnSurface = true;
                 wp.isNavigatable = true;
+                wp.contractReference = root;
                 FinePrint.WaypointManager.AddWaypoint(wp);
                 submitted = true;
             }
