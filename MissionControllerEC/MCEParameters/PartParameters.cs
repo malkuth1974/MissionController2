@@ -674,6 +674,25 @@ namespace MissionControllerEC.MCEParameters
             }
             else { }
         }
+
+        internal void TickNonFlight()
+        {
+            if (!setTime && savedTime > 0 && !KACWrapper.APIReady)
+            {
+                diff = Planetarium.GetUniversalTime() - savedTime;
+                if (diff >= missionTime)
+                {
+                    ContractTimerUI.Complete(this, "Orbital Ionization Scan Complete!");
+                    base.SetComplete();
+                    Log.Info("Time Completed");
+                }
+                else
+                {
+                    ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, false);
+                }
+            }
+        }
+
         public void flightReady()
         {
             base.SetIncomplete();
@@ -810,6 +829,25 @@ namespace MissionControllerEC.MCEParameters
             }
             else { }
         }
+
+        internal void TickNonFlight()
+        {
+            if (!setTime && savedTime > 0 && !KACWrapper.APIReady)
+            {
+                diff = Planetarium.GetUniversalTime() - savedTime;
+                if (diff >= missionTime)
+                {
+                    ContractTimerUI.Complete(this, "Surface Research Scan Complete!");
+                    base.SetComplete();
+                    Log.Info("Time Completed");
+                }
+                else
+                {
+                    ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, false);
+                }
+            }
+        }
+
         public void contractSetTime()
         {
             savedTime = Planetarium.GetUniversalTime();

@@ -209,8 +209,8 @@ namespace MissionControllerEC.MCEContracts
                 TabLabel = "Landing / Orbit",
                 DisplayTitle = "Landing / Orbit Expedition",
                 ContractType = typeof(CustomLandingOrbit),
-                RequiredTechId = "start",
-                TechWarning = "Requires 'Start' tech node.",
+                RequiredTechId = "survivability",
+                TechWarning = "Requires 'Survivability' tech node.",
                 IsPending = () => SaveInfo.OrbitLandingOn,
                 SetPending = v => SaveInfo.OrbitLandingOn = v,
                 EnsureDefaults = SaveInfo.EnsureLandingOrbitDefaults,
@@ -219,6 +219,10 @@ namespace MissionControllerEC.MCEContracts
                 {
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.LandingOrbitIDX);
                     int tourists = SaveInfo.OrbitAllowCivs ? SaveInfo.LandingOrbitCivilians : 0;
+                    bool isHomeLanding = !SaveInfo.IsOrbitOrLanding && body != null && Planetarium.fetch != null && body.Equals(Planetarium.fetch.Home);
+                    string bonusLine = isHomeLanding
+                        ? "\n• Optional Flight Bonuses: Suborbital (+$4k+), Orbit (+$10k+), High Orbit >250 km (+$22k+) scaled by tourists"
+                        : "";
                     return new CustomContractPreview
                     {
                         PlayerTitle = SaveInfo.LandingOrbitName,
@@ -231,11 +235,12 @@ namespace MissionControllerEC.MCEContracts
                         Summary = string.Format(
                             "• {0} {1} with {2} crew{3}\n" +
                             "• Zero Kerbal deaths permitted\n" +
-                            "• Base mission pays 0 Sci; Science Grants & PR Bids can add bonus Science or Rep",
+                            "• Base mission pays 0 Sci; Science Grants & PR Bids can add bonus Science or Rep{4}",
                             SaveInfo.IsOrbitOrLanding ? "Enter orbit around" : "Land safely on",
                             body != null ? body.bodyName : "Target",
                             SaveInfo.LandingOrbitCrew,
-                            tourists > 0 ? string.Format(" and {0} tourist(s) (return to Kerbin)", tourists) : ""),
+                            tourists > 0 ? string.Format(" and {0} tourist(s) (return to Kerbin)", tourists) : "",
+                            bonusLine),
                         IsValid = SaveInfo.LandingOrbitValid,
                         InvalidReason = "Enter a contract title and description."
                     };
@@ -249,8 +254,8 @@ namespace MissionControllerEC.MCEContracts
                 TabLabel = "Space Station",
                 DisplayTitle = "Build Space Station",
                 ContractType = typeof(CustomBuildStation),
-                RequiredTechId = "start",
-                TechWarning = "Requires 'Start' tech node.",
+                RequiredTechId = "spaceExploration",
+                TechWarning = "Requires 'Space Exploration' tech node.",
                 IsPending = () => SaveInfo.BuildSpaceStationOn,
                 SetPending = v => SaveInfo.BuildSpaceStationOn = v,
                 EnsureDefaults = SaveInfo.EnsureBuildSpaceStationDefaults,

@@ -1,74 +1,39 @@
-
 @echo off
+setlocal
+pushd "%~dp0"
 
-rem Put the following text into the Post-build event command line:
-rem without the "rem":
+set "TARGET_DIR=%~1"
+set "TARGET_FILE=%~2"
+if "%TARGET_DIR%"=="" set "TARGET_DIR=%~dp0MissionControllerEC\bin\release\"
+if "%TARGET_FILE%"=="" set "TARGET_FILE=MissionControllerEC.dll"
 
-rem start /D D:\Users\jbb\github\IFI-Life-Support /WAIT deploy.bat  $(TargetDir) $(TargetFileName)
-rem 
-rem if $(ConfigurationName) == Release (
-rem 
-rem start /D D:\Users\jbb\github\IFI-Life-Support /WAIT buildRelease.bat $(TargetDir) $(TargetFileName)
-rem 
-rem )
+set "GAMEDIR=Missioncontroller"
+set "VERSIONFILE=%GAMEDIR%3.version"
 
+for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$v=(Get-Content '%VERSIONFILE%' -Raw | ConvertFrom-Json).VERSION; if ($v.BUILD -ne 0) { '{0}.{1}.{2}.{3}' -f $v.MAJOR,$v.MINOR,$v.PATCH,$v.BUILD } else { '{0}.{1}.{2}' -f $v.MAJOR,$v.MINOR,$v.PATCH }"`) do set "VERSION=%%V"
 
-rem Set variables here
+if "%VERSION%"=="" set "VERSION=0.0.0.0"
+echo Packaging Missioncontroller-%VERSION%.zip ...
 
-rem H is the destination game folder
-rem GAMEDIR is the name of the mod folder (usually the mod name)
-rem GAMEDATA is the name of the local GameData
-rem VERSIONFILE is the name of the version file, usually the same as GAMEDATA,
-rem    but not always
-rem LICENSE is the license file
-rem README is the readme file
+set "STAGE=%TEMP%\MCE_ReleaseStage_%RANDOM%"
+set "STAGE_MOD=%STAGE%\GameData\%GAMEDIR%"
 
-set GAMEDIR=Missioncontroller
-set GAMEDATA="GameData\"
-set VERSIONFILE=%GAMEDIR%3.version
-set LICENSE=LICENSE.md
-set README=README.md
+if exist "%STAGE%" rmdir /S /Q "%STAGE%"
+mkdir "%STAGE_MOD%"
 
-set RELEASEDIR=d:\Users\jbb\release
-set ZIP="c:\Program Files\7-zip\7z.exe"
+xcopy /Y /S /I "GameData\%GAMEDIR%" "%STAGE_MOD%" >nul
+copy /Y "%TARGET_DIR%%TARGET_FILE%" "%STAGE_MOD%\Plugins\" >nul
+if exist "%STAGE_MOD%\Plugins\MissionControllerEC.pdb" del /F /Q "%STAGE_MOD%\Plugins\MissionControllerEC.pdb"
+copy /Y "%VERSIONFILE%" "%STAGE_MOD%\" >nul
+if exist "LICENSE.md" copy /Y "LICENSE.md" "%STAGE_MOD%\" >nul
+if exist "README.md" copy /Y "README.md" "%STAGE_MOD%\" >nul
 
-rem Copy files to GameData locations
+set "ZIP_PATH=%TARGET_DIR%Missioncontroller-%VERSION%.zip"
+if exist "%ZIP_PATH%" del /F /Q "%ZIP_PATH%"
 
-copy /Y "%1%2" "%GAMEDATA%\%GAMEDIR%\Plugins"
-copy /Y %VERSIONFILE% %GAMEDATA%\%GAMEDIR%
+powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\GameData' -DestinationPath '%ZIP_PATH%' -CompressionLevel Optimal"
+if exist "%STAGE%" rmdir /S /Q "%STAGE%"
 
-if "%LICENSE%" NEQ "" copy /y  %LICENSE% %GAMEDATA%\%GAMEDIR%
-if "%README%" NEQ "" copy /Y %README% %GAMEDATA%\%GAMEDIR%
-
-rem Get Version info
-
-copy %VERSIONFILE% tmp.version
-set VERSIONFILE=tmp.version
-rem The following requires the JQ program, available here: https://stedolan.github.io/jq/download/
-c:\local\jq-win64  ".VERSION.MAJOR" %VERSIONFILE% >tmpfile
-set /P major=<tmpfile
-
-c:\local\jq-win64  ".VERSION.MINOR"  %VERSIONFILE% >tmpfile
-set /P minor=<tmpfile
-
-c:\local\jq-win64  ".VERSION.PATCH"  %VERSIONFILE% >tmpfile
-set /P patch=<tmpfile
-
-c:\local\jq-win64  ".VERSION.BUILD"  %VERSIONFILE% >tmpfile
-set /P build=<tmpfile
-del tmpfile
-del tmp.version
-set VERSION=%major%.%minor%.%patch%
-if "%build%" NEQ "0"  set VERSION=%VERSION%.%build%
-
-echo Version:  %VERSION%
-
-
-rem Build the zip FILE
-cd %GAMEDATA%\..
-
-set FILE="%RELEASEDIR%\%GAMEDIR%-%VERSION%.zip"
-IF EXIST %FILE% del /F %FILE%
-%ZIP% a -tzip %FILE% GameData
-
-pause
+echo Created %ZIP_PATH%
+popd
+endlocal

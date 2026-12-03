@@ -34,6 +34,9 @@ namespace MissionControllerEC.MCEContracts
             set => SaveInfo.BuildSpaceStationOn = value;
         }
 
+        // MC3-REVIEW: Gate Space Station custom contracts behind Space Exploration (first hab/crew module).
+        protected override string RequiredTechNode => "spaceExploration";
+
         protected override string NotificationTitle => ContractPlayerName;
 
         protected override bool GenerateCustom()

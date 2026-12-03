@@ -30,6 +30,9 @@ namespace MissionControllerEC.MCEContracts
             set => SaveInfo.OrbitLandingOn = value;
         }
 
+        // MC3-REVIEW: Gate Landing / Orbit custom contracts behind Survivability (first landing struts).
+        protected override string RequiredTechNode => "survivability";
+
         protected override string NotificationTitle => ContractPlayerName;
 
         protected override bool GenerateCustom()
@@ -99,7 +102,8 @@ namespace MissionControllerEC.MCEContracts
                             this.AddParameter(Kerbaltour);
                             Kerbaltour.AddParameter(new FinePrint.Contracts.Parameters.KerbalDestinationParameter(targetBody, FlightLog.EntryType.Land, name));
                             Kerbaltour.SetFunds(Tools.FloatRandomNumber(8000, 18500), targetBody);
-                            Kerbaltour.AddParameter(new LandOnBody(Planetarium.fetch.Home));
+                            if (Planetarium.fetch == null || !targetBody.Equals(Planetarium.fetch.Home))
+                                Kerbaltour.AddParameter(new LandOnBody(Planetarium.fetch.Home));
                             test++;
                         }
                     }
@@ -111,9 +115,47 @@ namespace MissionControllerEC.MCEContracts
             base.SetExpiry(15f, 40f);
             base.SetDeadlineYears(700, targetBody);
             base.SetReputation(15f, 30f, targetBody);
-            base.SetFunds(10000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 62000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, 62000 * HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult, targetBody);
+            float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            base.SetFunds(10000 * payMult, 62000 * payMult, 62000 * payMult, targetBody);
+
+            // MC3-REVIEW: Optional Suborbital / Orbit / Deep Space bonus tiers for Kerbin Surface Landing missions.
+            if (!SaveInfo.IsOrbitOrLanding && Planetarium.fetch != null && targetBody.Equals(Planetarium.fetch.Home))
+            {
+                float seatScale = 1f + (touristCount * 0.5f);
+                ContractParameter subBonus = this.AddParameter(new KerbinFlightBonusGoal(KerbinFlightBonusTier.Suborbital));
+                subBonus.Optional = true;
+                subBonus.SetFunds(4000f * seatScale * payMult, targetBody);
+                subBonus.SetReputation(2f, targetBody);
+
+                ContractParameter orbBonus = this.AddParameter(new KerbinFlightBonusGoal(KerbinFlightBonusTier.Orbit));
+                orbBonus.Optional = true;
+                orbBonus.SetFunds(10000f * seatScale * payMult, targetBody);
+                orbBonus.SetReputation(5f, targetBody);
+
+                ContractParameter deepBonus = this.AddParameter(new KerbinFlightBonusGoal(KerbinFlightBonusTier.DeepSpace));
+                deepBonus.Optional = true;
+                deepBonus.SetFunds(22000f * seatScale * payMult, targetBody);
+                deepBonus.SetReputation(10f, targetBody);
+            }
 
             return true;
+        }
+
+        // MC3-REVIEW: Ensure contract completes as soon as all non-optional parameters are Complete
+        // (e.g. when KerbalTourParameter completes during VesselRecovery in Space Center with Optional bonuses still incomplete).
+        protected override void OnParameterStateChange(ContractParameter p)
+        {
+            base.OnParameterStateChange(p);
+            if (this.ContractState != State.Active)
+                return;
+
+            for (int i = 0; i < this.ParameterCount; i++)
+            {
+                ContractParameter cp = this.GetParameter(i);
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete)
+                    return;
+            }
+            this.Complete();
         }
 
         protected override void OnCustomAccepted()
@@ -164,7 +206,59 @@ namespace MissionControllerEC.MCEContracts
         protected override string GetCustomCompletedMessage()
         {
             Tools.CivilianGoHome();
-            return Localizer.Format("#autoLOC_MCE2_Custom_Land_Orbit_Contract_ContractCompleted_Victory");
+
+            string sponsor = agent != null && !string.IsNullOrEmpty(agent.Title)
+                ? agent.Title
+                : (agent != null && !string.IsNullOrEmpty(agent.Name) ? agent.Name : "Mission Control");
+            string bodyName = targetBody != null ? targetBody.bodyName : "the target";
+
+            int highestBonus = -1;
+            foreach (ContractParameter p in this.AllParameters)
+            {
+                if (p is KerbinFlightBonusGoal bonus && bonus.State == ParameterState.Complete)
+                    highestBonus = Math.Max(highestBonus, bonus.TierValue);
+            }
+
+            string header = string.Format("{0} thanks you and your crew for a successful expedition to {1}!", sponsor, bodyName);
+            string extra;
+            if (touristCount > 0)
+            {
+                switch (highestBonus)
+                {
+                    case (int)KerbinFlightBonusTier.DeepSpace:
+                        extra = "\"We could see the entire curve of " + bodyName + " from High Orbit—worth every single fund!\" — Your VIP passengers";
+                        break;
+                    case (int)KerbinFlightBonusTier.Orbit:
+                        extra = "\"Floating weightless in orbit was the trip of a lifetime—thank you for the extra boost!\" — Your VIP passengers";
+                        break;
+                    case (int)KerbinFlightBonusTier.Suborbital:
+                        extra = "\"Touching the edge of space and seeing the stars in broad daylight was unforgettable!\" — Your VIP passengers";
+                        break;
+                    default:
+                        extra = "\"Smooth flight and a safe touchdown—we'll definitely fly with your program again!\" — Your VIP passengers";
+                        break;
+                }
+            }
+            else
+            {
+                switch (highestBonus)
+                {
+                    case (int)KerbinFlightBonusTier.DeepSpace:
+                        extra = "Pushing all the way into High Orbit exceeded every mission expectation.";
+                        break;
+                    case (int)KerbinFlightBonusTier.Orbit:
+                        extra = "Achieving full orbit earned top marks from the sponsor.";
+                        break;
+                    case (int)KerbinFlightBonusTier.Suborbital:
+                        extra = "Clearing the atmosphere for a suborbital hop earned a nice mission bonus.";
+                        break;
+                    default:
+                        extra = "Everything went by the book and all crew returned safely.";
+                        break;
+                }
+            }
+
+            return header + "\n\n" + extra;
         }
 
         protected override void OnLoad(ConfigNode node)

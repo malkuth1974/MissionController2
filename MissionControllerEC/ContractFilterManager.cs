@@ -569,6 +569,8 @@ namespace MissionControllerEC
                 c.Withdraw();
             }
 
+            // MC3-REVIEW: Re-apply filters after withdrawing offered contracts so disabled types are immediately removed from ContractSystem.ContractTypes.
+            ApplyFilters();
             return offered.Count;
         }
     }

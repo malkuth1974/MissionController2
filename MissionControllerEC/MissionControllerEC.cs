@@ -177,6 +177,10 @@ namespace MissionControllerEC
             versionCode = assemblyName.Version.Major.ToString() + assemblyName.Version.Minor.ToString();
             loadFiles();
             GameEvents.Contract.onContractsLoaded.Add(this.onContractLoaded);
+            GameEvents.Contract.onDeclined.Add(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Add(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCancelled.Add(this.OnContractFilterRefresh);
+            GameEvents.Contract.onFailed.Add(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Add(this.OnGameSettingsApplied);
             GameEvents.onVesselWillDestroy.Add(this.OnVesselWillDestroy);
             GameEvents.onVesselUnloaded.Add(this.OnVesselUnloaded);
@@ -204,6 +208,12 @@ namespace MissionControllerEC
         private void OnGameSettingsApplied()
         {
             ContractFilterManager.SyncFromDifficultySettings();
+            ContractFilterManager.ApplyFilters();
+        }
+
+        // MC3-REVIEW: Re-apply contract filters when a contract leaves the board so disabled types stop generating immediately.
+        private void OnContractFilterRefresh(Contracts.Contract contract)
+        {
             ContractFilterManager.ApplyFilters();
         }
 
@@ -379,6 +389,10 @@ namespace MissionControllerEC
 
             Log.Info("MissionControllerEC.OnDestroy");
             GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
+            GameEvents.Contract.onDeclined.Remove(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Remove(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCancelled.Remove(this.OnContractFilterRefresh);
+            GameEvents.Contract.onFailed.Remove(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Remove(this.OnGameSettingsApplied);
             GameEvents.onVesselWillDestroy.Remove(this.OnVesselWillDestroy);
             GameEvents.onVesselUnloaded.Remove(this.OnVesselUnloaded);

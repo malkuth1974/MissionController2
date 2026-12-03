@@ -102,6 +102,10 @@ namespace MissionControllerEC.MCEParameters
                         land.TickNonFlight();
                     else if (p is TimeCountdownDocking dock)
                         dock.TickNonFlight();
+                    else if (p is OrbialResearchPartCheck orbScan)
+                        orbScan.TickNonFlight();
+                    else if (p is LanderResearchPartCheck landScan)
+                        landScan.TickNonFlight();
                 }
             }
         }

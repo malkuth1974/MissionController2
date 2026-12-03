@@ -1506,4 +1506,112 @@ namespace MissionControllerEC.MCEParameters
         }
     }
     #endregion
+
+    #region Kerbin Flight Bonus Goal
+    public enum KerbinFlightBonusTier
+    {
+        Suborbital = 0,
+        Orbit = 1,
+        DeepSpace = 2
+    }
+
+    // MC3-REVIEW: Optional milestone bonuses for Kerbin Surface Landing missions (Suborbital -> Orbit -> Deep Space).
+    public class KerbinFlightBonusGoal : ContractParameter
+    {
+        private int tierValue = 0;
+
+        internal int TierValue => tierValue;
+
+        public KerbinFlightBonusGoal()
+        {
+        }
+
+        public KerbinFlightBonusGoal(KerbinFlightBonusTier tier)
+        {
+            this.tierValue = (int)tier;
+        }
+
+        protected override string GetHashString()
+        {
+            return "KerbinFlightBonus_" + tierValue + "_" + (Root != null ? Root.MissionSeed.ToString() : "0");
+        }
+
+        protected override string GetTitle()
+        {
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            string homeName = home != null ? home.bodyName : "Kerbin";
+            double highKm = (home != null && home.scienceValues != null && home.scienceValues.spaceAltitudeThreshold > 0
+                ? home.scienceValues.spaceAltitudeThreshold
+                : 250000.0) / 1000.0;
+
+            switch ((KerbinFlightBonusTier)tierValue)
+            {
+                case KerbinFlightBonusTier.Suborbital:
+                    return "Bonus: Reach Suborbital Spaceflight (above atmosphere)";
+                case KerbinFlightBonusTier.Orbit:
+                    return "Bonus: Achieve Orbit around " + homeName;
+                case KerbinFlightBonusTier.DeepSpace:
+                    return string.Format("Bonus: Reach High {0} Orbit (> {1:0.#} km)", homeName, highKm);
+                default:
+                    return "Bonus: Spaceflight Milestone";
+            }
+        }
+
+        protected override void OnRegister()
+        {
+            this.disableOnStateChange = true;
+        }
+
+        protected override void OnUpdate()
+        {
+            if (this.State == ParameterState.Complete || Root == null || Root.ContractState != Contract.State.Active)
+                return;
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null)
+                return;
+
+            Vessel v = FlightGlobals.ActiveVessel;
+            if (!v.isActiveVessel || v.launchTime <= Root.DateAccepted || v.situation == Vessel.Situations.PRELAUNCH)
+                return;
+            if (v.GetCrewCount() <= 0)
+                return;
+
+            CelestialBody home = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+            bool reached = false;
+
+            switch ((KerbinFlightBonusTier)tierValue)
+            {
+                case KerbinFlightBonusTier.Suborbital:
+                    reached = home != null && v.mainBody == home &&
+                        (v.situation == Vessel.Situations.SUB_ORBITAL || v.situation == Vessel.Situations.ORBITING);
+                    break;
+                case KerbinFlightBonusTier.Orbit:
+                    reached = home != null && v.mainBody == home &&
+                        v.situation == Vessel.Situations.ORBITING;
+                    break;
+                case KerbinFlightBonusTier.DeepSpace:
+                    if (home != null && v.mainBody == home && v.situation == Vessel.Situations.ORBITING)
+                    {
+                        double highAlt = home.scienceValues != null && home.scienceValues.spaceAltitudeThreshold > 0
+                            ? home.scienceValues.spaceAltitudeThreshold
+                            : 250000.0;
+                        reached = v.altitude >= highAlt;
+                    }
+                    break;
+            }
+
+            if (reached)
+                base.SetComplete();
+        }
+
+        protected override void OnLoad(ConfigNode node)
+        {
+            Tools.ContractLoadCheck(node, ref tierValue, 0, tierValue, "tier");
+        }
+
+        protected override void OnSave(ConfigNode node)
+        {
+            node.AddValue("tier", tierValue);
+        }
+    }
+    #endregion
 }

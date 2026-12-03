@@ -18,6 +18,13 @@ namespace MissionControllerEC
         private const int WindowId = 48291739;
 
         private static ContractBidWindow instance;
+        private static Game cachedBidGame;
+        private static readonly Dictionary<string, CachedBidSet> DailyBidCache = new Dictionary<string, CachedBidSet>();
+        private sealed class CachedBidSet
+        {
+            public int Day;
+            public List<CustomContractBid> Bids;
+        }
         private static Texture2D windowBgTex;
         private static Texture2D cardBgTex;
         private static Texture2D logoFrameTex;
@@ -106,13 +113,49 @@ namespace MissionControllerEC
             Close();
         }
 
+        // MC3-REVIEW: Cache sponsor bids per mission & KSP day so closing/reopening cannot reroll offers.
+        private static int GetCurrentKspDay()
+        {
+            double daySec = KSPUtil.dateTimeFormatter != null && KSPUtil.dateTimeFormatter.Day > 0
+                ? KSPUtil.dateTimeFormatter.Day
+                : 21600.0;
+            return (int)Math.Floor(Planetarium.GetUniversalTime() / daySec);
+        }
+
+        private string GetCacheKey()
+        {
+            string defId = definition != null ? definition.Id : "";
+            int bodyId = targetBody != null ? targetBody.flightGlobalsIndex : -1;
+            return string.Format("{0}|{1}|{2}|{3}", defId, bodyId, missionTitle ?? "", missionSummary ?? "");
+        }
+
         private void RerollBids()
         {
+            if (cachedBidGame != HighLogic.CurrentGame)
+            {
+                DailyBidCache.Clear();
+                cachedBidGame = HighLogic.CurrentGame;
+            }
+
             bids.Clear();
-            string error;
-            List<CustomContractBid> generated = CustomContractBidService.GenerateBids(definition, targetBody, out error);
-            if (generated != null)
-                bids.AddRange(generated);
+            string key = GetCacheKey();
+            int today = GetCurrentKspDay();
+            string error = null;
+
+            CachedBidSet cached;
+            if (DailyBidCache.TryGetValue(key, out cached) && cached != null && cached.Day == today && cached.Bids != null && cached.Bids.Count > 0)
+            {
+                bids.AddRange(cached.Bids);
+            }
+            else
+            {
+                List<CustomContractBid> generated = CustomContractBidService.GenerateBids(definition, targetBody, out error);
+                if (generated != null && generated.Count > 0)
+                {
+                    bids.AddRange(generated);
+                    DailyBidCache[key] = new CachedBidSet { Day = today, Bids = new List<CustomContractBid>(generated) };
+                }
+            }
 
             statusMessage = !string.IsNullOrEmpty(error)
                 ? error
@@ -299,8 +342,7 @@ namespace MissionControllerEC
                         string.Format("{0} ({1} — {2} offers)", GetDisplayContractTitle(), bodyText, bids.Count),
                         headerStyle);
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Re-Roll Agency Bids", GUILayout.Width(165f), GUILayout.Height(26f)))
-                        RerollBids();
+                    GUILayout.Label("Offers valid today", pitchStyle);
                 }
 
                 if (!string.IsNullOrEmpty(missionSummary))
@@ -442,6 +484,7 @@ namespace MissionControllerEC
                 return;
             }
 
+            DailyBidCache.Remove(GetCacheKey());
             onBidCommitted?.Invoke(msg);
             Close();
         }
