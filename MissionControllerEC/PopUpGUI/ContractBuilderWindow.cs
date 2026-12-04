@@ -55,8 +55,14 @@ namespace MissionControllerEC
             Math.Max(20f, (Screen.height - WindowHeight) * 0.5f),
             WindowWidth,
             WindowHeight);
+        private static Rect ledgerRect = new Rect(
+            Math.Max(20f, (Screen.width - 980f) * 0.5f),
+            Math.Max(20f, (Screen.height - 640f) * 0.5f),
+            980f,
+            640f);
         private static int activeTabIndex;
         private static int lastContractTabIndex;
+        private static bool showLedgerWindow;
 
         private ToolbarControl toolbarButton;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
@@ -453,6 +459,18 @@ namespace MissionControllerEC
             InitStyles();
             GUI.skin = HighLogic.Skin;
 
+            if (showLedgerWindow)
+            {
+                ledgerRect = ClickThruBlocker.GUILayoutWindow(
+                    WindowId + 1,
+                    ledgerRect,
+                    DrawLedgerWindow,
+                    "Mission Controller — Career Recovery Ledger",
+                    windowStyle,
+                    GUILayout.Width(980f));
+                return;
+            }
+
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
                 windowRect,
@@ -460,6 +478,31 @@ namespace MissionControllerEC
                 "Mission Controller — Custom Mission Dossier",
                 windowStyle,
                 GUILayout.Width(WindowWidth));
+        }
+
+        private void DrawLedgerWindow(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(headerBoxStyle))
+                {
+                    GUILayout.Label("Stage Recovery — Career Recovery Ledger", mastheadTitleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Contracts", GUILayout.Width(160f), GUILayout.Height(28f)))
+                        showLedgerWindow = false;
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button("Close", GUILayout.Width(80f), GUILayout.Height(28f)))
+                    {
+                        showLedgerWindow = false;
+                        Close();
+                    }
+                }
+
+                GUILayout.Space(6f);
+                historyUI.Draw(540f);
+            }
+
+            GUI.DragWindow();
         }
 
         private void DrawWindow(int id)
@@ -546,11 +589,12 @@ namespace MissionControllerEC
                     DrawMastheadButton(
                         "Ledger",
                         ContractBuilderVisuals.GetMissionIcon("Ledger"),
-                        activeTabIndex == historyTabIndex,
+                        showLedgerWindow,
                         () =>
                         {
-                            int target = activeTabIndex == historyTabIndex ? lastContractTabIndex : historyTabIndex;
-                            SelectTab(target, defs, filterTabIndex);
+                            BodySelection.CloseIfOpen();
+                            ContractBidWindow.Close();
+                            showLedgerWindow = true;
                         });
                 }
             }
