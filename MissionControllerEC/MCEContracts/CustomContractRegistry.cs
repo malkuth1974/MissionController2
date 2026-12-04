@@ -421,6 +421,142 @@ namespace MissionControllerEC.MCEContracts
                 DrawConfigUI = ui => ui.DrawResourceSupplyFields(),
                 OnTabSelected = ui => ui.RefreshVesselsFromRegistry()
             });
+
+            Register(new CustomContractDefinition
+            {
+                Id = "ModularMission",
+                TabLabel = "Modular",
+                DisplayTitle = "Modular Custom Mission",
+                ContractType = typeof(CustomModularMission),
+                RequiredTechId = "start",
+                TechWarning = "Requires 'Start' tech node.",
+                IsPending = () => SaveInfo.ModularMissionOn,
+                SetPending = v => SaveInfo.ModularMissionOn = v,
+                EnsureDefaults = SaveInfo.EnsureModularMissionDefaults,
+                ResetDefaults = SaveInfo.ResetModularMissionDefaults,
+                BuildPreview = () =>
+                {
+                    CelestialBody body = Tools.GetSafeBody(SaveInfo.ModularMissionBodyIDX);
+                    CustomModularMission.ComputeBaseEconomy(
+                        body,
+                        SaveInfo.ModularMode,
+                        SaveInfo.ModularUseOrbitHold,
+                        SaveInfo.ModularUseSatSpec,
+                        SaveInfo.ModularScience,
+                        SaveInfo.ModularCrew,
+                        SaveInfo.ModularCrewCount,
+                        SaveInfo.ModularPlantFlag,
+                        SaveInfo.ModularUseDocking,
+                        SaveInfo.ModularDockTwoLaunch,
+                        SaveInfo.ModularTightOrbit,
+                        SaveInfo.ModularRushDeadline,
+                        1f,
+                        out double adv,
+                        out double comp,
+                        out double fail,
+                        out float sci,
+                        out float minRep,
+                        out float maxRep);
+
+                    int objCount = SaveInfo.GetModularObjectiveCount();
+                    string invalid = string.Empty;
+                    if (objCount < 1 || objCount > 4)
+                        invalid = "Select 1 to 4 mission objectives (currently " + objCount + ").";
+                    else if ((SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing ||
+                              SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn) &&
+                             (body == null || !body.hasSolidSurface))
+                        invalid = "Landing mode requires a body with a solid surface.";
+                    else if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit &&
+                             (SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec ||
+                              SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample))
+                        invalid = "Surface science/samples require Landing or Landing + Return mode.";
+                    else if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby &&
+                             (SaveInfo.ModularUseOrbitHold || (SaveInfo.ModularScience != SaveInfo.ModularScienceType.None && SaveInfo.ModularScience != SaveInfo.ModularScienceType.StockScience)))
+                        invalid = "Flyby mode only supports Stock Science (Space), Sat Spec, Crew/Tourists, and Repair Panel.";
+                    else if (SaveInfo.ModularPlantFlag &&
+                             (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit || SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ||
+                              SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe || (body != null && body.isHomeWorld)))
+                        invalid = "Plant Flag requires a crewed Landing / Landing + Return on a non-home body.";
+                    else if (SaveInfo.ModularUseDocking && !SaveInfo.IsDockingPortUnlocked())
+                        invalid = "Unlock a Docking Port in R&D first (Miniaturization).";
+                    else if (SaveInfo.ModularUseDocking &&
+                             (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ||
+                              (!SaveInfo.ModularDockTwoLaunch && string.IsNullOrEmpty(SaveInfo.ModularDockVesselId))))
+                        invalid = "Docking requires 2-Launch Rendezvous or a target Station/Base in flight (not available in Flyby mode).";
+                    else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample &&
+                             (SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn || (body != null && body.isHomeWorld)))
+                        invalid = "Surface Sample requires Landing + Kerbin Return on a non-home body.";
+                    else if (!SaveInfo.ModularMissionValid)
+                        invalid = "Enter a valid mission title and description.";
+
+                    List<string> lines = new List<string>();
+                    string bodyName = body != null ? body.bodyName : "Target";
+                    if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby)
+                    {
+                        double minFlybyKm = ((body != null && body.atmosphere ? body.atmosphereDepth : 20000.0) + 5000.0) / 1000.0;
+                        double maxFlybyKm = Math.Max(minFlybyKm + 50.0, SaveInfo.ModularAltMeters / 1000.0);
+                        lines.Add(string.Format("• Fly by {0} between {1:N0} km and {2:N0} km", bodyName, minFlybyKm, maxFlybyKm));
+                    }
+                    else if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit)
+                        lines.Add(string.Format("• Reach orbit around {0} ({1:N0} km, {2:0.#}° inc)", bodyName, SaveInfo.ModularAltMeters / 1000.0, SaveInfo.ModularIncDeg));
+                    else if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing)
+                        lines.Add(string.Format("• Land safely on {0}", bodyName));
+                    else
+                        lines.Add(string.Format("• Land on {0} and return safely to Kerbin", bodyName));
+
+                    if (SaveInfo.ModularUseOrbitHold)
+                        lines.Add(string.Format("• Hold orbit for {0:0.#}h", SaveInfo.ModularOrbitHoldSeconds / 3600.0));
+                    if (SaveInfo.ModularUseSatSpec)
+                        lines.Add(string.Format("• Transmit Sat Spec: {0} @ {1:0.0} MHz", SaveInfo.ModularSatType, SaveInfo.ModularSatFreq));
+                    if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.OrbitalIonization)
+                        lines.Add(string.Format("• Orbital Ionization Scan ({0:0.#}h)", SaveInfo.ModularScienceSeconds / 3600.0));
+                    else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec)
+                        lines.Add(string.Format("• Surface Mass Spec Scan ({0:0.#}h)", SaveInfo.ModularScienceSeconds / 3600.0));
+                    else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample)
+                        lines.Add("• Recover Surface Sample at Kerbin");
+                    else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.StockScience)
+                    {
+                        bool inSpace = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit || SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby;
+                        lines.Add(string.Format("• Collect Stock Science ({0} at {1})", inSpace ? "In Space" : "Landed", bodyName));
+                    }
+
+                    if (SaveInfo.ModularPlantFlag)
+                        lines.Add(string.Format("• Plant a Flag on {0} (Stock)", bodyName));
+                    if (SaveInfo.ModularUseDocking)
+                    {
+                        if (SaveInfo.ModularDockTwoLaunch)
+                            lines.Add(string.Format("• Launch 2 separate vessels & dock in orbit of {0}", bodyName));
+                        else
+                            lines.Add(string.Format("• Dock with {0}", SaveInfo.ModularDockVesselName ?? "Target Vessel"));
+                    }
+
+                    if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe)
+                        lines.Add("• Uncrewed Probe Only (0 crew)");
+                    else if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed)
+                        lines.Add(string.Format("• Crewed Mission ({0} Kerbal{1})", SaveInfo.ModularCrewCount, SaveInfo.ModularCrewCount == 1 ? "" : "s"));
+                    else if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists)
+                        lines.Add(string.Format("• Carry {0} VIP Tourist{1}", SaveInfo.ModularCrewCount, SaveInfo.ModularCrewCount == 1 ? "" : "s"));
+
+                    if (SaveInfo.ModularRepairBonus)
+                        lines.Add("• Optional: Include Repair Panel (+bonus)");
+
+                    return new CustomContractPreview
+                    {
+                        PlayerTitle = SaveInfo.ModularMissionName,
+                        TargetBody = body,
+                        BaseAdvance = adv,
+                        BaseCompletion = comp,
+                        BaseFailure = fail,
+                        BaseScience = sci,
+                        RepRange = string.Format("{0:0.#} - {1:0.#}", minRep, maxRep),
+                        Summary = string.Join("\n", lines.ToArray()),
+                        IsValid = SaveInfo.ModularMissionValid,
+                        InvalidReason = invalid
+                    };
+                },
+                DrawConfigUI = ui => ui.DrawModularMissionFields(),
+                OnTabSelected = ui => ui.RefreshVesselsFromRegistry()
+            });
         }
     }
 }

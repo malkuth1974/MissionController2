@@ -124,6 +124,7 @@
     <Compile Include="InstallChecker.cs" />
     <Compile Include="MCEContracts\CC-CustomCrewTransfer.cs" />
     <Compile Include="MCEContracts\CC-CustomLandingOrbit.cs" />
+    <Compile Include="MCEContracts\CC-CustomModularMission.cs" />
     <Compile Include="MCEContracts\CC-CustomSampleReturn.cs" />
     <Compile Include="MCEContracts\CC-CustomSupply.cs" />
     <Compile Include="IntergratedSettings.cs" />

@@ -1,0 +1,686 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Contracts;
+using Contracts.Parameters;
+using FinePrint.Contracts.Parameters;
+using KSP.Localization;
+using MissionControllerEC.MCEParameters;
+using UnityEngine;
+
+namespace MissionControllerEC.MCEContracts
+{
+    // MC3-REVIEW: Unified mix-and-match Modular Custom Mission contract reusing existing MC3/stock parameters as top-level siblings.
+    public class CustomModularMission : CustomContractBase
+    {
+        private CelestialBody targetBody;
+        private string contractTitle = "Modular Mission";
+        private string contractDesc = "Complete the selected custom mission objectives.";
+
+        private SaveInfo.ModularMissionMode missionMode = SaveInfo.ModularMissionMode.Orbit;
+        private double altMeters = 120000.0;
+        private double incDeg = 0.0;
+
+        private bool useOrbitHold = true;
+        private double orbitHoldSeconds = 21600.0;
+
+        private bool useSatSpec = false;
+        private string satType = "Communication";
+        private float satFreq = 100.0f;
+
+        private SaveInfo.ModularScienceType scienceType = SaveInfo.ModularScienceType.None;
+        private double scienceSeconds = 3600.0;
+
+        private SaveInfo.ModularCrewMode crewMode = SaveInfo.ModularCrewMode.Any;
+        private int crewCount = 1;
+
+        private bool repairBonus = false;
+        private bool plantFlag = false;
+        private bool useDocking = false;
+        private bool dockTwoLaunch = false;
+        private string dockVesselId = string.Empty;
+        private string dockVesselName = "None Loaded";
+        private bool tightOrbit = false;
+        private bool rushDeadline = false;
+        private bool overCapacityBonus = false;
+        private bool overCapacityAwarded = false;
+        private int awardedExtraSeats = 0;
+        private double awardedBonusFunds = 0;
+        private float awardedBonusRep = 0f;
+
+        // MC3-REVIEW: Unlock ModularMission at 'start'; individual objectives (Repair Panel, scanners) still respect their own tech gates.
+        protected override string RequiredTechNode => "start";
+
+        protected override bool LegacyPendingFlag
+        {
+            get => SaveInfo.ModularMissionOn;
+            set => SaveInfo.ModularMissionOn = value;
+        }
+
+        protected override string NotificationTitle => contractTitle;
+
+        protected override bool GenerateCustom()
+        {
+            SaveInfo.EnsureModularMissionDefaults();
+            if (!SaveInfo.ModularMissionValid)
+            {
+                Debug.LogWarning(string.Format(
+                    "[MCE Modular] GenerateCustom aborted: ModularMissionValid=false (bodyIdx={0}, mode={1}, objCount={2}, science={3}).",
+                    SaveInfo.ModularMissionBodyIDX, SaveInfo.ModularMode, SaveInfo.GetModularObjectiveCount(), SaveInfo.ModularScience));
+                return false;
+            }
+
+            targetBody = Tools.GetSafeBody(SaveInfo.ModularMissionBodyIDX);
+            if (targetBody == null)
+            {
+                Debug.LogWarning("[MCE Modular] GenerateCustom aborted: targetBody is null for idx " + SaveInfo.ModularMissionBodyIDX);
+                return false;
+            }
+
+            contractTitle = SaveInfo.ModularMissionName;
+            contractDesc = SaveInfo.ModularMissionDesc;
+            missionMode = SaveInfo.ModularMode;
+            altMeters = SaveInfo.ModularAltMeters;
+            incDeg = SaveInfo.ModularIncDeg;
+            useOrbitHold = SaveInfo.ModularUseOrbitHold;
+            orbitHoldSeconds = SaveInfo.ModularOrbitHoldSeconds;
+            useSatSpec = SaveInfo.ModularUseSatSpec;
+            satType = SaveInfo.ModularSatType;
+            satFreq = SaveInfo.ModularSatFreq;
+            scienceType = SaveInfo.ModularScience;
+            scienceSeconds = SaveInfo.ModularScienceSeconds;
+            crewMode = SaveInfo.ModularCrew;
+            crewCount = SaveInfo.ModularCrewCount;
+            repairBonus = SaveInfo.ModularRepairBonus;
+            plantFlag = SaveInfo.ModularPlantFlag;
+            useDocking = SaveInfo.ModularUseDocking;
+            dockTwoLaunch = SaveInfo.ModularDockTwoLaunch;
+            dockVesselId = SaveInfo.ModularDockVesselId ?? string.Empty;
+            dockVesselName = SaveInfo.ModularDockVesselName ?? "Target Vessel";
+            tightOrbit = SaveInfo.ModularTightOrbit;
+            rushDeadline = SaveInfo.ModularRushDeadline;
+            overCapacityBonus = SaveInfo.ModularOverCapacityBonus;
+
+            float payMult = GetPayoutMultiplier();
+            CelestialBody homeBody = Planetarium.fetch != null ? Planetarium.fetch.Home : null;
+
+            // 1. Primary Destination / Mode Parameter(s)
+            if (missionMode == SaveInfo.ModularMissionMode.Flyby)
+            {
+                double minFlyby = (targetBody.atmosphere ? targetBody.atmosphereDepth : 20000.0) + 5000.0;
+                double maxFlyby = Math.Max(minFlyby + 50000.0, altMeters);
+                ContractParameter flybyGoal = AddParameter(new FlyByCelestialBodyGoal(targetBody, maxFlyby, minFlyby), null);
+                flybyGoal.DisableOnStateChange = true;
+                flybyGoal.SetFunds(2500f * payMult, targetBody);
+                flybyGoal.SetReputation(2f, targetBody);
+            }
+            else if (missionMode == SaveInfo.ModularMissionMode.Orbit)
+            {
+                ContractParameter orbitGoal = AddParameter(new InOrbitGoal(targetBody), null);
+                orbitGoal.SetFunds(3500f * payMult, targetBody);
+                orbitGoal.SetReputation(2f, targetBody);
+
+                if (tightOrbit || useSatSpec)
+                {
+                    double tol = tightOrbit ? 0.03 : 0.12;
+                    double minAlt = Math.Max(1000.0, altMeters * (1.0 - tol));
+                    double maxAlt = altMeters * (1.0 + tol);
+                    AddParameter(new SatPeAOrbitGoal(targetBody, minAlt, "Modular"), null);
+                    AddParameter(new SatApAOrbitGoal(targetBody, maxAlt, "Modular"), null);
+                    if (incDeg > 0.5 || tightOrbit)
+                        AddParameter(new Inclination(targetBody, incDeg), null);
+                }
+            }
+            else
+            {
+                ContractParameter landTarget = AddParameter(new LandingParameters(targetBody, true), null);
+                landTarget.DisableOnStateChange = true;
+                landTarget.SetFunds(5000f * payMult, targetBody);
+                landTarget.SetReputation(4f, targetBody);
+
+                if (missionMode == SaveInfo.ModularMissionMode.LandingAndReturn && homeBody != null && !targetBody.Equals(homeBody))
+                {
+                    ContractParameter returnHome = AddParameter(new LandingParameters(homeBody, true, true), null);
+                    returnHome.DisableOnStateChange = true;
+                    returnHome.SetFunds(4500f * payMult, homeBody);
+                    returnHome.SetReputation(3f, homeBody);
+                }
+            }
+
+            // 2. Toggleable Objectives (kept as top-level siblings so TimeCountdownOrbits.AllChildOff cannot block siblings)
+            if (useOrbitHold)
+            {
+                ContractParameter hold = AddParameter(new TimeCountdownOrbits(targetBody, orbitHoldSeconds, true), null);
+                hold.DisableOnStateChange = true;
+                hold.SetFunds(4000f * payMult, targetBody);
+                hold.SetReputation(3f, targetBody);
+            }
+
+            if (useSatSpec)
+            {
+                ContractParameter satParam = AddParameter(new satelliteCoreCheck(satType, satFreq, 1f, targetBody), null);
+                satParam.DisableOnStateChange = true;
+                satParam.SetFunds(5500f * payMult, targetBody);
+                satParam.SetReputation(3f, targetBody);
+            }
+
+            if (scienceType == SaveInfo.ModularScienceType.OrbitalIonization)
+            {
+                ContractParameter orbSci = AddParameter(new OrbialResearchPartCheck(targetBody, scienceSeconds), null);
+                orbSci.SetFunds(5000f * payMult, targetBody);
+                orbSci.SetScience(4f, targetBody);
+            }
+            else if (scienceType == SaveInfo.ModularScienceType.LanderMassSpec)
+            {
+                ContractParameter landSci = AddParameter(new LanderResearchPartCheck(targetBody, scienceSeconds), null);
+                landSci.SetFunds(6500f * payMult, targetBody);
+                landSci.SetScience(6f, targetBody);
+            }
+            else if (scienceType == SaveInfo.ModularScienceType.SurfaceSample)
+            {
+                ContractParameter sampleSci = AddParameter(new RecoverSurfaceSample(targetBody), null);
+                sampleSci.DisableOnStateChange = true;
+                sampleSci.SetFunds(6500f * payMult, targetBody);
+                sampleSci.SetScience(5f, targetBody);
+            }
+            else if (scienceType == SaveInfo.ModularScienceType.StockScience)
+            {
+                BodyLocation loc = (missionMode == SaveInfo.ModularMissionMode.Orbit || missionMode == SaveInfo.ModularMissionMode.Flyby)
+                    ? BodyLocation.Space
+                    : BodyLocation.Surface;
+                ContractParameter stockSci = AddParameter(new CollectScience(targetBody, loc), null);
+                stockSci.DisableOnStateChange = true;
+                stockSci.SetFunds(4500f * payMult, targetBody);
+                stockSci.SetScience(3f, targetBody);
+            }
+
+            if (crewMode == SaveInfo.ModularCrewMode.UncrewedProbe)
+            {
+                AddParameter(new GetCrewCount(0), null);
+            }
+            else if (crewMode == SaveInfo.ModularCrewMode.Crewed)
+            {
+                AddParameter(new GetCrewCount(crewCount), null);
+                AddParameter(new KerbalDeaths(0), null);
+            }
+            else if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            {
+                if (SaveInfo.TourisNames.Count == 0)
+                    Tools.CivilianName();
+
+                FlightLog.EntryType destType = missionMode == SaveInfo.ModularMissionMode.Flyby
+                    ? FlightLog.EntryType.Flyby
+                    : (missionMode == SaveInfo.ModularMissionMode.Orbit
+                        ? FlightLog.EntryType.Orbit
+                        : FlightLog.EntryType.Land);
+
+                int added = 0;
+                foreach (string touristName in SaveInfo.TourisNames)
+                {
+                    if (added >= crewCount)
+                        break;
+
+                    KerbalTourParameter tour = new KerbalTourParameter(touristName, ProtoCrewMember.Gender.Male);
+                    AddParameter(tour);
+                    tour.AddParameter(new KerbalDestinationParameter(targetBody, destType, touristName));
+                    if (homeBody != null && (missionMode == SaveInfo.ModularMissionMode.Orbit || missionMode == SaveInfo.ModularMissionMode.Flyby || !targetBody.Equals(homeBody)))
+                        tour.AddParameter(new LandOnBody(homeBody));
+                    tour.SetFunds(9500f * payMult, targetBody);
+                    added++;
+                }
+                AddParameter(new KerbalDeaths(0), null);
+            }
+
+            if (plantFlag)
+            {
+                ContractParameter flagParam = AddParameter(new PlantFlag(targetBody), null);
+                flagParam.DisableOnStateChange = true;
+                flagParam.SetFunds(5000f * payMult, targetBody);
+                flagParam.SetReputation(3f, targetBody);
+            }
+
+            if (useDocking)
+            {
+                if (dockTwoLaunch)
+                {
+                    ContractParameter dockParam = AddParameter(new TwoLaunchDockingGoal(targetBody), null);
+                    dockParam.DisableOnStateChange = true;
+                    dockParam.SetFunds(9000f * payMult, targetBody);
+                    dockParam.SetReputation(5f, targetBody);
+                }
+                else if (!string.IsNullOrEmpty(dockVesselId))
+                {
+                    ContractParameter dockParam = AddParameter(new TargetDockingGoal(dockVesselId, dockVesselName), null);
+                    dockParam.DisableOnStateChange = true;
+                    dockParam.SetFunds(6500f * payMult, targetBody);
+                    dockParam.SetReputation(4f, targetBody);
+                }
+            }
+
+            if (repairBonus)
+                Tools.TryAddOptionalRepairPanel(this, targetBody);
+
+            // 3. Base Rewards & Challenge Modifiers
+            ComputeBaseEconomy(
+                targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
+                plantFlag, useDocking, dockTwoLaunch, tightOrbit, rushDeadline, payMult,
+                out double adv, out double comp, out double fail, out float sci, out float minRep, out float maxRep);
+
+            SetExpiry(5f, 20f);
+            SetDeadlineYears(rushDeadline ? 1.5f : 3.5f, targetBody);
+            SetReputation(minRep, maxRep, targetBody);
+            SetFunds((float)adv, (float)comp, (float)fail, targetBody);
+            if (sci > 0f)
+                SetScience(sci, targetBody);
+
+            Debug.Log(string.Format(
+                "[MCE Modular] Generated '{0}' | body={1} mode={2} hold={3} sat={4} sci={5} crew={6}({7}) repair={8} tight={9} rush={10} overCap={11} | adv={12:N0} comp={13:N0} params={14}",
+                contractTitle, targetBody.bodyName, missionMode, useOrbitHold, useSatSpec, scienceType,
+                crewMode, crewCount, repairBonus, tightOrbit, rushDeadline, overCapacityBonus,
+                adv, comp, ParameterCount));
+
+            return true;
+        }
+
+        internal static void ComputeBaseEconomy(
+            CelestialBody body,
+            SaveInfo.ModularMissionMode mode,
+            bool useHold,
+            bool useSat,
+            SaveInfo.ModularScienceType sciType,
+            SaveInfo.ModularCrewMode crew,
+            int crewCnt,
+            bool isPlantFlag,
+            bool isDocking,
+            bool isDockTwoLaunch,
+            bool isTightOrbit,
+            bool isRush,
+            float payMult,
+            out double advance,
+            out double completion,
+            out double failure,
+            out float science,
+            out float minRep,
+            out float maxRep)
+        {
+            double baseComp = mode == SaveInfo.ModularMissionMode.Flyby ? 14000.0
+                : (mode == SaveInfo.ModularMissionMode.Orbit ? 22000.0
+                    : (mode == SaveInfo.ModularMissionMode.Landing ? 34000.0 : 48000.0));
+            float baseSci = 0f;
+            float baseRep = mode == SaveInfo.ModularMissionMode.Flyby ? 7f
+                : (mode == SaveInfo.ModularMissionMode.Orbit ? 10f : 16f);
+
+            if (useHold) { baseComp += 8000.0; baseRep += 3f; }
+            if (useSat) { baseComp += 11000.0; baseRep += 4f; }
+            if (isPlantFlag) { baseComp += 6500.0; baseRep += 3f; }
+            if (isDocking) { baseComp += isDockTwoLaunch ? 14000.0 : 10500.0; baseRep += isDockTwoLaunch ? 5f : 4f; }
+            if (sciType == SaveInfo.ModularScienceType.OrbitalIonization) { baseComp += 9000.0; baseSci += 4f; }
+            else if (sciType == SaveInfo.ModularScienceType.LanderMassSpec) { baseComp += 13000.0; baseSci += 6f; }
+            else if (sciType == SaveInfo.ModularScienceType.SurfaceSample) { baseComp += 15000.0; baseSci += 6f; }
+            else if (sciType == SaveInfo.ModularScienceType.StockScience) { baseComp += 7500.0; baseSci += 3f; }
+
+            if (crew == SaveInfo.ModularCrewMode.Crewed) { baseComp += 6000.0 * crewCnt; baseRep += 2f * crewCnt; }
+            else if (crew == SaveInfo.ModularCrewMode.Tourists) { baseComp += 9000.0 * crewCnt; baseRep += 3f * crewCnt; }
+            else if (crew == SaveInfo.ModularCrewMode.UncrewedProbe) { baseComp += 3500.0; }
+
+            double modMult = 1.0;
+            float repMult = 1.0f;
+            if (isTightOrbit) { modMult += 0.25; repMult += 0.25f; }
+            if (isRush) { modMult += 0.20; repMult += 0.20f; }
+
+            completion = Math.Round(baseComp * modMult * payMult);
+            advance = Math.Round(completion * 0.25);
+            failure = Math.Round(completion * 0.80);
+            science = baseSci;
+            minRep = (float)Math.Round(baseRep * repMult, 1);
+            maxRep = (float)Math.Round(baseRep * 1.5f * repMult, 1);
+        }
+
+        // MC3-REVIEW: Complete as soon as all mandatory parameters are Complete (handles Kerbin recovery when optional bonuses are skipped).
+        protected override void OnParameterStateChange(ContractParameter p)
+        {
+            base.OnParameterStateChange(p);
+            if (ContractState != State.Active)
+                return;
+
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                ContractParameter cp = GetParameter(i);
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete)
+                    return;
+            }
+            Debug.Log("[MCE Modular] All mandatory parameters Complete for '" + contractTitle + "' -> completing contract.");
+            Complete();
+        }
+
+        protected override void OnCompleted()
+        {
+            base.OnCompleted();
+            if (!overCapacityBonus || overCapacityAwarded)
+                return;
+
+            int requiredSeats = (crewMode == SaveInfo.ModularCrewMode.Crewed || crewMode == SaveInfo.ModularCrewMode.Tourists)
+                ? crewCount : 1;
+
+            Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+            if (v == null)
+                return;
+
+            int extraSeats = Math.Max(0, v.GetCrewCapacity() - requiredSeats);
+            int cappedExtra = Math.Min(extraSeats, Math.Max(2, requiredSeats * 2));
+            if (cappedExtra <= 0)
+                return;
+
+            overCapacityAwarded = true;
+            awardedExtraSeats = cappedExtra;
+
+            float bodyWeight = (GameVariables.Instance != null && targetBody != null)
+                ? Math.Max(1f, GameVariables.Instance.GetContractDestinationWeight(targetBody))
+                : 1f;
+            awardedBonusFunds = Math.Round(4000.0 * cappedExtra * bodyWeight * GetPayoutMultiplier());
+            awardedBonusRep = (float)Math.Round(1.0 * cappedExtra * bodyWeight, 1);
+
+            Debug.Log(string.Format(
+                "[MCE Modular] Over-Capacity Bonus awarded on '{0}': +{1} seats (+${2:N0} Funds, +{3:0.#} Rep).",
+                contractTitle, cappedExtra, awardedBonusFunds, awardedBonusRep));
+
+            if (HighLogic.CurrentGame != null && HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
+            {
+                if (Funding.Instance != null && awardedBonusFunds > 0)
+                    Funding.Instance.AddFunds(awardedBonusFunds, TransactionReasons.ContractReward);
+                if (Reputation.Instance != null && awardedBonusRep > 0f)
+                    Reputation.Instance.AddReputation(awardedBonusRep, TransactionReasons.ContractReward);
+            }
+
+            ScreenMessages.PostScreenMessage(
+                string.Format("Modular Over-Capacity Bonus: +{0} extra seats (+${1:N0} Funds, +{2:0.#} Rep)!",
+                    cappedExtra, awardedBonusFunds, awardedBonusRep),
+                8f,
+                ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        protected override void OnCustomAccepted()
+        {
+            Debug.Log("[MCE Modular] Accepted '" + contractTitle + "' (crewMode=" + crewMode + ", count=" + crewCount + ").");
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists && crewCount > 0)
+            {
+                if (SaveInfo.TourisNames.Count == 0)
+                    Tools.CivilianName();
+                Tools.SpawnCivilianKerbMCE(crewCount);
+            }
+        }
+
+        protected override void OnCancelled()
+        {
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+                Tools.CivilianGoHome();
+        }
+
+        protected override void OnFailed()
+        {
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+                Tools.CivilianGoHome();
+        }
+
+        protected override void OnOfferExpired()
+        {
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+                Tools.CivilianGoHome();
+        }
+
+        protected override string GetHashString()
+        {
+            return "Modular Mission " + (targetBody != null ? targetBody.bodyName : "Target") + " " + MissionSeed;
+        }
+
+        protected override string GetTitle() => contractTitle;
+        protected override string GetDescription() => contractDesc;
+
+        protected override string GetSynopsys()
+        {
+            return Localizer.Format("Custom Modular Mission at " + (targetBody != null ? targetBody.bodyName : "target body") + " (" + missionMode + ").");
+        }
+
+        protected override string GetNotes()
+        {
+            return overCapacityBonus
+                ? "Over-Capacity Bonus active: extra crew seats beyond mission requirements earn bonus Funds & Rep."
+                : "Complete all mandatory mission objectives to earn your contract payout.";
+        }
+
+        protected override string GetCustomCompletedMessage()
+        {
+            if (overCapacityAwarded && awardedExtraSeats > 0)
+            {
+                return string.Format(
+                    "Modular Mission complete! Over-Capacity Bonus awarded for +{0} extra seats: +${1:N0} Funds, +{2:0.#} Rep.",
+                    awardedExtraSeats, awardedBonusFunds, awardedBonusRep);
+            }
+            return "Modular Mission complete! All selected objectives were achieved.";
+        }
+
+        protected override void OnLoad(ConfigNode node)
+        {
+            Tools.ContractLoadCheck(node, ref targetBody, Planetarium.fetch.Home, targetBody, "targetBody");
+            Tools.ContractLoadCheck(node, ref contractTitle, "Modular Mission", contractTitle, "contractTitle");
+            Tools.ContractLoadCheck(node, ref contractDesc, "Complete the selected custom mission objectives.", contractDesc, "contractDesc");
+
+            int modeInt = (int)missionMode;
+            Tools.ContractLoadCheck(node, ref modeInt, 0, modeInt, "missionMode");
+            missionMode = (SaveInfo.ModularMissionMode)Math.Max(0, Math.Min(3, modeInt));
+
+            Tools.ContractLoadCheck(node, ref altMeters, 120000.0, altMeters, "altMeters");
+            Tools.ContractLoadCheck(node, ref incDeg, 0.0, incDeg, "incDeg");
+            Tools.ContractLoadCheck(node, ref useOrbitHold, true, useOrbitHold, "useOrbitHold");
+            Tools.ContractLoadCheck(node, ref orbitHoldSeconds, 21600.0, orbitHoldSeconds, "orbitHoldSeconds");
+            Tools.ContractLoadCheck(node, ref useSatSpec, false, useSatSpec, "useSatSpec");
+            Tools.ContractLoadCheck(node, ref satType, "Communication", satType, "satType");
+            Tools.ContractLoadCheck(node, ref satFreq, 100.0f, satFreq, "satFreq");
+
+            int sciInt = (int)scienceType;
+            Tools.ContractLoadCheck(node, ref sciInt, 0, sciInt, "scienceType");
+            scienceType = (SaveInfo.ModularScienceType)Math.Max(0, Math.Min(4, sciInt));
+            Tools.ContractLoadCheck(node, ref scienceSeconds, 3600.0, scienceSeconds, "scienceSeconds");
+
+            int crewInt = (int)crewMode;
+            Tools.ContractLoadCheck(node, ref crewInt, 0, crewInt, "crewMode");
+            crewMode = (SaveInfo.ModularCrewMode)Math.Max(0, Math.Min(3, crewInt));
+            Tools.ContractLoadCheck(node, ref crewCount, 1, crewCount, "crewCount");
+
+            Tools.ContractLoadCheck(node, ref repairBonus, false, repairBonus, "repairBonus");
+            Tools.ContractLoadCheck(node, ref plantFlag, false, plantFlag, "plantFlag");
+            Tools.ContractLoadCheck(node, ref useDocking, false, useDocking, "useDocking");
+            Tools.ContractLoadCheck(node, ref dockTwoLaunch, false, dockTwoLaunch, "dockTwoLaunch");
+            Tools.ContractLoadCheck(node, ref dockVesselId, string.Empty, dockVesselId, "dockVesselId");
+            Tools.ContractLoadCheck(node, ref dockVesselName, "Target Vessel", dockVesselName, "dockVesselName");
+            Tools.ContractLoadCheck(node, ref tightOrbit, false, tightOrbit, "tightOrbit");
+            Tools.ContractLoadCheck(node, ref rushDeadline, false, rushDeadline, "rushDeadline");
+            Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
+            Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
+
+            Debug.Log(string.Format(
+                "[MCE Modular] OnLoad '{0}' | body={1} mode={2} hold={3} sat={4} sci={5} crew={6}({7})",
+                contractTitle, targetBody != null ? targetBody.bodyName : "null", missionMode,
+                useOrbitHold, useSatSpec, scienceType, crewMode, crewCount));
+        }
+
+        protected override void OnSave(ConfigNode node)
+        {
+            int bodyId = targetBody != null ? targetBody.flightGlobalsIndex : 1;
+            node.AddValue("targetBody", bodyId);
+            node.AddValue("contractTitle", contractTitle);
+            node.AddValue("contractDesc", contractDesc);
+            node.AddValue("missionMode", (int)missionMode);
+            node.AddValue("altMeters", altMeters);
+            node.AddValue("incDeg", incDeg);
+            node.AddValue("useOrbitHold", useOrbitHold);
+            node.AddValue("orbitHoldSeconds", orbitHoldSeconds);
+            node.AddValue("useSatSpec", useSatSpec);
+            node.AddValue("satType", satType);
+            node.AddValue("satFreq", satFreq);
+            node.AddValue("scienceType", (int)scienceType);
+            node.AddValue("scienceSeconds", scienceSeconds);
+            node.AddValue("crewMode", (int)crewMode);
+            node.AddValue("crewCount", crewCount);
+            node.AddValue("repairBonus", repairBonus);
+            node.AddValue("plantFlag", plantFlag);
+            node.AddValue("useDocking", useDocking);
+            node.AddValue("dockTwoLaunch", dockTwoLaunch);
+            node.AddValue("dockVesselId", dockVesselId ?? string.Empty);
+            node.AddValue("dockVesselName", dockVesselName ?? "Target Vessel");
+            node.AddValue("tightOrbit", tightOrbit);
+            node.AddValue("rushDeadline", rushDeadline);
+            node.AddValue("overCapacityBonus", overCapacityBonus);
+            node.AddValue("overCapacityAwarded", overCapacityAwarded);
+        }
+    }
+
+    // MC3-REVIEW: ConfigNode preset store saved to PluginData/ModularMissionPresets.cfg (safe from ModuleManager & mod updates).
+    internal static class ModularMissionPresetStore
+    {
+        internal sealed class PresetEntry
+        {
+            public string Name;
+            public ConfigNode Node;
+        }
+
+        private static string PresetsFilePath => Path.Combine(
+            KSPUtil.ApplicationRootPath, "GameData", "Missioncontroller", "PluginData", "ModularMissionPresets.cfg");
+
+        internal static List<PresetEntry> LoadAll()
+        {
+            List<PresetEntry> list = new List<PresetEntry>();
+            try
+            {
+                string path = PresetsFilePath;
+                if (!File.Exists(path))
+                    return list;
+
+                ConfigNode root = ConfigNode.Load(path);
+                if (root == null)
+                    return list;
+
+                ConfigNode[] nodes = root.GetNodes("MODULAR_PRESET");
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    string name = nodes[i].GetValue("name");
+                    if (!string.IsNullOrEmpty(name))
+                        list.Add(new PresetEntry { Name = name, Node = nodes[i] });
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MCE] Failed loading ModularMissionPresets.cfg: " + ex.Message);
+            }
+            return list;
+        }
+
+        internal static void SaveCurrent(string presetName)
+        {
+            if (string.IsNullOrWhiteSpace(presetName))
+                return;
+
+            string cleanName = presetName.Trim();
+            List<PresetEntry> entries = LoadAll();
+            entries.RemoveAll(e => string.Equals(e.Name, cleanName, StringComparison.OrdinalIgnoreCase));
+
+            ConfigNode node = new ConfigNode("MODULAR_PRESET");
+            node.AddValue("name", cleanName);
+            node.AddValue("bodyIdx", SaveInfo.ModularMissionBodyIDX);
+            node.AddValue("mode", (int)SaveInfo.ModularMode);
+            node.AddValue("altMeters", SaveInfo.ModularAltMeters);
+            node.AddValue("incDeg", SaveInfo.ModularIncDeg);
+            node.AddValue("useOrbitHold", SaveInfo.ModularUseOrbitHold);
+            node.AddValue("orbitHoldSeconds", SaveInfo.ModularOrbitHoldSeconds);
+            node.AddValue("useSatSpec", SaveInfo.ModularUseSatSpec);
+            node.AddValue("satType", SaveInfo.ModularSatType);
+            node.AddValue("satFreq", SaveInfo.ModularSatFreq);
+            node.AddValue("science", (int)SaveInfo.ModularScience);
+            node.AddValue("scienceSeconds", SaveInfo.ModularScienceSeconds);
+            node.AddValue("crewMode", (int)SaveInfo.ModularCrew);
+            node.AddValue("crewCount", SaveInfo.ModularCrewCount);
+            node.AddValue("repairBonus", SaveInfo.ModularRepairBonus);
+            node.AddValue("plantFlag", SaveInfo.ModularPlantFlag);
+            node.AddValue("useDocking", SaveInfo.ModularUseDocking);
+            node.AddValue("dockTwoLaunch", SaveInfo.ModularDockTwoLaunch);
+            node.AddValue("dockVesselId", SaveInfo.ModularDockVesselId ?? string.Empty);
+            node.AddValue("dockVesselName", SaveInfo.ModularDockVesselName ?? "None Loaded");
+            node.AddValue("tightOrbit", SaveInfo.ModularTightOrbit);
+            node.AddValue("rushDeadline", SaveInfo.ModularRushDeadline);
+            node.AddValue("overCapacityBonus", SaveInfo.ModularOverCapacityBonus);
+            node.AddValue("title", SaveInfo.ModularMissionName);
+            node.AddValue("desc", SaveInfo.ModularMissionDesc);
+
+            entries.Add(new PresetEntry { Name = cleanName, Node = node });
+            WriteAll(entries);
+        }
+
+        internal static void Delete(string presetName)
+        {
+            List<PresetEntry> entries = LoadAll();
+            entries.RemoveAll(e => string.Equals(e.Name, presetName, StringComparison.OrdinalIgnoreCase));
+            WriteAll(entries);
+        }
+
+        internal static void Apply(PresetEntry entry)
+        {
+            if (entry?.Node == null)
+                return;
+
+            ConfigNode n = entry.Node;
+            if (int.TryParse(n.GetValue("bodyIdx"), out int b)) SaveInfo.ModularMissionBodyIDX = Tools.GetSafeBodyIndex(b);
+            if (int.TryParse(n.GetValue("mode"), out int m)) SaveInfo.ModularMode = (SaveInfo.ModularMissionMode)Math.Max(0, Math.Min(3, m));
+            if (double.TryParse(n.GetValue("altMeters"), out double alt)) SaveInfo.ModularAltMeters = alt;
+            if (double.TryParse(n.GetValue("incDeg"), out double inc)) SaveInfo.ModularIncDeg = inc;
+            if (bool.TryParse(n.GetValue("useOrbitHold"), out bool uh)) SaveInfo.ModularUseOrbitHold = uh;
+            if (double.TryParse(n.GetValue("orbitHoldSeconds"), out double ohs)) SaveInfo.ModularOrbitHoldSeconds = ohs;
+            if (bool.TryParse(n.GetValue("useSatSpec"), out bool us)) SaveInfo.ModularUseSatSpec = us;
+            string st = n.GetValue("satType");
+            if (!string.IsNullOrEmpty(st)) SaveInfo.ModularSatType = st;
+            if (float.TryParse(n.GetValue("satFreq"), out float sf)) SaveInfo.ModularSatFreq = sf;
+            if (int.TryParse(n.GetValue("science"), out int sc)) SaveInfo.ModularScience = (SaveInfo.ModularScienceType)Math.Max(0, Math.Min(4, sc));
+            if (double.TryParse(n.GetValue("scienceSeconds"), out double ss)) SaveInfo.ModularScienceSeconds = ss;
+            if (int.TryParse(n.GetValue("crewMode"), out int cm)) SaveInfo.ModularCrew = (SaveInfo.ModularCrewMode)Math.Max(0, Math.Min(3, cm));
+            if (int.TryParse(n.GetValue("crewCount"), out int cc)) SaveInfo.ModularCrewCount = cc;
+            if (bool.TryParse(n.GetValue("repairBonus"), out bool rb)) SaveInfo.ModularRepairBonus = rb;
+            if (bool.TryParse(n.GetValue("plantFlag"), out bool pf)) SaveInfo.ModularPlantFlag = pf;
+            if (bool.TryParse(n.GetValue("useDocking"), out bool ud)) SaveInfo.ModularUseDocking = ud;
+            if (bool.TryParse(n.GetValue("dockTwoLaunch"), out bool dtl)) SaveInfo.ModularDockTwoLaunch = dtl;
+            string dvid = n.GetValue("dockVesselId");
+            if (dvid != null) SaveInfo.ModularDockVesselId = dvid;
+            string dvname = n.GetValue("dockVesselName");
+            if (!string.IsNullOrEmpty(dvname)) SaveInfo.ModularDockVesselName = dvname;
+            if (bool.TryParse(n.GetValue("tightOrbit"), out bool to)) SaveInfo.ModularTightOrbit = to;
+            if (bool.TryParse(n.GetValue("rushDeadline"), out bool rd)) SaveInfo.ModularRushDeadline = rd;
+            if (bool.TryParse(n.GetValue("overCapacityBonus"), out bool ocb)) SaveInfo.ModularOverCapacityBonus = ocb;
+            string t = n.GetValue("title");
+            if (!string.IsNullOrEmpty(t)) SaveInfo.ModularMissionName = t;
+            string d = n.GetValue("desc");
+            if (!string.IsNullOrEmpty(d)) SaveInfo.ModularMissionDesc = d;
+            SaveInfo.EnsureModularMissionDefaults();
+        }
+
+        private static void WriteAll(List<PresetEntry> entries)
+        {
+            try
+            {
+                string path = PresetsFilePath;
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                ConfigNode root = new ConfigNode("MODULAR_MISSION_PRESETS");
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (entries[i]?.Node != null)
+                        root.AddNode(entries[i].Node);
+                }
+                root.Save(path);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MCE] Failed saving ModularMissionPresets.cfg: " + ex.Message);
+            }
+        }
+    }
+}

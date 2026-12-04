@@ -51,6 +51,7 @@ Click the **MCE** button on the Space Center toolbar to open the **Custom Missio
 - **Crew Transfer:** Fly Kerbals—or up to 6 tourists—to an existing orbital Station or Base.
 - **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather a surface sample (Goo / Science Jr. / EVA report), and **recover** the craft back at Kerbin. (Transmitting does not count.)
 - **Resource Supply:** Deliver custom amounts of fuel or resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
+- **Modular Mission *(NEW!)*:** Build your own custom contract from scratch by mixing and matching MCE and stock KSP objectives on one screen—see the dedicated **Modular Custom Mission** section below!
 
 At the top-right of the window, you also have quick buttons for:
 - **Filters:** Turn Stock KSP, Mission Controller, and other mod contract types on or off live without restarting KSP.
@@ -76,6 +77,35 @@ Every KSP day, MCE generates **2 to 5 competing agency offers** for your mission
 
 ---
 
+## NEW in MC3: Modular Custom Mission (Mix-and-Match Builder)
+
+Want to invent your own mission instead of picking a fixed template? The new **Modular** tab in the Custom Mission Dossier lets you assemble a one-of-a-kind contract from scratch—combining **both MCE and stock KSP objectives** on a single screen, then putting the whole package out for competing **Agency Bids**.
+
+### 1. Pick Your Destination & Flight Profile
+Choose any stock or modded planet/moon and one of four flight profiles:
+- **Flyby:** Thread the needle past a planet or moon between your safe minimum altitude and Max Flyby altitude.
+- **Orbit:** Reach a stable orbit around the target body (with live planet & orbit preview).
+- **Landing:** Touch down safely on any solid-surface body.
+- **Landing + Return:** Land on the target body and bring your craft or samples back home to Kerbin.
+
+### 2. Mix & Match 1 to 4 Objectives
+Combine up to **4 objectives** in a single mission (incompatible combos are automatically grayed out so you can't build an impossible contract):
+- **Orbit Hold Timer:** Stay in orbit for `6h` to `3 days`.
+- **Satellite Spec & Frequency Lock:** Equip an `MC Satellite Panel` probe core, match the required Type & Frequency, and transmit.
+- **Orbital Docking (Existing Target or 2-Launch Rendezvous):** Dock with an existing in-flight Station/Base, **or** pick **2-Launch Rendezvous** (Gemini-style) to launch two separate rockets after accepting the contract and dock them in orbit—great early in Career before you have a station! *(Requires a Docking Port unlocked in R&D, and warns if RCS thrusters aren't unlocked yet.)*
+- **Stock Science (`Stock Sci`):** Run any stock KSP science experiment (Space in Flyby/Orbit, Surface on Landing—transmit or recover).
+- **MCE Science & Sample Return:** Run an **Ionization Scan**, **Mass Spec Scan**, or **Sample Return** (must be recovered at Kerbin).
+- **Crew, Tourists, or Uncrewed Probe:** Require an uncrewed probe (`0` crew), `1–6` Kerbals, or `1–6` VIP Tourists with a safe return home.
+- **Plant a Flag (Stock):** Plant a flag on any non-home solid body.
+- **Optional Repair Panel Bonus:** Bring an MCE Repair Panel for bonus cash when unlocked.
+
+### 3. Add Challenge Modifiers & Save Your Own Presets
+- **Challenge Modifiers:** Crank up the difficulty—and the payout—with **Tight Orbit Tolerance** (`+25%` Funds/Rep), **Rush Deadline** (`+20%` Funds/Rep in half the time), or **Over-Capacity Bonus** for bringing extra crew seats.
+- **Reusable User Presets:** Save your favorite custom mission setups right to `GameData/Missioncontroller/PluginData/ModularMissionPresets.cfg` and reload them anytime.
+- **Built-In Player Guide:** Click **`How It Works / Guide...`** inside the Modular tab anytime for a quick in-game reference.
+
+---
+
 ## Stage Recovery (VAB / SPH Planner & Flight)
 
 > **Author's Note on Stage Recovery & the HAB Planner (Malkuth):**  
@@ -91,7 +121,7 @@ MCE automatically recovers discarded boosters and upper stages—just like real-
 4. **Top Controls:**
    - **Fuel Reserve Sim (`0%`–`100%`):** Defaults to `0%` for empty parachute boosters. Bump it to `10%`–`25%` to see if your SpaceX booster has enough fuel left to land.
    - **Orbital Re-entry Toggle:** Previews the extra fuel and heat-damage cost if the stage is coming down from orbit.
-   - **Tech & Rules...:** Shows which KSP buildings and tech nodes you've unlocked for recovery.
+   - **History... / Tech & Rules... / Guide...:** Open your Career Recovery Ledger, check your KSP Facility & R&D unlock checklist, or read the built-in Stage Recovery Player Guide (`<- Back to Planner` returns).
    - **Orbital Auto: ARMED / Off:** Arms a probe-equipped upper stage to automatically de-orbit and recover itself once you separate from it in orbit.
 
 ### Career Unlocks

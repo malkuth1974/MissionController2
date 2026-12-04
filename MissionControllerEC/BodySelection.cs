@@ -15,7 +15,8 @@ namespace MissionControllerEC
             ComSat,
             LandingOrbit,
             BuildSpaceStation,
-            SampleReturn
+            SampleReturn,
+            ModularMission
         }
 
         internal enum BodyTypeFilter
@@ -39,11 +40,13 @@ namespace MissionControllerEC
         private int originalBodyIndex;
         private const string indent = "     ";
 
-        internal static void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false, bool buildSpaceStation = false, bool sampleReturn = false)
+        internal static void StartBodySelection(CallBackFunction c, bool comsat = false, bool landingOrbit = false, bool buildSpaceStation = false, bool sampleReturn = false, bool modularMission = false)
         {
             callback = c;
 
-            if (sampleReturn)
+            if (modularMission)
+                activeTarget = TargetKind.ModularMission;
+            else if (sampleReturn)
                 activeTarget = TargetKind.SampleReturn;
             else if (landingOrbit)
                 activeTarget = TargetKind.LandingOrbit;
@@ -87,6 +90,9 @@ namespace MissionControllerEC
                     break;
                 case TargetKind.SampleReturn:
                     idx = SaveInfo.SampleReturnBodyIDX;
+                    break;
+                case TargetKind.ModularMission:
+                    idx = SaveInfo.ModularMissionBodyIDX;
                     break;
                 default:
                     idx = SaveInfo.comSatBodyName;
@@ -266,6 +272,9 @@ namespace MissionControllerEC
                     break;
                 case TargetKind.SampleReturn:
                     SaveInfo.SampleReturnBodyIDX = safeIndex;
+                    break;
+                case TargetKind.ModularMission:
+                    SaveInfo.ModularMissionBodyIDX = safeIndex;
                     break;
                 default:
                     SaveInfo.comSatBodyName = safeIndex;

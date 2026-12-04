@@ -38,6 +38,7 @@ namespace MissionControllerEC
         private ToolbarControl toolbarButton;
         private bool showRequirementsPopup;
         private bool showHistoryPopup;
+        private bool showGuidePopup;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
         private StageRecoveryProgression progression;
         private List<StageRecoveryAssessment> stageAssessments = new List<StageRecoveryAssessment>();
@@ -47,6 +48,7 @@ namespace MissionControllerEC
         private Vector2 stackScrollPos;
         private Vector2 inspectorScrollPos;
         private Vector2 reqScrollPos;
+        private Vector2 guideScrollPos;
 
         private bool stylesInitialized;
         private GUIStyle windowStyle;
@@ -398,10 +400,14 @@ namespace MissionControllerEC
 
             GUI.WindowFunction windowFn = showRequirementsPopup
                 ? (GUI.WindowFunction)DrawRequirementsView
-                : (showHistoryPopup ? (GUI.WindowFunction)DrawHistoryView : DrawMainWindow);
+                : (showHistoryPopup
+                    ? (GUI.WindowFunction)DrawHistoryView
+                    : (showGuidePopup ? (GUI.WindowFunction)DrawGuideView : DrawMainWindow));
             string windowTitle = showRequirementsPopup
                 ? "Mission Controller — Stage Recovery Tech & Rules"
-                : (showHistoryPopup ? "Mission Controller — Stage Recovery History" : "Mission Controller — HAB Stage Recovery Planner");
+                : (showHistoryPopup
+                    ? "Mission Controller — Stage Recovery History"
+                    : (showGuidePopup ? "Mission Controller — Stage Recovery Guide" : "Mission Controller — HAB Stage Recovery Planner"));
 
             mainRect = ClickThruBlocker.GUILayoutWindow(
                 MainWindowId,
@@ -470,17 +476,27 @@ namespace MissionControllerEC
                             progression.RecoveryTechScore, progression.MaxTechScore),
                         smallMutedStyle);
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("History...", GUILayout.Width(96f), GUILayout.Height(22f)))
+                    if (GUILayout.Button("History...", GUILayout.Width(84f), GUILayout.Height(22f)))
                     {
                         showHistoryPopup = true;
                         showRequirementsPopup = false;
+                        showGuidePopup = false;
                     }
                     GUILayout.Space(4f);
-                    if (GUILayout.Button("Tech & Rules...", GUILayout.Width(120f), GUILayout.Height(22f)))
+                    if (GUILayout.Button("Tech & Rules...", GUILayout.Width(112f), GUILayout.Height(22f)))
                     {
                         showRequirementsPopup = true;
                         showHistoryPopup = false;
+                        showGuidePopup = false;
                         RefreshAnalysis();
+                    }
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Guide...", GUILayout.Width(72f), GUILayout.Height(22f)))
+                    {
+                        showGuidePopup = true;
+                        showHistoryPopup = false;
+                        showRequirementsPopup = false;
+                        guideScrollPos = Vector2.zero;
                     }
                 }
 
@@ -946,6 +962,67 @@ namespace MissionControllerEC
             }
 
             GUI.DragWindow();
+        }
+
+        private void DrawGuideView(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(boxStyle))
+                {
+                    GUILayout.Label("Stage Recovery — How It Works (Player Guide)", titleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Planner", GUILayout.Width(140f), GUILayout.Height(24f)))
+                        showGuidePopup = false;
+                }
+
+                GUILayout.Space(6f);
+                guideScrollPos = GUILayout.BeginScrollView(guideScrollPos, GUILayout.Height(480f));
+
+                DrawGuideSection(
+                    "1. Using the HAB Planner & 3D Rocket Glow",
+                    "• Left Column (Separation Stack): Lists each decoupled stage top-to-bottom. Radial boosters on the same decoupler are grouped together (e.g. Stage 3 x4) and Launch Clamps are ignored.\n" +
+                    "• Click any stage card to highlight its parts directly on your 3D rocket: Green = SpaceX Powered, Gold = Parachutes, Red = Lost.\n" +
+                    "• Fuel Reserve Sim: Defaults to 0% for empty parachute stages. Raise it to 10%–25% to preview leftover landing fuel for SpaceX powered boosters.");
+
+                GUILayout.Space(4f);
+
+                DrawGuideSection(
+                    "2. Parachute vs. Powered (SpaceX) Landing",
+                    "• Parachute Recovery: Checks stage mass vs. attached parachutes. Aim for <= 11.5 m/s touchdown speed to survive, and <= 7.5 m/s for top reliability (60%–84%).\n" +
+                    "• Powered Landing (SpaceX): Requires a Probe Core, Landing Legs, a throttleable liquid engine (TWR >= 1.15), and >= 300 m/s Δv (or de-orbit Δv + 350 m/s from orbit). Higher reliability (82%–95%) and lower refurbishment fees.\n" +
+                    "• If a stage qualifies for both methods, MCE automatically picks Powered Landing.");
+
+                GUILayout.Space(4f);
+
+                DrawGuideSection(
+                    "3. Orbital Auto-Deorbit & Re-entry Heat Damage",
+                    "• Suborbital / Manually De-orbited stages (Pe < atmosphere) are recovered automatically at ~23 km—no Orbital Auto switch needed.\n" +
+                    "• Stable Orbit stages stay safely in orbit unless you arm 'Orbital Auto-Recover' on the stage's Probe Core. When armed and unloaded, MCE checks fuel/gear/unlocks and auto-deorbits (or aborts safely with a warning if something is missing).\n" +
+                    "• Heat Damage: 0% for slow low-altitude drops (< 1,250 m/s & < 90 km Ap), 20% for hot suborbital (5% with TPS tech or Heat Shield), and 40% for full orbital re-entry (10% with TPS tech or Heat Shield).");
+
+                GUILayout.Space(4f);
+
+                DrawGuideSection(
+                    "4. Refunds, Discounts & Career Ledger",
+                    "• Refund = Dry stage value + remaining fuel value, minus transport (distance from KSC), recovery crew, cleanup, refurbishment, and any heat damage.\n" +
+                    "• Upgrading your VAB gives up to a 15% discount on crew and refurbishment fees.\n" +
+                    "• Click History... (or Ledger in the Space Center Custom Mission Dossier) to view per-launch net costs and total Career savings.");
+
+                GUILayout.EndScrollView();
+            }
+
+            GUI.DragWindow();
+        }
+
+        private void DrawGuideSection(string heading, string body)
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label(heading, smallHeaderStyle);
+                GUILayout.Space(2f);
+                GUILayout.Label(body, mutedStyle);
+            }
         }
 
         private void DrawRequirementsView(int id)

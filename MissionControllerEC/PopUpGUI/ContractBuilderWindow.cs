@@ -67,6 +67,13 @@ namespace MissionControllerEC
         private int selectedResourceIndex;
         private string comSatAltInput = string.Empty;
         private string supplyAmountInput = string.Empty;
+        private string modularAltInput = string.Empty;
+        private string modularPresetName = "My Preset";
+        private List<ModularMissionPresetStore.PresetEntry> modularPresets;
+        private int modularPresetIdx;
+        private int modularDockVesselIdx;
+        private bool showModularGuide;
+        private string modularPresetStatus = string.Empty;
         private string filterSearchText = string.Empty;
         private string filterStatusMessage = string.Empty;
         private string bidStatusMessage = string.Empty;
@@ -306,6 +313,7 @@ namespace MissionControllerEC
         {
             comSatAltInput = Math.Round(SaveInfo.comSatmaxOrbital).ToString("F0");
             supplyAmountInput = Math.Round(SaveInfo.supplyAmount).ToString("F0");
+            modularAltInput = Math.Round(SaveInfo.ModularAltMeters).ToString("F0");
         }
 
         private void InitStyles()
@@ -637,6 +645,7 @@ namespace MissionControllerEC
 
             BodySelection.CloseIfOpen();
             ContractBidWindow.Close();
+            showModularGuide = false;
             bidStatusMessage = string.Empty;
             activeTabIndex = index;
 
@@ -1197,6 +1206,441 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.SampleReturnName,
                 ref SaveInfo.SampleReturnDesc);
+        }
+
+        internal void DrawModularMissionFields()
+        {
+            SaveInfo.EnsureModularMissionDefaults();
+            CelestialBody body = Tools.GetSafeBody(SaveInfo.ModularMissionBodyIDX);
+            if (modularPresets == null)
+                modularPresets = ModularMissionPresetStore.LoadAll();
+
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label(
+                    showModularGuide ? "Modular Custom Mission — Player Guide" : "Build a custom 1–4 objective contract on one screen.",
+                    smallMutedStyle);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(showModularGuide ? "<- Back to Builder" : "How It Works / Guide...", GUILayout.Width(165f), GUILayout.Height(24f)))
+                {
+                    showModularGuide = !showModularGuide;
+                    bodyScrollPos = Vector2.zero;
+                }
+            }
+            GUILayout.Space(4f);
+
+            if (showModularGuide)
+            {
+                DrawModularMissionGuide();
+                return;
+            }
+
+            // 1. Saved User Presets (ConfigNode)
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Saved User Presets (PluginData/ModularMissionPresets.cfg)", sectionTitleStyle);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Preset Name:", mutedLabelStyle, GUILayout.Width(95f));
+                    modularPresetName = GUILayout.TextField(modularPresetName ?? string.Empty, 40);
+                    if (GUILayout.Button("Save Preset", GUILayout.Width(100f)))
+                    {
+                        ModularMissionPresetStore.SaveCurrent(modularPresetName);
+                        modularPresets = ModularMissionPresetStore.LoadAll();
+                        modularPresetIdx = Math.Max(0, modularPresets.FindIndex(p =>
+                            string.Equals(p.Name, (modularPresetName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)));
+                        modularPresetStatus = "Saved preset '" + (modularPresetName ?? string.Empty).Trim() + "'.";
+                    }
+                }
+
+                if (modularPresets.Count > 0)
+                {
+                    modularPresetIdx = Mathf.Clamp(modularPresetIdx, 0, modularPresets.Count - 1);
+                    GUILayout.Space(4f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        if (GUILayout.Button("<", GUILayout.Width(28f)))
+                            modularPresetIdx = (modularPresetIdx - 1 + modularPresets.Count) % modularPresets.Count;
+                        GUILayout.Label(modularPresets[modularPresetIdx].Name, valueLabelStyle);
+                        if (GUILayout.Button(">", GUILayout.Width(28f)))
+                            modularPresetIdx = (modularPresetIdx + 1) % modularPresets.Count;
+                        if (GUILayout.Button("Load", GUILayout.Width(65f)))
+                        {
+                            ModularMissionPresetStore.Apply(modularPresets[modularPresetIdx]);
+                            SyncNumericTextFields();
+                            modularPresetStatus = "Loaded preset '" + modularPresets[modularPresetIdx].Name + "'.";
+                        }
+                        if (GUILayout.Button("Del", GUILayout.Width(50f)))
+                        {
+                            string delName = modularPresets[modularPresetIdx].Name;
+                            ModularMissionPresetStore.Delete(delName);
+                            modularPresets = ModularMissionPresetStore.LoadAll();
+                            modularPresetIdx = 0;
+                            modularPresetStatus = "Deleted preset '" + delName + "'.";
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(modularPresetStatus))
+                    GUILayout.Label(modularPresetStatus, smallMutedStyle);
+            }
+
+            // 2. Destination & Mode
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Destination & Mission Mode", sectionTitleStyle);
+                DrawBodySelectorCard(
+                    body,
+                    SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit,
+                    SaveInfo.ModularAltMeters,
+                    SaveInfo.ModularIncDeg,
+                    idx =>
+                    {
+                        SaveInfo.ModularMissionBodyIDX = idx;
+                        SaveInfo.EnsureModularMissionDefaults();
+                        SyncNumericTextFields();
+                    },
+                    () => BodySelection.StartBodySelection(() =>
+                    {
+                        SaveInfo.EnsureModularMissionDefaults();
+                        SyncNumericTextFields();
+                    }, modularMission: true));
+
+                GUILayout.Space(6f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Mission Mode:", mutedLabelStyle, GUILayout.Width(100f));
+                    if (GUILayout.Button("Flyby", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Flyby;
+                        SaveInfo.ModularUseOrbitHold = false;
+                        if (SaveInfo.ModularScience != SaveInfo.ModularScienceType.StockScience)
+                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
+                        SaveInfo.ModularPlantFlag = false;
+                        SaveInfo.ModularUseDocking = false;
+                        SaveInfo.ModularTightOrbit = false;
+                    }
+                    if (GUILayout.Button("Orbit", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Orbit;
+                        SaveInfo.ModularPlantFlag = false;
+                        if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec ||
+                            SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample)
+                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
+                    }
+                    if (GUILayout.Button("Landing", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Landing;
+                        SaveInfo.ModularTightOrbit = false;
+                        if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample)
+                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
+                    }
+                    if (GUILayout.Button("Landing + Return", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.LandingAndReturn;
+                        SaveInfo.ModularTightOrbit = false;
+                    }
+                }
+
+                if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit || SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby)
+                {
+                    GUILayout.Space(4f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        string altLabel = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ? "Max Flyby (m):" : "Target Orbit (m):";
+                        GUILayout.Label(altLabel, mutedLabelStyle, GUILayout.Width(115f));
+                        modularAltInput = GUILayout.TextField(modularAltInput ?? string.Empty, 12, GUILayout.Width(110f));
+                        if (double.TryParse(modularAltInput, out double parsedAlt) && parsedAlt > 1000.0)
+                            SaveInfo.ModularAltMeters = parsedAlt;
+                        if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit)
+                        {
+                            GUILayout.Space(10f);
+                            GUILayout.Label(string.Format("Inc: {0:0}°", SaveInfo.ModularIncDeg), mutedLabelStyle, GUILayout.Width(60f));
+                            SaveInfo.ModularIncDeg = Math.Round(GUILayout.HorizontalSlider((float)SaveInfo.ModularIncDeg, 0f, 90f));
+                        }
+                    }
+                }
+            }
+
+            // 3. Toggleable Objectives (1 to 4 active)
+            int objCount = SaveInfo.GetModularObjectiveCount();
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label(string.Format("Mission Objectives (Selected: {0} / 4)", objCount),
+                    (objCount >= 1 && objCount <= 4) ? sectionTitleStyle : warningStyle);
+
+                // Objective A: Orbit Hold Timer
+                bool canAddMore = objCount < 4;
+                bool isFlyby = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby;
+                GUI.enabled = !isFlyby && (SaveInfo.ModularUseOrbitHold || canAddMore);
+                SaveInfo.ModularUseOrbitHold = GUILayout.Toggle(SaveInfo.ModularUseOrbitHold, " Orbit Hold Timer");
+                GUI.enabled = true;
+                if (SaveInfo.ModularUseOrbitHold)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label("Duration:", smallMutedStyle, GUILayout.Width(65f));
+                        DrawModularDurationBtn("6h", 21600.0, ref SaveInfo.ModularOrbitHoldSeconds);
+                        DrawModularDurationBtn("12h", 43200.0, ref SaveInfo.ModularOrbitHoldSeconds);
+                        DrawModularDurationBtn("24h", 86400.0, ref SaveInfo.ModularOrbitHoldSeconds);
+                        DrawModularDurationBtn("3d", 259200.0, ref SaveInfo.ModularOrbitHoldSeconds);
+                    }
+                }
+
+                // Objective B: Satellite Spec & Frequency
+                GUI.enabled = SaveInfo.ModularUseSatSpec || objCount < 4;
+                SaveInfo.ModularUseSatSpec = GUILayout.Toggle(SaveInfo.ModularUseSatSpec, " Satellite Spec & Frequency Lock");
+                GUI.enabled = true;
+                if (SaveInfo.ModularUseSatSpec)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        string[] satTypes = { "Communication", "Navigation", "Weather", "Research" };
+                        for (int i = 0; i < satTypes.Length; i++)
+                        {
+                            string st = satTypes[i];
+                            if (GUILayout.Button(st, SaveInfo.ModularSatType == st ? activeToggleBtnStyle : GUI.skin.button))
+                                SaveInfo.ModularSatType = st;
+                        }
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label(string.Format("Freq: {0:0.0} MHz", SaveInfo.ModularSatFreq), smallMutedStyle, GUILayout.Width(105f));
+                        if (GUILayout.Button("-10", GUILayout.Width(42f))) SaveInfo.ModularSatFreq = Math.Max(10f, SaveInfo.ModularSatFreq - 10f);
+                        if (GUILayout.Button("+10", GUILayout.Width(42f))) SaveInfo.ModularSatFreq = Math.Min(990f, SaveInfo.ModularSatFreq + 10f);
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+
+                // Objective C: Science Scan / Sample
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Science:", mutedLabelStyle, GUILayout.Width(65f));
+                    bool sciActive = SaveInfo.ModularScience != SaveInfo.ModularScienceType.None;
+                    if (GUILayout.Button("None", !sciActive ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
+
+                    GUI.enabled = sciActive || objCount < 4;
+                    if (GUILayout.Button("Stock Sci", SaveInfo.ModularScience == SaveInfo.ModularScienceType.StockScience ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.StockScience;
+
+                    GUI.enabled = !isFlyby && (sciActive || objCount < 4);
+                    if (GUILayout.Button("Ionization", SaveInfo.ModularScience == SaveInfo.ModularScienceType.OrbitalIonization ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.OrbitalIonization;
+
+                    GUI.enabled = !isFlyby && (sciActive || objCount < 4) && SaveInfo.ModularMode != SaveInfo.ModularMissionMode.Orbit;
+                    if (GUILayout.Button("Mass Spec", SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.LanderMassSpec;
+
+                    GUI.enabled = (sciActive || objCount < 4) && SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn && (body == null || !body.isHomeWorld);
+                    if (GUILayout.Button("Sample Return", SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.SurfaceSample;
+                    GUI.enabled = true;
+                }
+                if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.OrbitalIonization ||
+                    SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label("Scan Time:", smallMutedStyle, GUILayout.Width(70f));
+                        DrawModularDurationBtn("30m", 1800.0, ref SaveInfo.ModularScienceSeconds);
+                        DrawModularDurationBtn("1h", 3600.0, ref SaveInfo.ModularScienceSeconds);
+                        DrawModularDurationBtn("3h", 10800.0, ref SaveInfo.ModularScienceSeconds);
+                    }
+                }
+
+                // Objective D: Crew / Probe (Mutually Exclusive)
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Crew:", mutedLabelStyle, GUILayout.Width(65f));
+                    bool crewActive = SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.Any;
+                    if (GUILayout.Button("Any", !crewActive ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
+
+                    GUI.enabled = crewActive || objCount < 4;
+                    if (GUILayout.Button("Uncrewed", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.UncrewedProbe;
+                        SaveInfo.ModularPlantFlag = false;
+                    }
+                    if (GUILayout.Button("Crewed", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Crewed;
+                    if (GUILayout.Button("Tourists", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Tourists;
+                    GUI.enabled = true;
+                }
+                if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed || SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label("Count:", smallMutedStyle, GUILayout.Width(55f));
+                        if (GUILayout.Button("-", GUILayout.Width(32f)))
+                            SaveInfo.ModularCrewCount = Math.Max(1, SaveInfo.ModularCrewCount - 1);
+                        GUILayout.Label(SaveInfo.ModularCrewCount.ToString(), valueLabelStyle, GUILayout.Width(28f));
+                        if (GUILayout.Button("+", GUILayout.Width(32f)))
+                            SaveInfo.ModularCrewCount = Math.Min(6, SaveInfo.ModularCrewCount + 1);
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+
+                // Objective E: Plant a Flag (Stock)
+                bool canPlantFlag = (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing ||
+                                     SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn) &&
+                                    SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.UncrewedProbe &&
+                                    (body == null || !body.isHomeWorld);
+                GUILayout.Space(2f);
+                GUI.enabled = canPlantFlag && (SaveInfo.ModularPlantFlag || objCount < 4);
+                SaveInfo.ModularPlantFlag = GUILayout.Toggle(SaveInfo.ModularPlantFlag, " Plant a Flag (Stock)");
+                GUI.enabled = true;
+
+                // Objective F: Orbital Docking (Existing Station/Base or 2-Launch Rendezvous)
+                bool dockingUnlocked = SaveInfo.IsDockingPortUnlocked();
+                if (!dockingUnlocked && SaveInfo.ModularUseDocking)
+                    SaveInfo.ModularUseDocking = false;
+
+                GUILayout.Space(2f);
+                GUI.enabled = dockingUnlocked && !isFlyby && (SaveInfo.ModularUseDocking || objCount < 4);
+                SaveInfo.ModularUseDocking = GUILayout.Toggle(SaveInfo.ModularUseDocking, " Orbital Docking (Station/Base or 2-Launch)");
+                GUI.enabled = true;
+                if (!dockingUnlocked)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label("Locked: Research a Docking Port in R&D first (e.g. Miniaturization).", warningStyle);
+                    }
+                }
+                if (SaveInfo.ModularUseDocking)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        if (GUILayout.Button("Existing Target", !SaveInfo.ModularDockTwoLaunch ? activeToggleBtnStyle : GUI.skin.button))
+                            SaveInfo.ModularDockTwoLaunch = false;
+                        if (GUILayout.Button("2-Launch Rendezvous", SaveInfo.ModularDockTwoLaunch ? activeToggleBtnStyle : GUI.skin.button))
+                            SaveInfo.ModularDockTwoLaunch = true;
+                    }
+
+                    if (!SaveInfo.ModularDockTwoLaunch)
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            if (vessels.Count == 0)
+                            {
+                                SaveInfo.ModularDockVesselId = string.Empty;
+                                SaveInfo.ModularDockVesselName = "None Loaded";
+                                GUILayout.Label("No Stations or Bases in flight (use 2-Launch Rendezvous instead!).", warningStyle);
+                            }
+                            else
+                            {
+                                modularDockVesselIdx = Mathf.Clamp(modularDockVesselIdx, 0, vessels.Count - 1);
+                                if (GUILayout.Button("<", GUILayout.Width(28f)))
+                                    modularDockVesselIdx = (modularDockVesselIdx - 1 + vessels.Count) % vessels.Count;
+                                SupplyVesselList dockTarget = vessels[modularDockVesselIdx];
+                                SaveInfo.ModularDockVesselId = dockTarget.vesselId;
+                                SaveInfo.ModularDockVesselName = dockTarget.vesselName;
+                                string bName = dockTarget.body != null ? dockTarget.body.bodyName : "?";
+                                GUILayout.Label(string.Format("{0} ({1})", dockTarget.vesselName, bName), valueLabelStyle);
+                                if (GUILayout.Button(">", GUILayout.Width(28f)))
+                                    modularDockVesselIdx = (modularDockVesselIdx + 1) % vessels.Count;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            GUILayout.Label("Launch 2 separate vessels after accepting & dock in orbit of target body.", smallMutedStyle);
+                        }
+                    }
+
+                    if (!SaveInfo.IsRcsUnlocked())
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            GUILayout.Label("Tip: RCS thrusters aren't unlocked in R&D yet — docking without RCS is possible, just tricky!", warningStyle);
+                        }
+                    }
+                }
+
+                // Objective G: Optional Repair Panel Bonus
+                GUILayout.Space(2f);
+                GUI.enabled = SaveInfo.ModularRepairBonus || objCount < 4;
+                SaveInfo.ModularRepairBonus = GUILayout.Toggle(SaveInfo.ModularRepairBonus, " Optional Repair Panel Bonus");
+                GUI.enabled = true;
+            }
+
+            // 4. Challenge Modifiers
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Challenge Modifiers (Payout Multipliers)", sectionTitleStyle);
+                GUI.enabled = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit;
+                SaveInfo.ModularTightOrbit = GUILayout.Toggle(SaveInfo.ModularTightOrbit, " Tight Orbit Tolerance (+25% Funds/Rep)");
+                GUI.enabled = true;
+                SaveInfo.ModularRushDeadline = GUILayout.Toggle(SaveInfo.ModularRushDeadline, " Rush Deadline (+20% Funds/Rep, 0.5x Deadline)");
+                SaveInfo.ModularOverCapacityBonus = GUILayout.Toggle(SaveInfo.ModularOverCapacityBonus, " Over-Capacity Bonus (Extra Crew Seats)");
+            }
+
+            DrawTitleDescSection(
+                ref SaveInfo.ModularMissionName,
+                ref SaveInfo.ModularMissionDesc);
+        }
+
+        private void DrawModularDurationBtn(string label, double seconds, ref double targetField)
+        {
+            bool active = Math.Abs(targetField - seconds) < 1.0;
+            if (GUILayout.Button(label, active ? activeToggleBtnStyle : GUI.skin.button))
+                targetField = seconds;
+        }
+
+        private void DrawModularMissionGuide()
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("1. Mission Modes (Pick Your Flight Profile)", sectionTitleStyle);
+                GUILayout.Label(
+                    "• Flyby: Pass between the safe minimum altitude and your Max Flyby altitude.\n" +
+                    "• Orbit: Reach stable orbit around the target body (required for Orbit Hold & Tight Orbit).\n" +
+                    "• Landing: Touch down safely on any solid surface body.\n" +
+                    "• Landing + Return: Land on the target body and return safely to Kerbin (required for Sample Return).",
+                    mutedLabelStyle);
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("2. Objectives (Pick 1 to 4 Mix-and-Match Goals)", sectionTitleStyle);
+                GUILayout.Label(
+                    "• Orbit Hold Timer: Stay in orbit of the target body for 6h–3d (Orbit mode).\n" +
+                    "• Satellite Spec & Freq Lock: Attach a Probe Core with MC Satellite Panel, match Type & Frequency, and transmit.\n" +
+                    "• Stock Sci: Complete any stock KSP science experiment (Space in Flyby/Orbit, Surface in Landing).\n" +
+                    "• Ionization / Mass Spec / Sample Return: MCE orbital scan, lander scan, or recovered surface sample.\n" +
+                    "• Crew / Tourists / Uncrewed: Require 0 crew (Probe), 1–6 Kerbals, or 1–6 VIP Tourists (with Kerbin return).\n" +
+                    "• Plant a Flag (Stock): Plant a flag on a non-home solid body (crewed Landing modes).\n" +
+                    "• Dock with Station / Base or 2-Launch Rendezvous: Dock with an existing Station/Base, OR launch 2 separate vessels after accepting and dock them in orbit (Gemini-style; single-launch redocking won't count).\n" +
+                    "• Optional Repair Panel Bonus: Bring an MCE Repair Panel for extra Funds (when unlocked).",
+                    mutedLabelStyle);
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("3. Challenge Modifiers & Presets", sectionTitleStyle);
+                GUILayout.Label(
+                    "• Tight Orbit Tolerance (+25% Funds/Rep): Enforces tight Apoapsis/Periapsis & Inclination windows (Orbit mode).\n" +
+                    "• Rush Deadline (+20% Funds/Rep): Cuts contract deadline in half for faster payouts.\n" +
+                    "• Over-Capacity Bonus: Bringing extra crew seats beyond mission requirements pays bonus Funds & Rep.\n" +
+                    "• Saved User Presets: Save your favorite setups to PluginData/ModularMissionPresets.cfg and reload them anytime.",
+                    mutedLabelStyle);
+            }
         }
 
         private static int CycleSolidNonHomeBody(int currentIdx, int delta)

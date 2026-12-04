@@ -58,6 +58,58 @@ namespace MissionControllerEC
         public static string SampleReturnName = "Mun Sample Return";
         public static string SampleReturnDesc = "Land on the target body, collect a surface sample or science experiment, and return safely to Kerbin.";
 
+        // MC3-REVIEW: Modular Custom Mission configuration fields (stored in SaveInfo before bid generation).
+        public enum ModularMissionMode
+        {
+            Orbit = 0,
+            Landing = 1,
+            LandingAndReturn = 2,
+            Flyby = 3
+        }
+
+        public enum ModularScienceType
+        {
+            None = 0,
+            OrbitalIonization = 1,
+            LanderMassSpec = 2,
+            SurfaceSample = 3,
+            StockScience = 4
+        }
+
+        public enum ModularCrewMode
+        {
+            Any = 0,
+            UncrewedProbe = 1,
+            Crewed = 2,
+            Tourists = 3
+        }
+
+        public static bool ModularMissionOn = false;
+        public static int ModularMissionBodyIDX = 2;
+        public static ModularMissionMode ModularMode = ModularMissionMode.Orbit;
+        public static double ModularAltMeters = 120000.0;
+        public static double ModularIncDeg = 0.0;
+        public static bool ModularUseOrbitHold = true;
+        public static double ModularOrbitHoldSeconds = 21600.0;
+        public static bool ModularUseSatSpec = false;
+        public static string ModularSatType = "Communication";
+        public static float ModularSatFreq = 100.0f;
+        public static ModularScienceType ModularScience = ModularScienceType.None;
+        public static double ModularScienceSeconds = 3600.0;
+        public static ModularCrewMode ModularCrew = ModularCrewMode.Any;
+        public static int ModularCrewCount = 1;
+        public static bool ModularRepairBonus = false;
+        public static bool ModularPlantFlag = false;
+        public static bool ModularUseDocking = false;
+        public static bool ModularDockTwoLaunch = false;
+        public static string ModularDockVesselId = string.Empty;
+        public static string ModularDockVesselName = "None Loaded";
+        public static bool ModularTightOrbit = false;
+        public static bool ModularRushDeadline = false;
+        public static bool ModularOverCapacityBonus = false;
+        public static string ModularMissionName = "Mun Modular Mission";
+        public static string ModularMissionDesc = "Complete a custom multi-objective mission around the target body.";
+
         public static bool RepairContractGeneratedOn = false;
         public static bool RepairStationContractGeneratedOn = false;
         public static int SatelliteTypeChoice = 0;
@@ -340,6 +392,133 @@ namespace MissionControllerEC
                 ", gather surface science/samples, and return safely to " + (home != null ? home.bodyName : "Kerbin") + ".";
         }
 
+        public static int GetModularObjectiveCount()
+        {
+            int count = 0;
+            if (ModularUseOrbitHold) count++;
+            if (ModularUseSatSpec) count++;
+            if (ModularScience != ModularScienceType.None) count++;
+            if (ModularCrew != ModularCrewMode.Any) count++;
+            if (ModularRepairBonus) count++;
+            if (ModularPlantFlag) count++;
+            if (ModularUseDocking) count++;
+            return count;
+        }
+
+        public static bool ModularMissionValid
+        {
+            get
+            {
+                CelestialBody body = Tools.GetSafeBody(ModularMissionBodyIDX);
+                if (body == null || string.IsNullOrWhiteSpace(ModularMissionName) || string.IsNullOrWhiteSpace(ModularMissionDesc))
+                    return false;
+                int objCount = GetModularObjectiveCount();
+                if (objCount < 1 || objCount > 4)
+                    return false;
+                if (ModularMode == ModularMissionMode.Orbit &&
+                    (ModularScience == ModularScienceType.LanderMassSpec || ModularScience == ModularScienceType.SurfaceSample))
+                    return false;
+                if (ModularMode == ModularMissionMode.Flyby &&
+                    (ModularUseOrbitHold || (ModularScience != ModularScienceType.None && ModularScience != ModularScienceType.StockScience)))
+                    return false;
+                if (ModularPlantFlag &&
+                    (ModularMode == ModularMissionMode.Orbit || ModularMode == ModularMissionMode.Flyby ||
+                     ModularCrew == ModularCrewMode.UncrewedProbe || body.isHomeWorld))
+                    return false;
+                if (ModularUseDocking && (ModularMode == ModularMissionMode.Flyby || !IsDockingPortUnlocked() || (!ModularDockTwoLaunch && string.IsNullOrEmpty(ModularDockVesselId))))
+                    return false;
+                if (ModularScience == ModularScienceType.SurfaceSample && ModularMode != ModularMissionMode.LandingAndReturn)
+                    return false;
+                if (ModularScience == ModularScienceType.SurfaceSample && body.isHomeWorld)
+                    return false;
+                if ((ModularMode == ModularMissionMode.Landing || ModularMode == ModularMissionMode.LandingAndReturn) && !body.hasSolidSurface)
+                    return false;
+                return true;
+            }
+        }
+
+        // MC3-REVIEW: Checks R&D for any unlocked ModuleDockingNode part (supports stock Miniaturization + modded ports).
+        internal static bool IsDockingPortUnlocked()
+        {
+            return IsPartModuleUnlocked<ModuleDockingNode>();
+        }
+
+        // MC3-REVIEW: Checks R&D for any unlocked RCS thruster (ModuleRCS / ModuleRCSFX) for docking warning tips.
+        internal static bool IsRcsUnlocked()
+        {
+            return IsPartModuleUnlocked<ModuleRCS>();
+        }
+
+        private static bool IsPartModuleUnlocked<T>() where T : PartModule
+        {
+            if (ResearchAndDevelopment.Instance == null || PartLoader.LoadedPartsList == null)
+                return true;
+
+            for (int i = 0; i < PartLoader.LoadedPartsList.Count; i++)
+            {
+                AvailablePart ap = PartLoader.LoadedPartsList[i];
+                if (ap != null && ap.partPrefab != null &&
+                    ap.partPrefab.FindModuleImplementing<T>() != null &&
+                    ResearchAndDevelopment.PartTechAvailable(ap))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static void EnsureModularMissionDefaults()
+        {
+            ModularMissionBodyIDX = Tools.GetSafeBodyIndex(ModularMissionBodyIDX);
+            CelestialBody body = Tools.GetSafeBody(ModularMissionBodyIDX);
+            double minAlt = (body != null && body.atmosphere ? body.atmosphereDepth : 25000.0) + 10000.0;
+            if (ModularAltMeters < minAlt)
+                ModularAltMeters = minAlt;
+            ModularIncDeg = Math.Max(0.0, Math.Min(90.0, ModularIncDeg));
+            ModularOrbitHoldSeconds = Math.Max(60.0, ModularOrbitHoldSeconds);
+            ModularScienceSeconds = Math.Max(60.0, ModularScienceSeconds);
+            ModularCrewCount = Math.Max(1, Math.Min(6, ModularCrewCount));
+            if (string.IsNullOrWhiteSpace(ModularSatType))
+                ModularSatType = "Communication";
+            ModularSatFreq = Math.Max(1.0f, Math.Min(999.9f, ModularSatFreq));
+
+            if (IsMissingText(ModularMissionName))
+                ModularMissionName = (body != null ? body.bodyName + " " : "") + "Modular Mission";
+            if (IsMissingText(ModularMissionDesc))
+                ModularMissionDesc = "Complete the selected custom mission objectives at " + (body != null ? body.bodyName : "the target body") + ".";
+        }
+
+        public static void ResetModularMissionDefaults()
+        {
+            ModularMissionOn = false;
+            ModularMissionBodyIDX = Tools.GetSafeBodyIndex(2);
+            ModularMode = ModularMissionMode.Orbit;
+            ModularAltMeters = 120000.0;
+            ModularIncDeg = 0.0;
+            ModularUseOrbitHold = true;
+            ModularOrbitHoldSeconds = 21600.0;
+            ModularUseSatSpec = false;
+            ModularSatType = "Communication";
+            ModularSatFreq = 100.0f;
+            ModularScience = ModularScienceType.None;
+            ModularScienceSeconds = 3600.0;
+            ModularCrew = ModularCrewMode.Any;
+            ModularCrewCount = 1;
+            ModularRepairBonus = false;
+            ModularPlantFlag = false;
+            ModularUseDocking = false;
+            ModularDockTwoLaunch = false;
+            ModularDockVesselId = string.Empty;
+            ModularDockVesselName = "None Loaded";
+            ModularTightOrbit = false;
+            ModularRushDeadline = false;
+            ModularOverCapacityBonus = false;
+            CelestialBody body = Tools.GetSafeBody(ModularMissionBodyIDX);
+            ModularMissionName = (body != null ? body.bodyName + " " : "") + "Modular Mission";
+            ModularMissionDesc = "Complete the selected custom mission objectives at " + (body != null ? body.bodyName : "the target body") + ".";
+            EnsureModularMissionDefaults();
+        }
+
         public static void InitSaveInfo()
         {
             ResetComSatDefaults();
@@ -348,6 +527,7 @@ namespace MissionControllerEC
             ResetCrewTransferDefaults();
             ResetResourceSupplyDefaults();
             ResetSampleReturnDefaults();
+            ResetModularMissionDefaults();
         }
     }
 }
