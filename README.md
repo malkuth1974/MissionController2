@@ -253,3 +253,15 @@ If you run into a bug, weird contract behavior, or an error, please open an issu
 > Now, coming back to KSP years later with modern AI coding tools at my side, I finally got to take that early custom-contract spark and the rest of the mod to the next level—expanding it into the **Custom Mission Dossier** with competing agency bids, alongside the **HAB Stage Recovery Planner** and **Career Savings Ledger**. With that much new life breathed into an old favorite, calling it **MCE3** just felt right.
 >
 > Thanks to everyone who has flown with Mission Controller over the years—grab a contract, build something crazy, and go have some fun.
+
+---
+
+## Credits & How MCE Was Updated
+
+- **Created & Directed by Malkuth (`malkuth1974`):** Original creator of *Mission Controller Extended* and *Mission Controller 2*, and designer/playtester of every feature, mechanic, and Career balance pass in **MCE3**.
+- **Community Foundations & Maintenance:**
+  - **nobody44** — original *Mission Controller* foundation (2013)
+  - **NathanKell** — early MCE recycling & recovery code
+  - **LinuxGuruGamer** — long-term MCE2 maintenance and core UI/modding libraries (`ToolbarControl`, `ClickThroughBlocker`, `SpaceTuxLibrary`)
+  - **pardeike** (`Harmony 2`) & **sarbian** (`ModuleManager`)
+- **How MCE2 Was Modernized Into MCE3:** Built on top of the original `MissionControllerEC` C# codebase with AI coding assistance (**Antigravity / Gemini**) used as a pair-programmer—helping refactor legacy systems, build the multi-panel IMGUI windows (Custom Mission Dossier, Modular Builder, Agency Bidding, HAB Stage Recovery Planner, Career Ledger, and UI Themes), and trace `KSP.log` bugs across real Career playtests.
