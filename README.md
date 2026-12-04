@@ -1,3 +1,5 @@
+![Mission Controller 3 Banner](docs/images/mce3_banner.jpg)
+
 # Mission Controller 2 / 3 (`MissionControllerEC`)
 
 Mission Controller 3 (MC3) is a career and science contract expansion for **Kerbal Space Program**. Built on top of KSP's stock contract system, it lets you design custom missions—including a brand-new **Modular Mix-and-Match** builder—and put them out for competing KSP agencies to bid on. It also features a full **Stage Recovery** suite (parachute and SpaceX-style powered booster landings, orbital auto-deorbit, a live VAB/SPH HAB Planner with 3D part highlighting, and a Career Savings Ledger), alongside satellite network contracts, EVA repairs, rover & science expeditions, live stock/mod contract filtering, and a paid "Non-Cheat" Revert simulator.
@@ -30,6 +32,11 @@ Mission Controller 3 (MC3) is a career and science contract expansion for **Kerb
    - Press `Alt + F12` -> **Contracts** -> **Tools** -> **Clear Current Contracts**.
 
 *Mode note:* MCE works in both **Career** and **Science Sandbox** modes (cash payouts, agency bidding, revert fees, and stage recovery refunds apply to Career).
+
+> **Author's Note on Dependencies & Special Thanks to LinuxGuruGamer (Malkuth):**  
+> A huge shoutout and thank you has to go to **LinuxGuruGamer** for keeping *Mission Controller 2* alive, updated, and maintained for the KSP community while I was away—and for fixing plenty of bugs along the way. On top of watching over MCE, his core modding libraries (**ToolbarControl**, **ClickThroughBlocker**, and **SpaceTuxLibrary**) are what actually made most of the modern UI upgrades in MCE3 possible in the first place.
+>
+> Big thanks also go out to **pardeike** for **Harmony** and **sarbian** for **ModuleManager**—without the rock-solid foundation these community tools provide, half the features in MCE3 wouldn't exist.
 
 ---
 
