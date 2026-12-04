@@ -229,7 +229,7 @@ Open KSP **Settings -> Difficulty Options** and check the **MissionControllerEC*
 
 ## Reporting Bugs
 
-If you run into a bug, weird contract behavior, or an error, please open an issue on the **[GitHub Issues](https://github.com/malku/MissionController2/issues)** page and include:
+If you run into a bug, weird contract behavior, or an error, please open an issue on the **[GitHub Issues](https://github.com/malkuth1974/MissionController2/issues)** page and include:
 1. **What happened:** A brief description of the issue and what you were doing when it occurred.
 2. **Your `KSP.log`:** Attach the `KSP.log` file (located in your main `<KSP>/` folder) from the playtest session where the issue happened—that's usually all that's needed to track it down.
 
