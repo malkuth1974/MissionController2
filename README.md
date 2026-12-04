@@ -64,6 +64,8 @@ At the top-right of the window, you also have quick buttons for:
 - **Filters:** Turn Stock KSP, Mission Controller, and other mod contract types on or off live without restarting KSP.
 - **Ledger:** View your Career **Stage Recovery History** and net launch/recovery numbers.
 
+![All-Mod Contract Filters](docs/images/contract_filters.jpg)
+
 ### How to Send a Custom Mission
 1. Pick a mission type from the left sidebar (cards show whether that type is `READY`, `OFFERED IN MC`, `ACTIVE IN MC`, or `TECH LOCKED`).
 2. Use a **Quick Preset** or pick your target planet, orbit, crew/cargo, and title. Live planet/orbit previews and Station/Base telemetry update on the right.
@@ -85,6 +87,8 @@ Every KSP day, MCE generates **2 to 5 competing agency offers** for your mission
 ---
 
 ## NEW in MC3: Modular Custom Mission (Mix-and-Match Builder)
+
+![Modular Custom Mission Builder](docs/images/modular_mission_builder.jpg)
 
 Want to invent your own mission instead of picking a fixed template? The new **Modular** tab in the Custom Mission Dossier lets you assemble a one-of-a-kind contract from scratch—combining **both MCE and stock KSP objectives** on a single screen, then putting the whole package out for competing **Agency Bids**.
 
@@ -121,6 +125,9 @@ Combine up to **4 objectives** in a single mission (incompatible combos are auto
 MCE automatically recovers discarded boosters and upper stages—just like real-world reusable rockets. A built-in ModuleManager patch automatically adds `Orbital Auto-Recover` support to uncrewed probe cores.
 
 ### Using the VAB / SPH Recovery Planner
+
+![HAB Stage Recovery Planner in the VAB](docs/images/stage_recovery_planner.jpg)
+
 1. Click the **MCE** button in the **VAB** or **SPH** to open the **HAB Stage Recovery Planner**.
 2. **Left Column (Your Stages):** Shows each decoupled stage from top to bottom. Radial boosters on the same decoupler are grouped together (e.g., `Stage 3 (x4)`) with their combined refund value. Launch clamps are automatically ignored.
    - Click any stage card to **highlight its parts right on your rocket**: **Green** = Powered SpaceX landing, **Gold** = Parachute landing, **Red** = Lost.
@@ -133,6 +140,8 @@ MCE automatically recovers discarded boosters and upper stages—just like real-
 
 ### Career Unlocks
 *(In Sandbox mode, everything is unlocked from the start.)*
+
+![Stage Recovery Tech and Facility Checklist](docs/images/stage_recovery_tech_rules.jpg)
 
 - **Parachute Recovery:** VAB Lv 2 + LaunchPad Lv 2, plus `Start` and `Survivability`.
 - **Powered Landing (SpaceX):** VAB Lv 3 + LaunchPad Lv 3, plus `Heavy Rocketry`, `Landing`, and `Advanced Flight Control`.
@@ -169,6 +178,8 @@ Your refund starts with the **cost of the dry parts + any leftover fuel**, then 
 
 ## Recovery History Ledger
 
+![Career Recovery History Ledger](docs/images/recovery_ledger.jpg)
+
 Track how much money your reusable rockets are actually saving you across your Career save (persisted in your save file, storing up to 150 stages). You can open the **Ledger** from either the top-right **Ledger** button in the Space Center **Custom Mission Dossier** or inside the VAB/SPH **HAB Stage Recovery Planner**:
 
 - **Top Summary Strip:** Shows your total **Launches**, **Gross Launch Spend**, total **Recovered** Funds, and overall **Savings %** (plus a two-click **Clear History** button).
@@ -196,6 +207,8 @@ Track how much money your reusable rockets are actually saving you across your C
 ---
 
 ## Flight — Paid "Non-Cheat" Revert (`MCERevert`)
+
+![Mission Controller Revert Simulation Window](docs/images/mce_revert.jpg)
 
 Click the **Revert (`$`)** toolbar button in Flight to see a simulation-rollback quote before reverting to your **VAB / SPH** or **Launchpad / Runway**:
 - Automatically detects whether you launched from the **VAB** or **SPH**.
