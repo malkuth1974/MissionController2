@@ -1,20 +1,27 @@
 # Mission Controller 2 / 3 (`MissionControllerEC`)
 
-Mission Controller 2 (MC3) is a career and science contract expansion for **Kerbal Space Program** built on top of KSP's contract system. Originally rewritten from classic Mission Controller, it adds custom in-game contract authoring with multi-agency bidding, configurable satellite missions, EVA repair contracts, rover & science expeditions, live stock/mod contract filtering, automatic booster/upper-stage recovery with a VAB/SPH planner, and a paid "Non-Cheat" Revert simulator.
+Mission Controller 3 (MC3) is a career and science contract expansion for **Kerbal Space Program**. Built on top of KSP's stock contract system, it lets you design your own custom missions and put them out for competing KSP agencies to bid on—alongside satellite network contracts, EVA satellite/station repairs, rover & science expeditions, live stock/mod contract filtering, automatic booster recovery with a VAB/SPH planner, and a paid "Non-Cheat" Revert simulator.
+
+> **Author's Note on Coding & AI (Malkuth):**  
+> Mission Controller Extended was originally 100% coded by me after KSP contracts came out (with a few helping hands along the way)—and if any real programmer ever looked at the old source code, they could tell right away I was an amateur who learned C# from forum posts and YouTube videos. The core of the mod is still that original MCE foundation; I just used modern AI tools to help clean up the rough edges and build out the newer, more complex systems I couldn't figure out how to pull off on my own.
+>
+> I know people have mixed feelings about AI in coding, and honestly, I get it: if you blindly generate code without understanding or testing it, it can make a real mess. For me, though, 100% of the vision, design, and mechanics still come straight from me: I come up with every feature, review every change, catch and fix the bad ones, and playtest everything in real Career saves—checking logs and edge cases—until it feels right in-game. Having AI as a coding partner just helps me untangle my old spaghetti code, navigate KSP's quirks, and bring ideas to life that used to be out of reach, all while keeping the full source open on GitHub alongside the great community dependencies MCE relies on.
+>
+> Like it or not, AI-assisted coding is part of the future. Should it replace the creator? Hell no. Help the creator? Hell yes.
 
 ---
 
 ## Dependencies & Installation
 
 ### Required Dependencies
-- **Harmony 2 (`000_Harmony`)** — required by `000_ClickThroughBlocker` (without it, `CTBHarmonyLoader` fails and KSP's Maneuver Mode UI can throw `SoftMasking` / `0Harmony` errors)
-- **ClickThroughBlocker** (`000_ClickThroughBlocker`)
-- **ToolbarControl** (`001_ToolbarControl`)
-- **SpaceTuxLibrary** (`SpaceTuxLibrary`)
+- **Harmony 2 (`000_Harmony`)** — required by `000_ClickThroughBlocker`
+- **ClickThroughBlocker (`000_ClickThroughBlocker`)**
+- **ToolbarControl (`001_ToolbarControl`)**
+- **SpaceTuxLibrary (`SpaceTuxLibrary`)**
 - **ModuleManager**
 
 ### Optional
-- **Kerbal Alarm Clock (KAC)** — automatically creates alarms for orbital research & timed countdown objectives when installed (falls back to built-in timers if not present).
+- **Kerbal Alarm Clock (KAC)** — automatically sets alarms for orbital research and timed countdown objectives when installed (falls back to built-in timers if not present).
 
 ### Install / Upgrade Steps
 1. Delete any existing `GameData/Missioncontroller` (or older `MissionControllerEC`) folder first for a clean install.
@@ -22,162 +29,166 @@ Mission Controller 2 (MC3) is a career and science contract expansion for **Kerb
 3. If upgrading an existing Career save, refresh offered contracts once in-game:
    - Press `Alt + F12` -> **Contracts** -> **Tools** -> **Clear Current Contracts**.
 
-*Mode note:* MCE runs in **Career** and **Science Sandbox** modes (economy, agency contracts, revert fees, and stage-recovery Fund mechanics apply to Career).
+*Mode note:* MCE works in both **Career** and **Science Sandbox** modes (cash payouts, agency bidding, revert fees, and stage recovery refunds apply to Career).
 
 ---
 
 ## Custom Contracts & Agency Bidding (Space Center)
 
-Click the **MCE** button on the Space Center toolbar to open the **Custom Mission Dossier** (`ContractBuilderWindow`).
+> **Author's Note on Custom Contracts & Agency Bidding (Malkuth):**  
+> When stock contracts first arrived in **KSP 0.24**, the original *Mission Controller* was pretty much done, so I started rebuilding from scratch with MCE. **Arsonide** beat me to the punch with *Fine Print*—so good that Squad hired him as a dev and folded his work straight into stock KSP—and soon after, **nightingale** dropped *Contract Configurator*, an absolute modding-god toolkit that let creators build incredible contracts from `.cfg` files.
+>
+> With MCE3 (funny how MCE2 grew into MCE3), I wanted to take the opposite, in-game approach: letting players roleplay running their own space agency by building custom contracts right inside KSP—no external `.cfg` files or text editors needed—and weighing competing sponsor offers in the **Custom Mission Dossier**.
+>
+> It's still limited compared to *Contract Configurator* and won't let you build contracts as deep as CC can, but it's good enough for me—and having modern AI tools to help bounce ideas off of and handle the heavy UI lifting finally let me expand that old push-button concept into the system I always pictured.
 
-### Available Custom Mission Types
-- **ComSat:** Launch a satellite matching a specific orbit (Altitude & Inclination) around any stock or modded planetary body, complete with a **Map-View target orbit ring**.
-- **Landing / Orbit:** Land on a selected planet/moon or reach orbit and hold for a timed countdown.
-- **Space Station:** Build and launch an orbital station with custom crew capacity and docking requirements.
-- **Crew Transfer:** Transport Kerbals or up to 6 tourists to an existing orbital Station or Base.
-- **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather a surface sample (Goo / Science Jr. / EVA report), and return and **recover** the vessel at Kerbin. Transmitting does not count.
-- **Resource Supply:** Deliver custom amounts of resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
-- **Contract Filters Tab:** Toggle Stock KSP, Mission Controller, and other mod contract types live without restarting KSP.
+Click the **MCE** button on the Space Center toolbar to open the **Custom Mission Dossier**.
 
-### Step-by-Step Directions
-1. Pick a mission tab from the left sidebar (visual card tiles show live status: `ACTIVE`, `QUEUED`, or `DRAFT`).
-2. Use a **Quick Preset** or configure your target body (`Select Target Planet`), orbital altitude, inclination, vessel/station target, cargo/crew counts, and mission title/notes.
-   - Live target planet & orbit previews update on the right, along with live Station/Base cargo & seat telemetry.
-3. Click **Request Agency Bids...** (the Custom Contract window hides automatically while the Agency Bid window is open, and returns when you close it).
-4. Compare the incoming **Sponsor Agency Offers**:
-   - **Reroll Offers** generates a fresh set of competing sponsors and terms.
-   - **Send as Offer (MC)** places your chosen bid into Mission Control's **Available** tab so you can review or accept it later.
-   - **Accept to Active** locks it straight into your **Active Contracts** and pays the **Advance** immediately.
-   - **`<- Back to Builder`** returns cleanly without submitting anything.
+### What Missions Can You Build?
+- **ComSat:** Launch a satellite into a specific orbit (Altitude & Inclination) around any stock or modded planet/moon, complete with a **Map-View target orbit ring**.
+- **Landing / Orbit:** Land on a selected planet/moon or hold orbit for a timed countdown. (Kerbin missions can also earn optional Suborbital, Orbit, and High Orbit bonus payouts.)
+- **Space Station:** Build and launch an orbital station with custom crew capacity and docking requirements. (Launching with extra crew seats beyond the contract minimum earns an over-capacity bonus.)
+- **Crew Transfer:** Fly Kerbals—or up to 6 tourists—to an existing orbital Station or Base.
+- **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather a surface sample (Goo / Science Jr. / EVA report), and **recover** the craft back at Kerbin. (Transmitting does not count.)
+- **Resource Supply:** Deliver custom amounts of fuel or resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
 
-### How Agency Bidding Works
-Each time you solicit bids (or reroll), MCE rolls **2 to 5 competing KSP Agencies** (each showing its real agency logo) starting from the **same mission baseline**, then applies distinct sponsor profiles so every offer is a real strategic tradeoff:
+At the top-right of the window, you also have quick buttons for:
+- **Filters:** Turn Stock KSP, Mission Controller, and other mod contract types on or off live without restarting KSP.
+- **Ledger:** View your Career **Stage Recovery History** and net launch/recovery numbers.
 
-| Sponsor Profile | Cash Pay (Funds) | Bonus Science | Reputation | Deadline |
-| :--- | :--- | :--- | :--- | :--- |
-| **Commercial Capital** | **+32% to +55%** Funds (high advance) | `0` | Lower (`0.45x–0.65x`) | Tighter (`0.65x–0.90x`) |
-| **R&D Science Grant** | **-50% to -65%** Funds (low penalty) | **+10 to +16 Sci** (scaled by planet weight) | Moderate (`0.65x–0.85x`) | Relaxed (`1.15x–1.45x`) |
-| **Prestige Showcase** | **-38% to -52%** Funds | `0` | **+80% to +130%** Rep | Very Tight (`0.60x–0.85x`) |
-| **Balanced Consortium** | Balanced (`0.90x–1.05x`) | **+2 to +4 Sci** (scaled by planet weight) | Balanced (`0.88x–1.08x`) | Standard (`0.90x–1.15x`) |
+### How to Send a Custom Mission
+1. Pick a mission type from the left sidebar (cards show whether that type is `READY`, `OFFERED IN MC`, `ACTIVE IN MC`, or `TECH LOCKED`).
+2. Use a **Quick Preset** or pick your target planet, orbit, crew/cargo, and title. Live planet/orbit previews and Station/Base telemetry update on the right.
+3. Click **Request Agency Bids...** to see what KSP's agencies are willing to pay.
+4. Pick an offer:
+   - **Send as Offer (MC)** puts the contract into Mission Control's **Available** tab so you can accept it later.
+   - **Accept to Active** starts the contract immediately and pays out the **Advance** right away.
 
-*One active/offered custom contract of each mission type may be in Mission Control at a time (e.g., one active ComSat mission until it is completed or cancelled).*
+### How Agency Bidding Works (In Plain English)
+Every KSP day, MCE generates **2 to 5 competing agency offers** for your mission (locked for that day so you can't endlessly reroll for free money). All offers start from the same baseline mission value, then each agency puts its own spin on the deal:
+
+- **Commercial Capital:** Pays the **most cash** (roughly a third to half more Funds than baseline, with a big upfront advance), gives **no Science**, lower Reputation, and a **tighter deadline**. Great when you just need Funds fast.
+- **R&D Science Grant:** Pays **about half the normal cash**, but throws in **bonus Science** (scaled to how hard the planet is to reach) and gives you a **more relaxed deadline**. Great early in Career when you need tech nodes.
+- **Prestige Showcase:** Pays **less cash** and **no Science**, on a **tight deadline**, in exchange for **roughly double the Reputation**. Great for pushing your space program's reputation bar.
+- **Balanced Consortium:** A middle-of-the-road deal—standard cash, a **small Science bonus**, normal Reputation, and a normal deadline.
+
+*Note: You can have one custom contract of each mission type active or offered in Mission Control at a time.*
 
 ---
 
 ## Stage Recovery (VAB / SPH Planner & Flight)
 
-MCE automatically detects and recovers discarded boosters and upper stages (`MCEStageRecoveryPatch.cfg` automatically adds `Orbital Auto-Recover` support to uncrewed probe cores).
+> **Author's Note on Stage Recovery & the HAB Planner (Malkuth):**  
+> Stage recovery in KSP goes all the way back to the original Mission Controller days in 2013 before stock KSP even had contracts or missions—built on the original foundation created by nobody44 and expanded alongside NathanKell, who helped write the early recycling and recovery code (and if he still remembers our old email threads, he'd definitely vouch for how terrible at math and coding I am!). Those early ideas were later carried forward by standalone mods like magico13's StageRecovery and DebRefund, and bringing that legacy back to where it all started—Mission Controller—with a full VAB/SPH recovery planner, SpaceX-style powered landings, and a Career savings ledger is something I've wanted to do for years.
 
-### VAB / SPH Planner Directions
-1. Click the **MCE** toolbar button in the **VAB** or **SPH** to open the **HAB Stage Recovery Planner**.
-2. **Ship Separation Stack (Left Column):** Lists each decoupled stage top-to-bottom. Symmetric radial boosters on the same decoupler stage are grouped cleanly into a single card (e.g., `Stage 3 (x4)`) showing combined recovery value. Launch Clamps (`TT18-A Launch Stability Enhancers`) are automatically ignored.
-   - Click any stage card to **glow its parts directly on the 3D rocket** (`Green` = Powered SpaceX, `Gold` = Parachute, `Red` = Unrecoverable).
-3. **Stage Inspector (Right Column):** Shows what the selected stage currently qualifies for:
-   - **Verdict Banner:** Shows active method, per-unit & group net recovery, reliability %, or why the stage is currently lost (with visual status cards for **Parachute**, **Powered SpaceX**, and **Stage Lost**).
-   - **Option A — Parachute Recovery:** Checks attached parachute count and estimated touchdown speed $V_t$.
-   - **Option B — Powered Landing (SpaceX):** 4-point hardware checklist (**Probe Core**, **Landing Legs**, **Liquid Engine with TWR >= 1.15**, and **Landing Fuel $\Delta v$**).
-   - **Itemized Payout & Fees:** Exact per-unit Dry/Fuel value, Transport/Distance, Crew/Manpower, Cleanup/Purge, Refurbishment, and any Re-entry Heat Damage fees.
+MCE automatically recovers discarded boosters and upper stages—just like real-world reusable rockets. A built-in ModuleManager patch automatically adds `Orbital Auto-Recover` support to uncrewed probe cores.
+
+### Using the VAB / SPH Recovery Planner
+1. Click the **MCE** button in the **VAB** or **SPH** to open the **HAB Stage Recovery Planner**.
+2. **Left Column (Your Stages):** Shows each decoupled stage from top to bottom. Radial boosters on the same decoupler are grouped together (e.g., `Stage 3 (x4)`) with their combined refund value. Launch clamps are automatically ignored.
+   - Click any stage card to **highlight its parts right on your rocket**: **Green** = Powered SpaceX landing, **Gold** = Parachute landing, **Red** = Lost.
+3. **Right Column (Stage Inspector):** Shows whether the stage will survive, how it will land, your estimated reliability %, and a full itemized receipt (part value, fuel left, transport, crew, refurbishment, and re-entry heat fees).
 4. **Top Controls:**
-   - **Fuel Reserve Sim (`0%`–`100%`):** Defaults to **`0%`** (accurate for empty parachute stages). Raise it (or click **`10%`/`15%`/`25%`/`50%`**) to simulate leftover landing fuel for SpaceX powered boosters.
-   - **Orbital Re-entry Toggle:** Previews orbital de-orbit $\Delta v$ and orbital re-entry heat damage inside the editor.
-   - **Tech & Rules...:** Swaps the window inline into your Career Facility & R&D checklist (`<- Back to Planner` returns).
-   - **Orbital Auto: ARMED / Off** (shown on probe-equipped stages): Arms the stage's Probe Core to automatically perform a de-orbit burn once separated and unloaded in stable orbit.
+   - **Fuel Reserve Sim (`0%`–`100%`):** Defaults to `0%` for empty parachute boosters. Bump it to `10%`–`25%` to see if your SpaceX booster has enough fuel left to land.
+   - **Orbital Re-entry Toggle:** Previews the extra fuel and heat-damage cost if the stage is coming down from orbit.
+   - **Tech & Rules...:** Shows which KSP buildings and tech nodes you've unlocked for recovery.
+   - **Orbital Auto: ARMED / Off:** Arms a probe-equipped upper stage to automatically de-orbit and recover itself once you separate from it in orbit.
 
-### Progression Unlocks (Career Mode)
-*(In Sandbox mode, all recovery tiers and max facility bonuses are unlocked automatically.)*
+### Career Unlocks
+*(In Sandbox mode, everything is unlocked from the start.)*
 
-| Recovery Tier | Facility Requirements | R&D Tech Nodes |
-| :--- | :--- | :--- |
-| **Parachute Recovery** | VAB Lv 2+ & LaunchPad Lv 2+ | `Start`, `Survivability` |
-| **Powered Landing (SpaceX)** | Final VAB (Lv 3) & Final LaunchPad (Lv 3) | `Heavy Rocketry`, `Landing`, `Advanced Flight Control` |
-| **Orbital Auto-Deorbit** | Tracking Station (Radar) Lv 3 | `Unmanned Tech` + Parachutes or Powered unlocked |
-| **Re-entry Thermal Protection (TPS)** | *Optional (reduces heat damage)* | `Composites` **OR** `Heavy Aerodynamics` *(or physical `ModuleAblator` shield)* |
-| **Bonus Reliability Tech** | *Improves success %* | `Stability`, `Flight Control`, `Adv. Rocketry`, `Adv. Landing`, `Heavy Landing`, `Heavier Rocketry`, `Unmanned Tech`, `Specialized Control` |
+- **Parachute Recovery:** VAB Lv 2 + LaunchPad Lv 2, plus `Start` and `Survivability`.
+- **Powered Landing (SpaceX):** VAB Lv 3 + LaunchPad Lv 3, plus `Heavy Rocketry`, `Landing`, and `Advanced Flight Control`.
+- **Orbital Auto-Deorbit:** Tracking Station Lv 3 + `Unmanned Tech` (plus either Parachutes or Powered Landing unlocked).
+- **Heat Protection (TPS):** Optional—unlocking `Composites` or `Heavy Aerodynamics` (or strapping on an actual Heat Shield) cuts re-entry heat damage way down.
+- **Extra Reliability:** Unlocking flight, landing, rocketry, and control nodes steadily boosts your recovery success rate.
 
-### How the Stage Recovery Math Works
+### How Stage Recovery Math Works (Simple Version)
 
-#### 1. Parachute Speed & Qualification
-- **Chute Capacity per Parachute:** Based on part mass and deployed drag ($\ge 0.4\text{ t}$ minimum per chute).
-- **Estimated Touchdown Speed:**
-  $$V_t = 7.0 \times \sqrt{\frac{\text{Total Stage Mass (t)}}{\text{Total Chute Capacity (t)}}}$$
-- **Survival Threshold:** $V_t \le 11.5\text{ m/s}$ to be recoverable ($\le 7.5\text{ m/s}$ gives maximum parachute reliability).
+#### 1. Parachute vs. Powered (SpaceX) Landing
+- **Parachutes:** MCE looks at how heavy your dropped stage is versus how many chutes you attached. You want an estimated touchdown speed of **11.5 m/s or slower** to survive—and **7.5 m/s or slower** for the best reliability.
+- **Powered Landing (SpaceX):** Needs an uncrewed **Probe Core**, **Landing Legs**, a **throttleable liquid engine** strong enough to hover/land (`TWR >= 1.15`), and enough leftover **fuel** (~`300 m/s` for suborbital boosters, or de-orbit fuel + `350 m/s` from orbit).
+- If a stage qualifies for **both**, MCE automatically picks **Powered Landing** because it's more reliable and costs less to refurbish.
 
-#### 2. Powered Landing (SpaceX) Qualification
-- Must have an uncrewed **Probe Core**, at least **1 Landing Leg**, and at least **1 throttleable liquid engine**.
-- **Landing TWR:** Must be $\ge 1.15$ at simulated landing mass.
-- **Required Fuel $\Delta v$:**
-  - **Suborbital drop:** $\ge 300\text{ m/s}$ remaining.
-  - **Orbital Auto-Deorbit:** Vis-viva $\text{De-orbit }\Delta v$ (to lower periapsis into atmosphere) $+\;350\text{ m/s}$ landing reserve.
-- *Priority:* If a stage qualifies for **both** methods, MCE automatically chooses **Powered Landing** (higher reliability and lower fees).
+#### 2. Success Chance (Reliability)
+- **Parachutes:** Roughly **60%–84%** when your touchdown speed is gentle (`<= 7.5 m/s`), dropping down toward **15%** if you're coming in hot (`~11.5 m/s`). Upgrading your VAB and unlocking tech nodes pushes this up.
+- **Powered Landing:** Starts at **82%** and climbs up to **95%** when you have extra TWR, extra landing fuel, and better tech.
+- **If a recovery roll fails:** The stage is lost on impact. If **Range Cleanup Fee** is enabled in Difficulty Settings, you'll pay a small cleanup fee (5% of the stage's value, capped at `$2,500`).
 
-#### 3. Success Probability (Reliability RNG)
-Re-entry heat never causes extra RNG burnup destruction — reliability RNG strictly models touchdown/chute execution:
-- **Parachutes (`15%–84%`):**
-  - Base `60%` (scales down toward `15%` as $V_t$ climbs from `7.5` to `11.5 m/s`)
-  - $+5\%$ at VAB Lv2, $+10\%$ at VAB Lv3
-  - $+1.5\%$ per Bonus Tech node unlocked (up to $+12\%$)
-- **Powered Landing (`82%–95%`):**
-  - Base `82%`
-  - Up to $+4\%$ for excess TWR above `1.15` + up to $+3\%$ for excess $\Delta v$
-  - $+0.75\%$ per Bonus Tech node unlocked (up to $+6\%$)
-- **If the recovery roll fails:** Stage is destroyed on impact; if **Range Cleanup Fee** is enabled in Difficulty Settings, you are charged $\min(\$2{,}500,\;5\%\text{ of Gross Value})$.
-
-#### 4. Payouts, Fees & Re-entry Heat Damage
-$$\text{Net Refund} = \max\big(0,\; \text{Round}(\text{Gross Value}) - \text{Total Fees}\big)$$
-Where $\text{Gross Value} = \text{Dry Stage Cost} + \text{Remaining Fuel Value}$ (`LaunchClamp` pad supports excluded), and distance factor scales from KSC up to a **25% cap at 4,000+ km**:
-
-| Fee Line Item | Parachute Recovery | Powered Landing (SpaceX) |
-| :--- | :--- | :--- |
-| **Transport & Distance** | $\text{Gross} \times (8\% + \text{dist} \times 0.70) + \text{Mass(t)} \times \$35$ | $\text{Gross} \times (3\% + \text{dist} \times 0.35) + \text{Mass(t)} \times \$20$ |
-| **Crew / Manpower** | $(\$450 + \text{Parts} \times \$35) \times \text{VAB Discount}$ | $(\$300 + \text{Parts} \times \$20) \times \text{VAB Discount}$ |
-| **Cleanup / Safety** | $4\%\text{ of Dry Cost} + \text{Chutes} \times \$160$ | $\$220 + 1.5\%\text{ of Dry Cost}$ |
-| **Refurbishment** | $13\%\text{ of Dry Cost} \times \text{VAB Discount}$ | $8\%\text{ of Dry Cost} \times \text{VAB Discount}$ |
-
-*(VAB Discount: `8%` off at VAB Lv2 for chutes/manpower; `15%` off at VAB Lv3.)*
-
-**Re-entry Heat Damage (`ThermalDamageFee`, % of Dry Cost):**
-- **Normal Booster Drop** (`< 1,250 m/s` and Apoapsis `< 90 km`): **`0%`** (`$0`).
-- **Hot Suborbital** (`1,250–1,799 m/s` or Apoapsis `>= 90 km`): **`20%`** unshielded → **`5%`** with TPS Tech (`Composites` or `Heavy Aerodynamics`) or a physical Heat Shield.
-- **Orbital Re-entry** (`>= 1,800 m/s`, Orbital Auto-Deorbit, or VAB Orbital preview): **`40%`** unshielded → **`10%`** with TPS Tech or a physical Heat Shield.
+#### 3. What You Get Paid (Refunds, Fees & Heat Damage)
+Your refund starts with the **cost of the dry parts + any leftover fuel**, then MCE subtracts realistic recovery costs:
+- **Recovery & Refurbishment Fees:** Transport (scales with how far from KSC the stage lands, capping at 4,000 km), recovery crew, cleanup/repacking chutes, and refurbishment. **Powered SpaceX landings** have noticeably lower transport, crew, and refurbishment fees than parachute landings, and upgrading your VAB gives up to a **15% discount** on crew and refurbishment.
+- **Re-entry Heat Damage:**
+  - **Normal booster drop** (slow & low, under `1,250 m/s` and `< 90 km` apoapsis): **`0%` heat damage** (completely free).
+  - **Hot suborbital drop** (`1,250–1,799 m/s` or `>= 90 km` apoapsis): **`20%` of dry part cost** (`5%` if you have TPS tech or a Heat Shield).
+  - **Full orbital re-entry** (`>= 1,800 m/s` or Orbital Auto-Deorbit): **`40%` of dry part cost** (`10%` with TPS tech or a Heat Shield).
 
 ### What Happens to Upper Stages in Flight?
-- **Stable Orbit (`Pe >= atmosphere`) & NOT Armed:** Untouched — stays safely in orbit as normal KSP vessel/debris (no loss, no payout).
-- **Stable Orbit & `Orbital Auto-Recover` ARMED:** Once you move out of physics range, MCE checks unlocks, probe core, fuel $\Delta v$, and landing gear. If everything passes, it settles recovery automatically and removes the stage; if anything is missing, it **aborts safely**, disarms the probe core, leaves the stage in orbit, and sends an orange warning message.
-- **Suborbital or Manually De-orbited (`Pe < atmosphere`):** Automatically picked up when the unloaded stage hits KSP's atmospheric cutoff (`~23 km`)—does **not** require `Orbital Auto-Recover` to be armed, and applies the **Hot Suborbital (`20%/5%`)** or **Orbital (`40%/10%`)** heat damage rate based on actual arrival speed!
+- **Left in a stable orbit (not armed):** MCE leaves it alone—it stays in orbit like normal.
+- **Left in a stable orbit with `Orbital Auto-Recover` ARMED:** Once you fly out of physics range, MCE checks fuel, gear, and unlocks. If everything checks out, it de-orbits and refunds you automatically. If something is missing, it aborts safely, disarms the probe, leaves the stage in orbit, and warns you.
+- **Dropped suborbitally or de-orbited manually:** Automatically recovered when it hits Kerbin's lower atmosphere (`~23 km`)—no `Orbital Auto-Recover` switch needed—with heat damage based on how fast it was actually going.
+
+---
+
+## Recovery History Ledger
+
+Track how much money your reusable rockets are actually saving you across your Career save (persisted in your save file, storing up to 150 stages). You can open the **Ledger** from either the top-right **Ledger** button in the Space Center **Custom Mission Dossier** or inside the VAB/SPH **HAB Stage Recovery Planner**:
+
+- **Top Summary Strip:** Shows your total **Launches**, **Gross Launch Spend**, total **Recovered** Funds, and overall **Savings %** (plus a two-click **Clear History** button).
+- **Filter Pills:** Switch between **Launches** (grouped by flight, comparing launch cost against recovered stages for net mission cost), **All Stages**, **Recovered**, **Powered** (SpaceX), **Parachute**, and **Lost**.
+- **Expandable Rows:** Click any launch or stage entry to expand the full breakdown—landing method, distance from KSC, itemized fees, re-entry heat damage, and net refund.
 
 ---
 
 ## Satellite Contracts & `MC Satellite Panel`
 
-1. Attach any Probe Core (stock or MCE) to your craft. On Communications and Navigation contracts, bringing a **Repair Panel** or **Small Repair Panel** is an optional bonus objective (`+8,000` base Funds when `Advanced Construction` is unlocked).
+1. Attach any Probe Core (stock or MCE) to your craft. On Communications and Navigation contracts, bringing a **Repair Panel** or **Small Repair Panel** earns an optional bonus (`+8,000` base Funds once `Advanced Construction` is unlocked).
 2. Right-click your probe core in the **VAB/SPH** or on the pad before launch and toggle **MC Satellite Panel**.
-3. Click **Match** next to your active contract to sync the required **Satellite Type** and **Frequency** automatically (or configure manually).
-   - **Important:** **Satellite Type locks at liftoff**; **Frequency** can still be tuned in Flight (essential for Ground Station locks and 6-Satellite Networks).
-4. Reach the target orbit (`READY` turns green), acquire **Ground Station Lock** if required, and click **Transmit Data** (`1 shot` per probe core).
+3. Click **Match** next to your active contract to copy the required **Satellite Type** and **Frequency** (or set them manually).
+   - **Important:** **Satellite Type locks at liftoff**; **Frequency** can still be tuned in Flight (handy for Ground Station locks and 6-Satellite Networks). If your Type or Frequency doesn't match the contract, the panel warns you before you transmit.
+4. Reach the target orbit (`READY` turns green), get a **Ground Station Lock** if required, and click **Transmit Data**.
 
 ---
 
 ## Repair, Research & Rover Contracts
 
-- **EVA Satellite & Station Repair:** Vessels built with a **Repair Panel** or **Small Repair Panel** can generate Repair Contracts. Rendezvous, EVA an **Engineer** close to the panel, right-click it to open the Repair UI, run **Test System**, and click **Repair**.
-- **Orbital & Lander Research:** Attach the MCE **Ionization Scanner** or **Mass Spectrometry** science part, reach the target orbit or surface body (off-world bodies for landers), and run the scan for the required duration.
-- **Rover & Early Campaign Contracts:** Drive rovers to generated planetary dry-land waypoints, or complete early-career biome milestones.
+- **EVA Satellite & Station Repair:** Vessels built with a **Repair Panel** or **Small Repair Panel** can generate Repair Contracts. Rendezvous, EVA an **Engineer** over to the panel, right-click it, run **Test System**, and click **Repair**.
+- **Orbital & Lander Research:** Attach the MCE **Ionization Scanner** or **Mass Spectrometry** part, reach the target orbit or surface body, and start the scan. Countdowns keep ticking even while you're in the **Space Center** or **Tracking Station**.
+- **Rover & Early Campaign Contracts:** Drive rovers to generated planetary waypoints, or complete early-career biome milestones.
 
 ---
 
 ## Flight — Paid "Non-Cheat" Revert (`MCERevert`)
 
-Click the **Revert (`$`)** toolbar button in Flight to preview an itemized simulation-rollback quote before reverting to your **Launch Facility (`VAB` or `SPH`)** or **Launchpad / Runway**:
-- Automatically detects whether your vessel launched from the **VAB** or **SPH** and offers the matching **Revert to VAB / SPH** plus **Revert to Launchpad / Runway** options.
+Click the **Revert (`$`)** toolbar button in Flight to see a simulation-rollback quote before reverting to your **VAB / SPH** or **Launchpad / Runway**:
+- Automatically detects whether you launched from the **VAB** or **SPH**.
 - **Prelaunch / Science Mode:** Free (`$0`).
-- **In Flight (Career):** Base simulation % of total vessel value plus altitude & orbital surcharge tiers (`+5%` Low Altitude, `+10%` High Altitude above `10 km`, `+15%` Orbit), showing your current Funds and post-revert balance preview cleanly before confirming.
+- **In Flight (Career):** Charges a small base % of your vessel's value, plus a small extra tier fee the higher you fly (Low Altitude, High Altitude above `10 km`, or Orbit), and shows your post-revert Funds balance before you confirm.
 
 ---
 
 ## Difficulty Settings
 
-Open KSP **Settings -> Difficulty Options** and inspect the **MissionControllerEC** tabs to customize:
-- Individual contract category toggles (Repair, Rover, Satellite, Early Contracts, Civilian, Custom Contracts) & live Contract Filters
+Open KSP **Settings -> Difficulty Options** and check the **MissionControllerEC** tabs to customize:
+- Contract category toggles (Repair, Rover, Satellite, Early Contracts, Civilian, Custom Contracts) & live Contract Filters
 - Payout multipliers, orbital tolerances, and max simultaneous contracts
 - Non-Cheat Revert % fee
-- Stage Recovery toggle, range cleanup fees, and failure mail alerts
+- Stage Recovery toggle, range cleanup fees, and failure alerts
+
+---
+
+## Author's Closing Notes
+
+> **Author's Note — From MCE to MCE2 to MCE3 (Malkuth):**
+>
+> People sometimes ask why the numbers keep changing from **MCE** to **MCE2** and now **MCE3** (okay, nobody actually asks—I just wanted to clear it up in case anyone cares!), and each jump marks a completely different era of *Kerbal Space Program*.
+>
+> It all started back on **July 31, 2013**, when I took over **nobody44**'s original *Mission Controller* (with a lot of help from **NathanKell**) and launched **Mission Controller Extended (MCE)** during KSP 0.21–0.23, back when stock KSP didn't even have Funds, budgets, or contracts yet.
+>
+> When Squad dropped **KSP 0.24** in July 2014 and introduced stock contracts, the old MCE economy became obsolete overnight. So I built **Mission Controller 2 (MCE2)** by hand from scratch on top of KSP's new contract system—which is why the internal plugin folder is still named `MissionControllerEC` to this day.
+>
+> Watching **Arsonide**'s *Fine Print* (later folded into stock) and **nightingale**'s *Contract Configurator* push KSP contracts forward around that time is what originally sparked the idea for MCE2's first in-game Custom Contracts feature back in late 2014 / early 2015, giving players a way to design their own missions without touching `.cfg` files—a run that eventually carried MCE2 all the way to version `3.2.0` in 2021.
+>
+> Now, coming back to KSP years later with modern AI coding tools at my side, I finally got to take that early custom-contract spark and the rest of the mod to the next level—expanding it into the **Custom Mission Dossier** with competing agency bids, alongside the **HAB Stage Recovery Planner** and **Career Savings Ledger**. With that much new life breathed into an old favorite, calling it **MCE3** just felt right.
+>
+> Thanks to everyone who has flown with Mission Controller over the years—grab a contract, build something crazy, and go have some fun.

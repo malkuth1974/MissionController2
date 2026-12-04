@@ -36,6 +36,9 @@ namespace MissionControllerEC
         }
 
         private const float WindowWidth = 840f;
+        private const float WindowHeight = 760f;
+        private const float BodyHeight = 598f;
+        private const float SidebarScrollHeight = 556f;
         private const float SidebarWidth = 222f;
         private const int WindowId = 48291736;
         private const int MaxTourists = 6;
@@ -49,10 +52,11 @@ namespace MissionControllerEC
         private static Texture2D headerBgTex;
         private static Rect windowRect = new Rect(
             Math.Max(20f, (Screen.width - WindowWidth) * 0.5f),
-            Math.Max(20f, (Screen.height - 650f) * 0.5f),
+            Math.Max(20f, (Screen.height - WindowHeight) * 0.5f),
             WindowWidth,
-            650f);
+            WindowHeight);
         private static int activeTabIndex;
+        private static int lastContractTabIndex;
 
         private ToolbarControl toolbarButton;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
@@ -463,20 +467,20 @@ namespace MissionControllerEC
                 DrawMasthead(defs, filterTabIndex, historyTabIndex);
                 GUILayout.Space(6f);
 
-                using (new GUILayout.HorizontalScope(GUILayout.Height(488f)))
+                using (new GUILayout.HorizontalScope(GUILayout.Height(BodyHeight)))
                 {
-                    DrawSidebarTiles(defs, filterTabIndex, historyTabIndex);
+                    DrawSidebarTiles(defs, filterTabIndex);
                     GUILayout.Space(8f);
 
                     using (new GUILayout.VerticalScope())
                     {
                         if (activeTabIndex == historyTabIndex)
                         {
-                            historyUI.Draw(380f);
+                            historyUI.Draw(490f);
                         }
                         else
                         {
-                            bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(488f));
+                            bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(BodyHeight));
                             if (activeTabIndex == filterTabIndex)
                                 DrawContractFiltersTab();
                             else
@@ -516,18 +520,50 @@ namespace MissionControllerEC
                                 : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters & Presets   >>   3. Request Agency Bids");
                         GUILayout.Label(stepText, breadcrumbStyle);
                     }
+
+                    GUILayout.FlexibleSpace();
+
+                    DrawMastheadButton(
+                        "Filters",
+                        ContractBuilderVisuals.GetMissionIcon("ContractFilters"),
+                        activeTabIndex == filterTabIndex,
+                        () =>
+                        {
+                            int target = activeTabIndex == filterTabIndex ? lastContractTabIndex : filterTabIndex;
+                            SelectTab(target, defs, filterTabIndex);
+                        });
+
+                    GUILayout.Space(6f);
+
+                    DrawMastheadButton(
+                        "Ledger",
+                        ContractBuilderVisuals.GetMissionIcon("Ledger"),
+                        activeTabIndex == historyTabIndex,
+                        () =>
+                        {
+                            int target = activeTabIndex == historyTabIndex ? lastContractTabIndex : historyTabIndex;
+                            SelectTab(target, defs, filterTabIndex);
+                        });
                 }
             }
         }
 
-        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex, int historyTabIndex)
+        private void DrawMastheadButton(string label, Texture2D icon, bool isActive, Action onClick)
+        {
+            GUIStyle style = isActive ? activeToggleBtnStyle : GUI.skin.button;
+            GUIContent content = icon != null ? new GUIContent(" " + label, icon) : new GUIContent(label);
+            if (GUILayout.Button(content, style, GUILayout.Width(96f), GUILayout.Height(34f)))
+                onClick?.Invoke();
+        }
+
+        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
         {
             using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(SidebarWidth)))
             {
                 GUILayout.Label("Mission Templates", sectionTitleStyle);
                 GUILayout.Space(4f);
 
-                sidebarScrollPos = GUILayout.BeginScrollView(sidebarScrollPos, GUILayout.Height(446f));
+                sidebarScrollPos = GUILayout.BeginScrollView(sidebarScrollPos, GUILayout.Height(SidebarScrollHeight));
 
                 for (int i = 0; i < defs.Count; i++)
                 {
@@ -563,14 +599,6 @@ namespace MissionControllerEC
 
                     GUILayout.Space(4f);
                 }
-
-                GUILayout.Space(4f);
-                if (DrawSidebarCard("Contract Filters", "MOD MANAGER", statusDraftStyle, ContractBuilderVisuals.GetMissionIcon("ContractFilters"), activeTabIndex == filterTabIndex))
-                    SelectTab(filterTabIndex, defs, filterTabIndex);
-
-                GUILayout.Space(4f);
-                if (DrawSidebarCard("Recovery History", "STAGE LEDGER", statusDraftStyle, ContractBuilderVisuals.GetMissionIcon("SpaceStation"), activeTabIndex == historyTabIndex))
-                    SelectTab(historyTabIndex, defs, filterTabIndex);
 
                 GUILayout.EndScrollView();
             }
@@ -614,6 +642,7 @@ namespace MissionControllerEC
 
             if (index >= 0 && index < filterTabIndex)
             {
+                lastContractTabIndex = index;
                 defs[index].EnsureDefaults?.Invoke();
                 defs[index].OnTabSelected?.Invoke(this);
             }
