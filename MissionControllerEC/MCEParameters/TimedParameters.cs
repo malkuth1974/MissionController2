@@ -74,6 +74,8 @@ namespace MissionControllerEC.MCEParameters
         private static float nextNonFlightTick;
 
         // MC3-REVIEW: Stock ContractSystem only ticks OnUpdate() in Flight; tick started non-KAC timers at ~1 Hz in KSC/Tracking Station.
+        // Bug Fix & Lesson: Playtesting showed orbital/scan timers froze when warping in KSC or Tracking Station because KSP
+        // skips Parameter.OnUpdate() outside Flight. Polling active parameters here at 1 Hz (unscaledTime) keeps timers advancing.
         internal static void TickNonFlightTimers()
         {
             if (HighLogic.LoadedScene != GameScenes.SPACECENTER && HighLogic.LoadedScene != GameScenes.TRACKSTATION)

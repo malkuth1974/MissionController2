@@ -395,6 +395,7 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
+            // Rebuild GUIStyles whenever the active MceUiTheme changes so theme switches apply immediately.
             MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
             if (stylesInitialized && theme == lastStyleTheme)
                 return;

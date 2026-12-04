@@ -4,6 +4,7 @@ using System.Reflection;
 
 namespace MissionControllerEC
 {
+    // Selects the visual theme for MCE3's IMGUI windows (Dossier, HAB Stage Recovery, Flight Revert) and procedural icons.
     public enum MceUiTheme
     {
         AiCodedUi = 0,
@@ -181,6 +182,8 @@ namespace MissionControllerEC
             return true;
         }
 
+        // KSP GameParameters only renders individual checkboxes (no radio group), so we compare against
+        // lastTheme on each UI refresh to keep exactly one theme toggle active at a time.
         private void SyncMutuallyExclusiveToggles()
         {
             if (UseVanillaKspUi && lastTheme != MceUiTheme.VanillaKspUi)

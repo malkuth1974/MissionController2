@@ -89,6 +89,9 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {
+            // Bug Fix & Lesson: Found that stripping custom contract types from ContractSystem (or returning false here)
+            // caused active custom contracts to vanish across scene loads. Keep types registered, allow Active/Offered
+            // contracts to persist, and gate new offers via CustomContractRegistry.IsGenerationAllowed().
             if (ContractState == State.Active || ContractState == State.Offered)
                 return true;
 

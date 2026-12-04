@@ -349,12 +349,14 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
+            // Rebuild GUIStyles whenever the user switches UI themes so changes apply live without reopening the window.
             MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
             if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
             stylesInitialized = true;
             lastStyleTheme = theme;
+            // null = default Unity IMGUI skin (2014 retro look); HighLogic.Skin = KSP's native skin (used as base for AI & Vanilla KSP).
             GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
@@ -1627,6 +1629,7 @@ namespace MissionControllerEC
                 GUI.enabled = true;
 
                 // Objective E2: Return Home (Land & Recover on Kerbin — great for Apollo 8 Flyby/Orbit + Return)
+                // Disabled for LandingAndReturn (already returns) and home-world missions (already on Kerbin).
                 bool canReturnHome = SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn &&
                                      (body == null || !body.isHomeWorld);
                 if (!canReturnHome && SaveInfo.ModularReturnHome)
@@ -1710,6 +1713,7 @@ namespace MissionControllerEC
                 }
 
                 // Objective G: EVA Attach Part (Stock ConstructionParameter)
+                // Requires a crewed non-Flyby mission so a Kerbal can EVA and attach the part in orbit/landed.
                 bool canEvaAttach = !isFlyby && SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.UncrewedProbe;
                 if (!canEvaAttach && SaveInfo.ModularUseEvaAttach)
                     SaveInfo.ModularUseEvaAttach = false;
@@ -1791,6 +1795,7 @@ namespace MissionControllerEC
                 targetField = seconds;
         }
 
+        // Returns EVA-attachable small parts currently unlocked in R&D (falls back to OX-STAT if none are found).
         private static List<KeyValuePair<string, string>> GetUnlockedEvaParts()
         {
             string[,] candidates =

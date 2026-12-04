@@ -570,6 +570,8 @@ namespace MissionControllerEC
             }
 
             // MC3-REVIEW: Re-apply filters after withdrawing offered contracts so disabled types are immediately removed from ContractSystem.ContractTypes.
+            // Bug Fix & Lesson: Found during playtesting that withdrawing disabled contracts wasn't enough—KSP's ContractSystem
+            // kept regenerating them until ApplyFilters() pruned their types from ContractTypes right after withdrawal.
             ApplyFilters();
             return offered.Count;
         }

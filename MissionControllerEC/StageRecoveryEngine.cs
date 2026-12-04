@@ -464,6 +464,8 @@ namespace MissionControllerEC
             return false;
         }
 
+        // Fired when a part explodes in Flight: marks the vessel (and any non-intact debris within 150 m)
+        // as exploded so colliding boosters / debris shards are never falsely refunded as recovered stages.
         internal static void OnPartDied(Part part)
         {
             if (!HighLogic.LoadedSceneIsFlight || part == null || part.vessel == null)
@@ -510,6 +512,8 @@ namespace MissionControllerEC
             }
         }
 
+        // Fired when a new vessel/debris piece splits off in Flight: if it spawns within 150 m of a recent
+        // explosion, mark it exploded too so bare fragments from a crash aren't evaluated for recovery.
         internal static void OnVesselCreated(Vessel vessel)
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null || vessel == FlightGlobals.ActiveVessel || vessel.GetCrewCount() > 0)
@@ -933,6 +937,8 @@ namespace MissionControllerEC
             return "No parachutes or SpaceX powered-landing hardware on stage.";
         }
 
+        // Applies reentry thermal damage to DryCost based on heat tier and thermal protection:
+        // Orbital = 40% unshielded / 10% shielded; HotSuborbital = 20% unshielded / 5% shielded.
         private static void ComputeThermalDamage(StageRecoveryAssessment eval, StageRecoveryProgression prog)
         {
             StageSnapshot snap = eval.Snapshot;
@@ -1058,6 +1064,7 @@ namespace MissionControllerEC
             return results;
         }
 
+        // Excludes launch-pad stability clamps (LaunchClamp) so they don't appear as recoverable stages.
         private static bool IsLaunchSupportPart(Part p)
         {
             return p != null && p.FindModuleImplementing<LaunchClamp>() != null;
@@ -1267,6 +1274,8 @@ namespace MissionControllerEC
 
         #region Flight Stage Recovery (onVesselWillDestroy)
 
+        // Main Flight entry point when KSP destroys an unloaded vessel inside an atmosphere:
+        // filters out exploded debris, crewed vessels, launch clamps, and out-of-atmosphere craft before refunding.
         internal static void TryProcessDestroyedVessel(Vessel vessel)
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null)

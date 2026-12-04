@@ -458,6 +458,8 @@ namespace MissionControllerEC.MCEParameters
                             if (SatelliteCalled)
                             {
                                 // MC3-REVIEW: Tell player why transmit failed (wrong type or wrong frequency) instead of failing silently.
+                                // Bug Fix & Lesson: Playtesters thought satellite contracts were broken when transmitting with a mismatched
+                                // type or frequency gave no feedback. Surfacing the exact expected vs. actual values makes debugging obvious.
                                 if (!string.Equals(testSatType, coreCheck.satType, StringComparison.OrdinalIgnoreCase))
                                 {
                                     lastFailureReason = string.Format(

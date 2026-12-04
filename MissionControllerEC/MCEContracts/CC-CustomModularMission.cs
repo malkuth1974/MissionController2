@@ -249,6 +249,8 @@ namespace MissionControllerEC.MCEContracts
                 flagParam.SetReputation(3f, targetBody);
             }
 
+            // Return Home: LandingParameters(homeBody, wetLanding: true, requirePriorOffworldLanding: true)
+            // allows splashdowns and prevents auto-completing on the Kerbin launchpad before leaving home.
             if (returnHome && missionMode != SaveInfo.ModularMissionMode.LandingAndReturn && homeBody != null && !targetBody.Equals(homeBody))
             {
                 ContractParameter returnParam = AddParameter(new LandingParameters(homeBody, true, true), null);
@@ -277,6 +279,7 @@ namespace MissionControllerEC.MCEContracts
 
             // MC3-REVIEW: Stock ConstructionParameter (turns out Squad added real EVA part-attaching in KSP 1.11—only 7 years after MCE's fake point-and-click satellite repairs!).
             // Didn't even know they added this! Cool—now you can use it in custom contracts with no need to spawn a fake vessel, just go to your existing vessel.
+            // Args: internal part name, target vessel persistentId, display name, and celestial body.
             if (useEvaAttach && evaVesselPersistentId != 0)
             {
                 ContractParameter evaParam = AddParameter(new ConstructionParameter(evaPartName, evaVesselPersistentId, evaVesselName, targetBody), null);

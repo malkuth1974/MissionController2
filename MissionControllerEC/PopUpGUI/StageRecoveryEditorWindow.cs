@@ -228,6 +228,7 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
+            // Rebuild GUIStyles whenever the active MceUiTheme changes so theme switches apply immediately.
             MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
             if (stylesInitialized && theme == lastStyleTheme)
                 return;
@@ -409,6 +410,7 @@ namespace MissionControllerEC
             if (progression == null)
                 RefreshAnalysis();
 
+            // Swap the active view inline inside the same window rect (Tech & Rules, History, Guide, UI Style, or main Planner).
             GUI.WindowFunction windowFn = showRequirementsPopup
                 ? (GUI.WindowFunction)DrawRequirementsView
                 : (showHistoryPopup
@@ -987,6 +989,7 @@ namespace MissionControllerEC
             GUI.DragWindow();
         }
 
+        // Renders the inline UI Style picker view using the shared 3-theme selector in ContractBuilderVisuals.
         private void DrawUiStyleView(int id)
         {
             using (new GUILayout.VerticalScope())

@@ -100,11 +100,13 @@ namespace MissionControllerEC
         public static int ModularCrewCount = 1;
         public static bool ModularRepairBonus = false;
         public static bool ModularPlantFlag = false;
+        // Adds a "Land & Recover on Kerbin" objective to non-home Flyby, Orbit, or Landing missions.
         public static bool ModularReturnHome = false;
         public static bool ModularUseDocking = false;
         public static bool ModularDockTwoLaunch = false;
         public static string ModularDockVesselId = string.Empty;
         public static string ModularDockVesselName = "None Loaded";
+        // Targets an existing orbiting vessel for a stock KSP 1.11+ EVA part-attachment objective.
         public static bool ModularUseEvaAttach = false;
         public static uint ModularEvaVesselPersistentId = 0;
         public static string ModularEvaVesselName = "None Loaded";

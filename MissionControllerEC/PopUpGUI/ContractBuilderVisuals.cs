@@ -47,6 +47,8 @@ namespace MissionControllerEC
         private static MceUiTheme lastTheme = MceUiTheme.AiCodedUi;
         private static MceUiTheme? fallbackTheme;
 
+        // Reads the active theme from KSP's Difficulty Settings node when a game is loaded,
+        // or falls back to the cached in-memory selection before a save is loaded.
         internal static MceUiTheme CurrentUiTheme
         {
             get
@@ -58,6 +60,7 @@ namespace MissionControllerEC
             }
         }
 
+        // Updates both the Difficulty Settings node and fallback cache, then clears cached icons if the theme changed.
         internal static void SetUiTheme(MceUiTheme theme)
         {
             fallbackTheme = theme;
@@ -67,6 +70,7 @@ namespace MissionControllerEC
             EnsureThemeCache();
         }
 
+        // Renders the 3-card UI theme picker shared by Dossier, HAB Stage Recovery, and Flight Revert.
         internal static void DrawUiThemeSelector(GUIStyle boxStyle, GUIStyle titleStyle, GUIStyle mutedStyle, GUIStyle activeBtnStyle)
         {
             MceUiTheme current = CurrentUiTheme;
@@ -122,6 +126,7 @@ namespace MissionControllerEC
             }
         }
 
+        // Destroys cached procedural icon textures when the active theme changes so they regenerate in the new palette.
         private static void EnsureThemeCache()
         {
             MceUiTheme current = CurrentUiTheme;

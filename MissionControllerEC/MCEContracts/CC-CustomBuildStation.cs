@@ -56,6 +56,8 @@ namespace MissionControllerEC.MCEContracts
             EmptycrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount);
             
             // MC3-REVIEW: Use InOrbitGoal + StationCrewCapacityGoal so older stations or pad vessels never auto-complete the contract.
+            // Bug Fix & Lesson: Old station contracts checked crew capacity on any vessel, allowing launchpad craft or pre-existing stations
+            // to auto-complete immediately. Requiring InOrbitGoal + a post-accept launch check in StationCrewCapacityGoal fixed both.
             this.Orbit1 = this.AddParameter(new InOrbitGoal(targetBody));
             Orbit1.SetFunds(2000 * EmptycrewAmount, 2000, targetBody);
             Orbit1.SetReputation(3 * EmptycrewAmount, targetBody);
