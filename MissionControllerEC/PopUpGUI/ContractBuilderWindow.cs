@@ -35,6 +35,13 @@ namespace MissionControllerEC
             public readonly Dictionary<string, double> ResourceMax = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         }
 
+        private sealed class OrbitingVesselTarget
+        {
+            public uint PersistentId;
+            public string Name;
+            public CelestialBody Body;
+        }
+
         private const float WindowWidth = 840f;
         private const float WindowHeight = 760f;
         private const float BodyHeight = 598f;
@@ -63,11 +70,13 @@ namespace MissionControllerEC
         private static int activeTabIndex;
         private static int lastContractTabIndex;
         private static bool showLedgerWindow;
+        private static bool showUiStyleWindow;
 
         private ToolbarControl toolbarButton;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
         private readonly Settings settings = new Settings("../Config.cfg");
         private readonly List<SupplyVesselList> vessels = new List<SupplyVesselList>();
+        private readonly List<OrbitingVesselTarget> orbitingTargets = new List<OrbitingVesselTarget>();
         private readonly Dictionary<string, VesselTelemetry> vesselTelemetry = new Dictionary<string, VesselTelemetry>(StringComparer.Ordinal);
         private int selectedVesselIndex;
         private int selectedResourceIndex;
@@ -78,6 +87,8 @@ namespace MissionControllerEC
         private List<ModularMissionPresetStore.PresetEntry> modularPresets;
         private int modularPresetIdx;
         private int modularDockVesselIdx;
+        private int modularEvaVesselIdx;
+        private int modularEvaPartIdx;
         private bool showModularGuide;
         private string modularPresetStatus = string.Empty;
         private string filterSearchText = string.Empty;
@@ -88,6 +99,7 @@ namespace MissionControllerEC
         private Vector2 bodyScrollPos;
 
         private bool stylesInitialized;
+        private MceUiTheme lastStyleTheme;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
         private GUIStyle selectedBoxStyle;
@@ -196,6 +208,7 @@ namespace MissionControllerEC
         private void RefreshVessels()
         {
             vessels.Clear();
+            orbitingTargets.Clear();
             vesselTelemetry.Clear();
 
             if (FlightGlobals.Vessels != null)
@@ -205,12 +218,24 @@ namespace MissionControllerEC
                     if (v == null)
                         continue;
 
+                    string cleanName = v.name != null ? v.name.Replace("(unloaded)", "").Trim() : "Unnamed Vessel";
                     if (v.vesselType == VesselType.Station || v.vesselType == VesselType.Base)
                     {
                         string id = v.id.ToString();
-                        string cleanName = v.name != null ? v.name.Replace("(unloaded)", "").Trim() : "Unnamed Vessel";
                         vessels.Add(new SupplyVesselList(cleanName, id, v.mainBody));
                         vesselTelemetry[id] = CaptureVesselTelemetry(v);
+                    }
+
+                    if (v.situation == Vessel.Situations.ORBITING &&
+                        (v.vesselType == VesselType.Probe || v.vesselType == VesselType.Relay ||
+                         v.vesselType == VesselType.Station || v.vesselType == VesselType.Ship))
+                    {
+                        orbitingTargets.Add(new OrbitingVesselTarget
+                        {
+                            PersistentId = v.persistentId,
+                            Name = cleanName,
+                            Body = v.mainBody
+                        });
                     }
                 }
             }
@@ -324,35 +349,45 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            if (stylesInitialized)
+            MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
+            if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
             stylesInitialized = true;
-            GUI.skin = HighLogic.Skin;
+            lastStyleTheme = theme;
+            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
             boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
             selectedBoxTex = MakeTex(selectedBoxTex, new Color(0.14f, 0.22f, 0.31f, 0.96f));
             headerBgTex = MakeTex(headerBgTex, new Color(0.08f, 0.13f, 0.19f, 0.96f));
 
-            windowStyle = new GUIStyle(HighLogic.Skin.window);
-            windowStyle.normal.background = windowBgTex;
-            windowStyle.onNormal.background = windowBgTex;
-            windowStyle.focused.background = windowBgTex;
-            windowStyle.onFocused.background = windowBgTex;
-            windowStyle.active.background = windowBgTex;
-            windowStyle.onActive.background = windowBgTex;
+            windowStyle = new GUIStyle(GUI.skin.window);
+            if (theme == MceUiTheme.AiCodedUi)
+            {
+                windowStyle.normal.background = windowBgTex;
+                windowStyle.onNormal.background = windowBgTex;
+                windowStyle.focused.background = windowBgTex;
+                windowStyle.onFocused.background = windowBgTex;
+                windowStyle.active.background = windowBgTex;
+                windowStyle.onActive.background = windowBgTex;
+            }
 
-            boxStyle = new GUIStyle(HighLogic.Skin.box);
-            boxStyle.normal.background = boxBgTex;
+            boxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                boxStyle.normal.background = boxBgTex;
             boxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            selectedBoxStyle = new GUIStyle(HighLogic.Skin.box);
-            selectedBoxStyle.normal.background = selectedBoxTex;
+            selectedBoxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                selectedBoxStyle.normal.background = selectedBoxTex;
+            else if (theme == MceUiTheme.VanillaKspUi)
+                selectedBoxStyle.normal.background = HighLogic.Skin.button.onNormal.background;
             selectedBoxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            headerBoxStyle = new GUIStyle(HighLogic.Skin.box);
-            headerBoxStyle.normal.background = headerBgTex;
+            headerBoxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                headerBoxStyle.normal.background = headerBgTex;
             headerBoxStyle.padding = new RectOffset(10, 10, 6, 6);
 
             mastheadTitleStyle = new GUIStyle(GUI.skin.label)
@@ -457,7 +492,7 @@ namespace MissionControllerEC
                 return;
 
             InitStyles();
-            GUI.skin = HighLogic.Skin;
+            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             if (showLedgerWindow)
             {
@@ -468,6 +503,18 @@ namespace MissionControllerEC
                     "Mission Controller — Career Recovery Ledger",
                     windowStyle,
                     GUILayout.Width(980f));
+                return;
+            }
+
+            if (showUiStyleWindow)
+            {
+                windowRect = ClickThruBlocker.GUILayoutWindow(
+                    WindowId,
+                    windowRect,
+                    DrawUiStyleWindow,
+                    "Mission Controller — UI Style",
+                    windowStyle,
+                    GUILayout.Width(WindowWidth));
                 return;
             }
 
@@ -500,6 +547,31 @@ namespace MissionControllerEC
 
                 GUILayout.Space(6f);
                 historyUI.Draw(540f);
+            }
+
+            GUI.DragWindow();
+        }
+
+        private void DrawUiStyleWindow(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(headerBoxStyle))
+                {
+                    GUILayout.Label("Mission Controller — Choose UI Style", mastheadTitleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Contracts", GUILayout.Width(160f), GUILayout.Height(28f)))
+                        showUiStyleWindow = false;
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button("Close", GUILayout.Width(80f), GUILayout.Height(28f)))
+                    {
+                        showUiStyleWindow = false;
+                        Close();
+                    }
+                }
+
+                GUILayout.Space(8f);
+                ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, sectionTitleStyle, mutedLabelStyle, activeToggleBtnStyle);
             }
 
             GUI.DragWindow();
@@ -576,7 +648,7 @@ namespace MissionControllerEC
 
                     DrawMastheadButton(
                         "Filters",
-                        ContractBuilderVisuals.GetMissionIcon("ContractFilters"),
+                        ContractBuilderVisuals.GetHeaderButtonIcon("ContractFilters"),
                         activeTabIndex == filterTabIndex,
                         () =>
                         {
@@ -588,7 +660,7 @@ namespace MissionControllerEC
 
                     DrawMastheadButton(
                         "Ledger",
-                        ContractBuilderVisuals.GetMissionIcon("Ledger"),
+                        ContractBuilderVisuals.GetHeaderButtonIcon("Ledger"),
                         showLedgerWindow,
                         () =>
                         {
@@ -724,6 +796,15 @@ namespace MissionControllerEC
                 }
 
                 GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button("UI Style...", GUILayout.Width(96f), GUILayout.Height(28f)))
+                {
+                    BodySelection.CloseIfOpen();
+                    ContractBidWindow.Close();
+                    showUiStyleWindow = true;
+                }
+
+                GUILayout.Space(6f);
 
                 if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
                     Close();
@@ -1382,6 +1463,7 @@ namespace MissionControllerEC
                     if (GUILayout.Button("Landing + Return", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn ? activeToggleBtnStyle : GUI.skin.button))
                     {
                         SaveInfo.ModularMode = SaveInfo.ModularMissionMode.LandingAndReturn;
+                        SaveInfo.ModularReturnHome = false;
                         SaveInfo.ModularTightOrbit = false;
                     }
                 }
@@ -1544,6 +1626,16 @@ namespace MissionControllerEC
                 SaveInfo.ModularPlantFlag = GUILayout.Toggle(SaveInfo.ModularPlantFlag, " Plant a Flag (Stock)");
                 GUI.enabled = true;
 
+                // Objective E2: Return Home (Land & Recover on Kerbin — great for Apollo 8 Flyby/Orbit + Return)
+                bool canReturnHome = SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn &&
+                                     (body == null || !body.isHomeWorld);
+                if (!canReturnHome && SaveInfo.ModularReturnHome)
+                    SaveInfo.ModularReturnHome = false;
+                GUILayout.Space(2f);
+                GUI.enabled = canReturnHome && (SaveInfo.ModularReturnHome || objCount < 4);
+                SaveInfo.ModularReturnHome = GUILayout.Toggle(SaveInfo.ModularReturnHome, " Return Home (Land & Recover on Kerbin)");
+                GUI.enabled = true;
+
                 // Objective F: Orbital Docking (Existing Station/Base or 2-Launch Rendezvous)
                 bool dockingUnlocked = SaveInfo.IsDockingPortUnlocked();
                 if (!dockingUnlocked && SaveInfo.ModularUseDocking)
@@ -1617,7 +1709,59 @@ namespace MissionControllerEC
                     }
                 }
 
-                // Objective G: Optional Repair Panel Bonus
+                // Objective G: EVA Attach Part (Stock ConstructionParameter)
+                bool canEvaAttach = !isFlyby && SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.UncrewedProbe;
+                if (!canEvaAttach && SaveInfo.ModularUseEvaAttach)
+                    SaveInfo.ModularUseEvaAttach = false;
+                GUILayout.Space(2f);
+                GUI.enabled = canEvaAttach && (SaveInfo.ModularUseEvaAttach || objCount < 4);
+                SaveInfo.ModularUseEvaAttach = GUILayout.Toggle(SaveInfo.ModularUseEvaAttach, " EVA Attach Part on Orbiting Vessel (Stock)");
+                GUI.enabled = true;
+                if (SaveInfo.ModularUseEvaAttach)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        if (orbitingTargets.Count == 0)
+                        {
+                            SaveInfo.ModularEvaVesselPersistentId = 0;
+                            SaveInfo.ModularEvaVesselName = "None Loaded";
+                            GUILayout.Label("No orbiting Probes/Satellites/Stations in flight.", warningStyle);
+                        }
+                        else
+                        {
+                            modularEvaVesselIdx = Mathf.Clamp(modularEvaVesselIdx, 0, orbitingTargets.Count - 1);
+                            if (GUILayout.Button("<", GUILayout.Width(28f)))
+                                modularEvaVesselIdx = (modularEvaVesselIdx - 1 + orbitingTargets.Count) % orbitingTargets.Count;
+                            OrbitingVesselTarget evaTarget = orbitingTargets[modularEvaVesselIdx];
+                            SaveInfo.ModularEvaVesselPersistentId = evaTarget.PersistentId;
+                            SaveInfo.ModularEvaVesselName = evaTarget.Name;
+                            string ebName = evaTarget.Body != null ? evaTarget.Body.bodyName : "?";
+                            GUILayout.Label(string.Format("{0} ({1})", evaTarget.Name, ebName), valueLabelStyle);
+                            if (GUILayout.Button(">", GUILayout.Width(28f)))
+                                modularEvaVesselIdx = (modularEvaVesselIdx + 1) % orbitingTargets.Count;
+                        }
+                    }
+
+                    List<KeyValuePair<string, string>> evaParts = GetUnlockedEvaParts();
+                    if (evaParts.Count > 0)
+                    {
+                        modularEvaPartIdx = Mathf.Clamp(modularEvaPartIdx, 0, evaParts.Count - 1);
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            GUILayout.Label("Attach Part:", smallMutedStyle, GUILayout.Width(75f));
+                            if (GUILayout.Button("<", GUILayout.Width(28f)))
+                                modularEvaPartIdx = (modularEvaPartIdx - 1 + evaParts.Count) % evaParts.Count;
+                            SaveInfo.ModularEvaPartName = evaParts[modularEvaPartIdx].Key;
+                            GUILayout.Label(evaParts[modularEvaPartIdx].Value, valueLabelStyle);
+                            if (GUILayout.Button(">", GUILayout.Width(28f)))
+                                modularEvaPartIdx = (modularEvaPartIdx + 1) % evaParts.Count;
+                        }
+                    }
+                }
+
+                // Objective H: Optional Repair Panel Bonus
                 GUILayout.Space(2f);
                 GUI.enabled = SaveInfo.ModularRepairBonus || objCount < 4;
                 SaveInfo.ModularRepairBonus = GUILayout.Toggle(SaveInfo.ModularRepairBonus, " Optional Repair Panel Bonus");
@@ -1647,6 +1791,31 @@ namespace MissionControllerEC
                 targetField = seconds;
         }
 
+        private static List<KeyValuePair<string, string>> GetUnlockedEvaParts()
+        {
+            string[,] candidates =
+            {
+                { "solarPanels5", "OX-STAT Solar Panel" },
+                { "longAntenna", "Communotron 16" },
+                { "radPanelSm", "Radiator Panel (small)" },
+                { "batteryPack", "Z-100 Battery" },
+                { "sensorThermometer", "2HOT Thermometer" }
+            };
+
+            List<KeyValuePair<string, string>> list = new List<KeyValuePair<string, string>>();
+            for (int i = 0; i < candidates.GetLength(0); i++)
+            {
+                string partId = candidates[i, 0];
+                string label = candidates[i, 1];
+                AvailablePart ap = PartLoader.getPartInfoByName(partId);
+                if (ap != null && (ResearchAndDevelopment.Instance == null || ResearchAndDevelopment.PartTechAvailable(ap)))
+                    list.Add(new KeyValuePair<string, string>(partId, ap.title ?? label));
+            }
+            if (list.Count == 0)
+                list.Add(new KeyValuePair<string, string>("solarPanels5", "OX-STAT Solar Panel"));
+            return list;
+        }
+
         private void DrawModularMissionGuide()
         {
             using (new GUILayout.VerticalScope(boxStyle))
@@ -1670,6 +1839,8 @@ namespace MissionControllerEC
                     "• Ionization / Mass Spec / Sample Return: MCE orbital scan, lander scan, or recovered surface sample.\n" +
                     "• Crew / Tourists / Uncrewed: Require 0 crew (Probe), 1–6 Kerbals, or 1–6 VIP Tourists (with Kerbin return).\n" +
                     "• Plant a Flag (Stock): Plant a flag on a non-home solid body (crewed Landing modes).\n" +
+                    "• Return Home (Land & Recover on Kerbin): Add a safe Kerbin return/recovery to Flyby, Orbit, or Landing missions.\n" +
+                    "• EVA Attach Part (Stock): Pick an orbiting satellite/station and EVA-attach a part with an Engineer.\n" +
                     "• Dock with Station / Base or 2-Launch Rendezvous: Dock with an existing Station/Base, OR launch 2 separate vessels after accepting and dock them in orbit (Gemini-style; single-launch redocking won't count).\n" +
                     "• Optional Repair Panel Bonus: Bring an MCE Repair Panel for extra Funds (when unlocked).",
                     mutedLabelStyle);

@@ -108,6 +108,8 @@ Combine up to **4 objectives** in a single mission (incompatible combos are auto
 - **MCE Science & Sample Return:** Run an **Ionization Scan**, **Mass Spec Scan**, or **Sample Return** (must be recovered at Kerbin).
 - **Crew, Tourists, or Uncrewed Probe:** Require an uncrewed probe (`0` crew), `1–6` Kerbals, or `1–6` VIP Tourists with a safe return home.
 - **Plant a Flag (Stock):** Plant a flag on any non-home solid body.
+- **Return Home (Land & Recover on Kerbin):** Add a safe return-to-Kerbin requirement to any **Flyby**, **Orbit**, or **Landing** mission (great for Apollo 8–style lunar orbit/flyby returns!).
+- **EVA Attach Part (Stock):** Pick any existing orbiting satellite, probe, or station and EVA-attach a part (solar panel, antenna, radiator, battery, thermometer) using an Engineer.
 - **Optional Repair Panel Bonus:** Bring an MCE Repair Panel for bonus cash when unlocked.
 
 ### 3. Add Challenge Modifiers & Save Your Own Presets
@@ -224,6 +226,7 @@ Open KSP **Settings -> Difficulty Options** and check the **MissionControllerEC*
 - Payout multipliers, orbital tolerances, and max simultaneous contracts
 - Non-Cheat Revert % fee
 - Stage Recovery toggle, range cleanup fees, and failure alerts
+- Dedicated **MCE UI Style** tab with 3 selectable themes (**AI Coded UI**, **Vanilla KSP UI**, and **Malkuths Old Crappy Style UI**)
 
 ---
 

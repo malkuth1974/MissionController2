@@ -67,6 +67,8 @@ namespace MissionControllerEC
         private ToolbarControl toolbarButton;
         private RevertQuote quote;
         private bool stylesInitialized;
+        private bool showUiStyle;
+        private MceUiTheme lastStyleTheme;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
         private GUIStyle headerBoxStyle;
@@ -393,11 +395,13 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            if (stylesInitialized)
+            MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
+            if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
             stylesInitialized = true;
-            GUI.skin = HighLogic.Skin;
+            lastStyleTheme = theme;
+            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
             boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
@@ -405,24 +409,32 @@ namespace MissionControllerEC
             tierActiveTex = MakeTex(tierActiveTex, new Color(0.16f, 0.25f, 0.35f, 0.98f));
             dividerTexture = MakeTex(dividerTexture, new Color(0.45f, 0.65f, 0.85f, 0.28f));
 
-            windowStyle = new GUIStyle(HighLogic.Skin.window);
-            windowStyle.normal.background = windowBgTex;
-            windowStyle.onNormal.background = windowBgTex;
-            windowStyle.focused.background = windowBgTex;
-            windowStyle.onFocused.background = windowBgTex;
-            windowStyle.active.background = windowBgTex;
-            windowStyle.onActive.background = windowBgTex;
+            windowStyle = new GUIStyle(GUI.skin.window);
+            if (theme == MceUiTheme.AiCodedUi)
+            {
+                windowStyle.normal.background = windowBgTex;
+                windowStyle.onNormal.background = windowBgTex;
+                windowStyle.focused.background = windowBgTex;
+                windowStyle.onFocused.background = windowBgTex;
+                windowStyle.active.background = windowBgTex;
+                windowStyle.onActive.background = windowBgTex;
+            }
 
-            boxStyle = new GUIStyle(HighLogic.Skin.box);
-            boxStyle.normal.background = boxBgTex;
+            boxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                boxStyle.normal.background = boxBgTex;
             boxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            headerBoxStyle = new GUIStyle(HighLogic.Skin.box);
-            headerBoxStyle.normal.background = headerBgTex;
+            headerBoxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                headerBoxStyle.normal.background = headerBgTex;
             headerBoxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            tierActiveStyle = new GUIStyle(HighLogic.Skin.box);
-            tierActiveStyle.normal.background = tierActiveTex;
+            tierActiveStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                tierActiveStyle.normal.background = tierActiveTex;
+            else if (theme == MceUiTheme.VanillaKspUi)
+                tierActiveStyle.normal.background = HighLogic.Skin.button.onNormal.background;
             tierActiveStyle.padding = new RectOffset(4, 4, 4, 4);
 
             mastheadStyle = new GUIStyle(GUI.skin.label)
@@ -537,7 +549,7 @@ namespace MissionControllerEC
         private void OnGUI()
         {
             InitStyles();
-            GUI.skin = HighLogic.Skin;
+            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             string title = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
             if (string.IsNullOrEmpty(title))
@@ -546,10 +558,29 @@ namespace MissionControllerEC
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
                 windowRect,
-                DrawWindow,
-                title,
+                showUiStyle ? (GUI.WindowFunction)DrawUiStyleView : DrawWindow,
+                showUiStyle ? "Mission Controller — UI Style" : title,
                 windowStyle,
                 GUILayout.Width(WindowWidth));
+        }
+
+        private void DrawUiStyleView(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(headerBoxStyle))
+                {
+                    GUILayout.Label("Mission Controller — Choose UI Style", headerTitleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Revert", GUILayout.Width(135f), GUILayout.Height(24f)))
+                        showUiStyle = false;
+                }
+
+                GUILayout.Space(8f);
+                ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, headerTitleStyle, subLabelStyle, GUI.skin.button);
+            }
+
+            GUI.DragWindow();
         }
 
         private void DrawWindow(int id)
@@ -739,6 +770,9 @@ namespace MissionControllerEC
             {
                 if (GUILayout.Button("Refresh Quote", GUILayout.Width(115f), GUILayout.Height(26f)))
                     RefreshQuote();
+
+                if (GUILayout.Button("UI Style...", GUILayout.Width(90f), GUILayout.Height(26f)))
+                    showUiStyle = true;
 
                 if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), GUILayout.Height(26f)))
                     Close();

@@ -39,6 +39,7 @@ namespace MissionControllerEC
         private bool showRequirementsPopup;
         private bool showHistoryPopup;
         private bool showGuidePopup;
+        private bool showUiStylePopup;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
         private StageRecoveryProgression progression;
         private List<StageRecoveryAssessment> stageAssessments = new List<StageRecoveryAssessment>();
@@ -51,6 +52,7 @@ namespace MissionControllerEC
         private Vector2 guideScrollPos;
 
         private bool stylesInitialized;
+        private MceUiTheme lastStyleTheme;
         private GUIStyle windowStyle;
         private GUIStyle boxStyle;
         private GUIStyle selectedBoxStyle;
@@ -226,31 +228,40 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            if (stylesInitialized)
+            MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
+            if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
             stylesInitialized = true;
-            GUI.skin = HighLogic.Skin;
+            lastStyleTheme = theme;
+            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             windowBgTex = MakeSolidTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
             boxBgTex = MakeSolidTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
             selectedBoxTex = MakeSolidTex(selectedBoxTex, new Color(0.14f, 0.22f, 0.31f, 0.96f));
             dividerTex = MakeSolidTex(dividerTex, new Color(0.25f, 0.32f, 0.42f, 0.60f));
 
-            windowStyle = new GUIStyle(HighLogic.Skin.window);
-            windowStyle.normal.background = windowBgTex;
-            windowStyle.onNormal.background = windowBgTex;
-            windowStyle.focused.background = windowBgTex;
-            windowStyle.onFocused.background = windowBgTex;
-            windowStyle.active.background = windowBgTex;
-            windowStyle.onActive.background = windowBgTex;
+            windowStyle = new GUIStyle(GUI.skin.window);
+            if (theme == MceUiTheme.AiCodedUi)
+            {
+                windowStyle.normal.background = windowBgTex;
+                windowStyle.onNormal.background = windowBgTex;
+                windowStyle.focused.background = windowBgTex;
+                windowStyle.onFocused.background = windowBgTex;
+                windowStyle.active.background = windowBgTex;
+                windowStyle.onActive.background = windowBgTex;
+            }
 
-            boxStyle = new GUIStyle(HighLogic.Skin.box);
-            boxStyle.normal.background = boxBgTex;
+            boxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                boxStyle.normal.background = boxBgTex;
             boxStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            selectedBoxStyle = new GUIStyle(HighLogic.Skin.box);
-            selectedBoxStyle.normal.background = selectedBoxTex;
+            selectedBoxStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                selectedBoxStyle.normal.background = selectedBoxTex;
+            else if (theme == MceUiTheme.VanillaKspUi)
+                selectedBoxStyle.normal.background = HighLogic.Skin.button.onNormal.background;
             selectedBoxStyle.padding = new RectOffset(10, 10, 8, 8);
 
             stageButtonStyle = new GUIStyle(GUI.skin.button)
@@ -393,7 +404,7 @@ namespace MissionControllerEC
         private void OnGUI()
         {
             InitStyles();
-            GUI.skin = HighLogic.Skin;
+            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             if (progression == null)
                 RefreshAnalysis();
@@ -402,12 +413,16 @@ namespace MissionControllerEC
                 ? (GUI.WindowFunction)DrawRequirementsView
                 : (showHistoryPopup
                     ? (GUI.WindowFunction)DrawHistoryView
-                    : (showGuidePopup ? (GUI.WindowFunction)DrawGuideView : DrawMainWindow));
+                    : (showGuidePopup
+                        ? (GUI.WindowFunction)DrawGuideView
+                        : (showUiStylePopup ? (GUI.WindowFunction)DrawUiStyleView : DrawMainWindow)));
             string windowTitle = showRequirementsPopup
                 ? "Mission Controller — Stage Recovery Tech & Rules"
                 : (showHistoryPopup
                     ? "Mission Controller — Stage Recovery History"
-                    : (showGuidePopup ? "Mission Controller — Stage Recovery Guide" : "Mission Controller — HAB Stage Recovery Planner"));
+                    : (showGuidePopup
+                        ? "Mission Controller — Stage Recovery Guide"
+                        : (showUiStylePopup ? "Mission Controller — UI Style" : "Mission Controller — HAB Stage Recovery Planner")));
 
             mainRect = ClickThruBlocker.GUILayoutWindow(
                 MainWindowId,
@@ -932,6 +947,14 @@ namespace MissionControllerEC
             {
                 GUILayout.Label("3D highlight colors: Green = Powered, Gold = Parachute, Red = Lost", smallMutedStyle);
                 GUILayout.FlexibleSpace();
+                if (GUILayout.Button("UI Style...", GUILayout.Width(96f), GUILayout.Height(28f)))
+                {
+                    showUiStylePopup = true;
+                    showRequirementsPopup = false;
+                    showHistoryPopup = false;
+                    showGuidePopup = false;
+                }
+                GUILayout.Space(6f);
                 if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
                 {
                     Close();
@@ -959,6 +982,25 @@ namespace MissionControllerEC
 
                 GUILayout.Space(6f);
                 historyUI.Draw(455f);
+            }
+
+            GUI.DragWindow();
+        }
+
+        private void DrawUiStyleView(int id)
+        {
+            using (new GUILayout.VerticalScope())
+            {
+                using (new GUILayout.HorizontalScope(boxStyle))
+                {
+                    GUILayout.Label("Mission Controller — Choose UI Style", titleStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("<- Back to Planner", GUILayout.Width(140f), GUILayout.Height(24f)))
+                        showUiStylePopup = false;
+                }
+
+                GUILayout.Space(8f);
+                ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, smallHeaderStyle, mutedStyle, GUI.skin.button);
             }
 
             GUI.DragWindow();

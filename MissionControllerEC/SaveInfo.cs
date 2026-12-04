@@ -100,10 +100,15 @@ namespace MissionControllerEC
         public static int ModularCrewCount = 1;
         public static bool ModularRepairBonus = false;
         public static bool ModularPlantFlag = false;
+        public static bool ModularReturnHome = false;
         public static bool ModularUseDocking = false;
         public static bool ModularDockTwoLaunch = false;
         public static string ModularDockVesselId = string.Empty;
         public static string ModularDockVesselName = "None Loaded";
+        public static bool ModularUseEvaAttach = false;
+        public static uint ModularEvaVesselPersistentId = 0;
+        public static string ModularEvaVesselName = "None Loaded";
+        public static string ModularEvaPartName = "solarPanels5";
         public static bool ModularTightOrbit = false;
         public static bool ModularRushDeadline = false;
         public static bool ModularOverCapacityBonus = false;
@@ -401,7 +406,9 @@ namespace MissionControllerEC
             if (ModularCrew != ModularCrewMode.Any) count++;
             if (ModularRepairBonus) count++;
             if (ModularPlantFlag) count++;
+            if (ModularReturnHome) count++;
             if (ModularUseDocking) count++;
+            if (ModularUseEvaAttach) count++;
             return count;
         }
 
@@ -425,7 +432,11 @@ namespace MissionControllerEC
                     (ModularMode == ModularMissionMode.Orbit || ModularMode == ModularMissionMode.Flyby ||
                      ModularCrew == ModularCrewMode.UncrewedProbe || body.isHomeWorld))
                     return false;
+                if (ModularReturnHome && (ModularMode == ModularMissionMode.LandingAndReturn || body.isHomeWorld))
+                    return false;
                 if (ModularUseDocking && (ModularMode == ModularMissionMode.Flyby || !IsDockingPortUnlocked() || (!ModularDockTwoLaunch && string.IsNullOrEmpty(ModularDockVesselId))))
+                    return false;
+                if (ModularUseEvaAttach && (ModularMode == ModularMissionMode.Flyby || ModularCrew == ModularCrewMode.UncrewedProbe || ModularEvaVesselPersistentId == 0 || string.IsNullOrEmpty(ModularEvaPartName)))
                     return false;
                 if (ModularScience == ModularScienceType.SurfaceSample && ModularMode != ModularMissionMode.LandingAndReturn)
                     return false;
@@ -506,10 +517,15 @@ namespace MissionControllerEC
             ModularCrewCount = 1;
             ModularRepairBonus = false;
             ModularPlantFlag = false;
+            ModularReturnHome = false;
             ModularUseDocking = false;
             ModularDockTwoLaunch = false;
             ModularDockVesselId = string.Empty;
             ModularDockVesselName = "None Loaded";
+            ModularUseEvaAttach = false;
+            ModularEvaVesselPersistentId = 0;
+            ModularEvaVesselName = "None Loaded";
+            ModularEvaPartName = "solarPanels5";
             ModularTightOrbit = false;
             ModularRushDeadline = false;
             ModularOverCapacityBonus = false;

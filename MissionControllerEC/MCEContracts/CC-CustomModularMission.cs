@@ -36,10 +36,15 @@ namespace MissionControllerEC.MCEContracts
 
         private bool repairBonus = false;
         private bool plantFlag = false;
+        private bool returnHome = false;
         private bool useDocking = false;
         private bool dockTwoLaunch = false;
         private string dockVesselId = string.Empty;
         private string dockVesselName = "None Loaded";
+        private bool useEvaAttach = false;
+        private uint evaVesselPersistentId = 0;
+        private string evaVesselName = "None Loaded";
+        private string evaPartName = "solarPanels5";
         private bool tightOrbit = false;
         private bool rushDeadline = false;
         private bool overCapacityBonus = false;
@@ -93,10 +98,15 @@ namespace MissionControllerEC.MCEContracts
             crewCount = SaveInfo.ModularCrewCount;
             repairBonus = SaveInfo.ModularRepairBonus;
             plantFlag = SaveInfo.ModularPlantFlag;
+            returnHome = SaveInfo.ModularReturnHome;
             useDocking = SaveInfo.ModularUseDocking;
             dockTwoLaunch = SaveInfo.ModularDockTwoLaunch;
             dockVesselId = SaveInfo.ModularDockVesselId ?? string.Empty;
             dockVesselName = SaveInfo.ModularDockVesselName ?? "Target Vessel";
+            useEvaAttach = SaveInfo.ModularUseEvaAttach;
+            evaVesselPersistentId = SaveInfo.ModularEvaVesselPersistentId;
+            evaVesselName = SaveInfo.ModularEvaVesselName ?? "Target Satellite";
+            evaPartName = string.IsNullOrEmpty(SaveInfo.ModularEvaPartName) ? "solarPanels5" : SaveInfo.ModularEvaPartName;
             tightOrbit = SaveInfo.ModularTightOrbit;
             rushDeadline = SaveInfo.ModularRushDeadline;
             overCapacityBonus = SaveInfo.ModularOverCapacityBonus;
@@ -239,6 +249,14 @@ namespace MissionControllerEC.MCEContracts
                 flagParam.SetReputation(3f, targetBody);
             }
 
+            if (returnHome && missionMode != SaveInfo.ModularMissionMode.LandingAndReturn && homeBody != null && !targetBody.Equals(homeBody))
+            {
+                ContractParameter returnParam = AddParameter(new LandingParameters(homeBody, true, true), null);
+                returnParam.DisableOnStateChange = true;
+                returnParam.SetFunds(5500f * payMult, homeBody);
+                returnParam.SetReputation(3f, homeBody);
+            }
+
             if (useDocking)
             {
                 if (dockTwoLaunch)
@@ -257,13 +275,23 @@ namespace MissionControllerEC.MCEContracts
                 }
             }
 
+            // MC3-REVIEW: Stock ConstructionParameter (turns out Squad added real EVA part-attaching in KSP 1.11—only 7 years after MCE's fake point-and-click satellite repairs!).
+            // Didn't even know they added this! Cool—now you can use it in custom contracts with no need to spawn a fake vessel, just go to your existing vessel.
+            if (useEvaAttach && evaVesselPersistentId != 0)
+            {
+                ContractParameter evaParam = AddParameter(new ConstructionParameter(evaPartName, evaVesselPersistentId, evaVesselName, targetBody), null);
+                evaParam.DisableOnStateChange = true;
+                evaParam.SetFunds(8000f * payMult, targetBody);
+                evaParam.SetReputation(4f, targetBody);
+            }
+
             if (repairBonus)
                 Tools.TryAddOptionalRepairPanel(this, targetBody);
 
             // 3. Base Rewards & Challenge Modifiers
             ComputeBaseEconomy(
                 targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
-                plantFlag, useDocking, dockTwoLaunch, tightOrbit, rushDeadline, payMult,
+                plantFlag, returnHome, useDocking, dockTwoLaunch, useEvaAttach, tightOrbit, rushDeadline, payMult,
                 out double adv, out double comp, out double fail, out float sci, out float minRep, out float maxRep);
 
             SetExpiry(5f, 20f);
@@ -291,8 +319,10 @@ namespace MissionControllerEC.MCEContracts
             SaveInfo.ModularCrewMode crew,
             int crewCnt,
             bool isPlantFlag,
+            bool isReturnHome,
             bool isDocking,
             bool isDockTwoLaunch,
+            bool isEvaAttach,
             bool isTightOrbit,
             bool isRush,
             float payMult,
@@ -313,7 +343,9 @@ namespace MissionControllerEC.MCEContracts
             if (useHold) { baseComp += 8000.0; baseRep += 3f; }
             if (useSat) { baseComp += 11000.0; baseRep += 4f; }
             if (isPlantFlag) { baseComp += 6500.0; baseRep += 3f; }
+            if (isReturnHome) { baseComp += 9500.0; baseRep += 3f; }
             if (isDocking) { baseComp += isDockTwoLaunch ? 14000.0 : 10500.0; baseRep += isDockTwoLaunch ? 5f : 4f; }
+            if (isEvaAttach) { baseComp += 12000.0; baseRep += 4f; }
             if (sciType == SaveInfo.ModularScienceType.OrbitalIonization) { baseComp += 9000.0; baseSci += 4f; }
             else if (sciType == SaveInfo.ModularScienceType.LanderMassSpec) { baseComp += 13000.0; baseSci += 6f; }
             else if (sciType == SaveInfo.ModularScienceType.SurfaceSample) { baseComp += 15000.0; baseSci += 6f; }
@@ -489,10 +521,17 @@ namespace MissionControllerEC.MCEContracts
 
             Tools.ContractLoadCheck(node, ref repairBonus, false, repairBonus, "repairBonus");
             Tools.ContractLoadCheck(node, ref plantFlag, false, plantFlag, "plantFlag");
+            Tools.ContractLoadCheck(node, ref returnHome, false, returnHome, "returnHome");
             Tools.ContractLoadCheck(node, ref useDocking, false, useDocking, "useDocking");
             Tools.ContractLoadCheck(node, ref dockTwoLaunch, false, dockTwoLaunch, "dockTwoLaunch");
             Tools.ContractLoadCheck(node, ref dockVesselId, string.Empty, dockVesselId, "dockVesselId");
             Tools.ContractLoadCheck(node, ref dockVesselName, "Target Vessel", dockVesselName, "dockVesselName");
+            Tools.ContractLoadCheck(node, ref useEvaAttach, false, useEvaAttach, "useEvaAttach");
+            string evaIdStr = node.GetValue("evaVesselPersistentId");
+            if (!uint.TryParse(evaIdStr, out evaVesselPersistentId))
+                evaVesselPersistentId = 0;
+            Tools.ContractLoadCheck(node, ref evaVesselName, "Target Satellite", evaVesselName, "evaVesselName");
+            Tools.ContractLoadCheck(node, ref evaPartName, "solarPanels5", evaPartName, "evaPartName");
             Tools.ContractLoadCheck(node, ref tightOrbit, false, tightOrbit, "tightOrbit");
             Tools.ContractLoadCheck(node, ref rushDeadline, false, rushDeadline, "rushDeadline");
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
@@ -524,10 +563,15 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("crewCount", crewCount);
             node.AddValue("repairBonus", repairBonus);
             node.AddValue("plantFlag", plantFlag);
+            node.AddValue("returnHome", returnHome);
             node.AddValue("useDocking", useDocking);
             node.AddValue("dockTwoLaunch", dockTwoLaunch);
             node.AddValue("dockVesselId", dockVesselId ?? string.Empty);
             node.AddValue("dockVesselName", dockVesselName ?? "Target Vessel");
+            node.AddValue("useEvaAttach", useEvaAttach);
+            node.AddValue("evaVesselPersistentId", evaVesselPersistentId);
+            node.AddValue("evaVesselName", evaVesselName ?? "Target Satellite");
+            node.AddValue("evaPartName", evaPartName ?? "solarPanels5");
             node.AddValue("tightOrbit", tightOrbit);
             node.AddValue("rushDeadline", rushDeadline);
             node.AddValue("overCapacityBonus", overCapacityBonus);
@@ -601,10 +645,15 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("crewCount", SaveInfo.ModularCrewCount);
             node.AddValue("repairBonus", SaveInfo.ModularRepairBonus);
             node.AddValue("plantFlag", SaveInfo.ModularPlantFlag);
+            node.AddValue("returnHome", SaveInfo.ModularReturnHome);
             node.AddValue("useDocking", SaveInfo.ModularUseDocking);
             node.AddValue("dockTwoLaunch", SaveInfo.ModularDockTwoLaunch);
             node.AddValue("dockVesselId", SaveInfo.ModularDockVesselId ?? string.Empty);
             node.AddValue("dockVesselName", SaveInfo.ModularDockVesselName ?? "None Loaded");
+            node.AddValue("useEvaAttach", SaveInfo.ModularUseEvaAttach);
+            node.AddValue("evaVesselPersistentId", SaveInfo.ModularEvaVesselPersistentId);
+            node.AddValue("evaVesselName", SaveInfo.ModularEvaVesselName ?? "None Loaded");
+            node.AddValue("evaPartName", SaveInfo.ModularEvaPartName ?? "solarPanels5");
             node.AddValue("tightOrbit", SaveInfo.ModularTightOrbit);
             node.AddValue("rushDeadline", SaveInfo.ModularRushDeadline);
             node.AddValue("overCapacityBonus", SaveInfo.ModularOverCapacityBonus);
@@ -644,12 +693,19 @@ namespace MissionControllerEC.MCEContracts
             if (int.TryParse(n.GetValue("crewCount"), out int cc)) SaveInfo.ModularCrewCount = cc;
             if (bool.TryParse(n.GetValue("repairBonus"), out bool rb)) SaveInfo.ModularRepairBonus = rb;
             if (bool.TryParse(n.GetValue("plantFlag"), out bool pf)) SaveInfo.ModularPlantFlag = pf;
+            if (bool.TryParse(n.GetValue("returnHome"), out bool rh)) SaveInfo.ModularReturnHome = rh;
             if (bool.TryParse(n.GetValue("useDocking"), out bool ud)) SaveInfo.ModularUseDocking = ud;
             if (bool.TryParse(n.GetValue("dockTwoLaunch"), out bool dtl)) SaveInfo.ModularDockTwoLaunch = dtl;
             string dvid = n.GetValue("dockVesselId");
             if (dvid != null) SaveInfo.ModularDockVesselId = dvid;
             string dvname = n.GetValue("dockVesselName");
             if (!string.IsNullOrEmpty(dvname)) SaveInfo.ModularDockVesselName = dvname;
+            if (bool.TryParse(n.GetValue("useEvaAttach"), out bool uea)) SaveInfo.ModularUseEvaAttach = uea;
+            if (uint.TryParse(n.GetValue("evaVesselPersistentId"), out uint epid)) SaveInfo.ModularEvaVesselPersistentId = epid;
+            string evname = n.GetValue("evaVesselName");
+            if (!string.IsNullOrEmpty(evname)) SaveInfo.ModularEvaVesselName = evname;
+            string epname = n.GetValue("evaPartName");
+            if (!string.IsNullOrEmpty(epname)) SaveInfo.ModularEvaPartName = epname;
             if (bool.TryParse(n.GetValue("tightOrbit"), out bool to)) SaveInfo.ModularTightOrbit = to;
             if (bool.TryParse(n.GetValue("rushDeadline"), out bool rd)) SaveInfo.ModularRushDeadline = rd;
             if (bool.TryParse(n.GetValue("overCapacityBonus"), out bool ocb)) SaveInfo.ModularOverCapacityBonus = ocb;

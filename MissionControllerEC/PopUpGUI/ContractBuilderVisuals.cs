@@ -21,12 +21,128 @@ namespace MissionControllerEC
         private static double lastApoMeters = -1;
         private static double lastIncDeg = -999;
 
-        private static readonly Color BgTile = new Color(0.08f, 0.11f, 0.15f, 1f);
-        private static readonly Color BorderTile = new Color(0.24f, 0.34f, 0.46f, 1f);
-        private static readonly Color CyanGlow = new Color(0.32f, 0.85f, 1f, 1f);
-        private static readonly Color GoldAccent = new Color(1f, 0.80f, 0.25f, 1f);
-        private static readonly Color EmeraldAccent = new Color(0.38f, 0.92f, 0.56f, 1f);
-        private static readonly Color SlateAccent = new Color(0.76f, 0.84f, 0.94f, 1f);
+        private static readonly Color KspBgTile = new Color(0.18f, 0.19f, 0.21f, 1f);
+        private static readonly Color KspBorderTile = new Color(0.11f, 0.12f, 0.13f, 1f);
+        private static readonly Color BevelLight = new Color(0.38f, 0.40f, 0.43f, 1f);
+        private static readonly Color BevelDark = new Color(0.08f, 0.09f, 0.10f, 1f);
+        private static readonly Color KspCyanGlow = new Color(0.76f, 0.87f, 0.95f, 1f);
+        private static readonly Color KspGoldAccent = new Color(0.88f, 0.68f, 0.28f, 1f);
+        private static readonly Color KspEmeraldAccent = new Color(0.48f, 0.78f, 0.42f, 1f);
+        private static readonly Color KspSlateAccent = new Color(0.90f, 0.91f, 0.93f, 1f);
+
+        private static readonly Color ClassicBgTile = new Color(0.08f, 0.11f, 0.15f, 1f);
+        private static readonly Color ClassicBorderTile = new Color(0.24f, 0.34f, 0.46f, 1f);
+        private static readonly Color ClassicCyanGlow = new Color(0.32f, 0.85f, 1f, 1f);
+        private static readonly Color ClassicGoldAccent = new Color(1f, 0.80f, 0.25f, 1f);
+        private static readonly Color ClassicEmeraldAccent = new Color(0.38f, 0.92f, 0.56f, 1f);
+        private static readonly Color ClassicSlateAccent = new Color(0.76f, 0.84f, 0.94f, 1f);
+
+        private static readonly Color RetroBgTile = new Color(0.22f, 0.24f, 0.21f, 1f);
+        private static readonly Color RetroBorderTile = new Color(0.45f, 0.48f, 0.42f, 1f);
+        private static readonly Color RetroCyanGlow = new Color(0.95f, 0.92f, 0.35f, 1f);
+        private static readonly Color RetroGoldAccent = new Color(0.95f, 0.85f, 0.20f, 1f);
+        private static readonly Color RetroEmeraldAccent = new Color(0.35f, 0.92f, 0.35f, 1f);
+        private static readonly Color RetroSlateAccent = new Color(0.85f, 0.86f, 0.82f, 1f);
+
+        private static MceUiTheme lastTheme = MceUiTheme.AiCodedUi;
+        private static MceUiTheme? fallbackTheme;
+
+        internal static MceUiTheme CurrentUiTheme
+        {
+            get
+            {
+                MCE_UIThemeSettings s = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_UIThemeSettings>();
+                if (s != null)
+                    return s.GetActiveTheme();
+                return fallbackTheme ?? MceUiTheme.AiCodedUi;
+            }
+        }
+
+        internal static void SetUiTheme(MceUiTheme theme)
+        {
+            fallbackTheme = theme;
+            MCE_UIThemeSettings s = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_UIThemeSettings>();
+            if (s != null)
+                s.SetActiveTheme(theme);
+            EnsureThemeCache();
+        }
+
+        internal static void DrawUiThemeSelector(GUIStyle boxStyle, GUIStyle titleStyle, GUIStyle mutedStyle, GUIStyle activeBtnStyle)
+        {
+            MceUiTheme current = CurrentUiTheme;
+
+            DrawThemeOptionCard(
+                "AI Coded UI (Default)",
+                "Sleek dark-navy MCE3 HUD windows, crisp slate boxes, and neon-cyan icon tiles.",
+                current == MceUiTheme.AiCodedUi,
+                () => SetUiTheme(MceUiTheme.AiCodedUi),
+                boxStyle, titleStyle, mutedStyle, activeBtnStyle);
+
+            GUILayout.Space(4f);
+
+            DrawThemeOptionCard(
+                "Vanilla KSP UI",
+                "Native KSP HighLogic.Skin window/box colors with KSP charcoal-gray beveled icons & transparent header buttons.",
+                current == MceUiTheme.VanillaKspUi,
+                () => SetUiTheme(MceUiTheme.VanillaKspUi),
+                boxStyle, titleStyle, mutedStyle, activeBtnStyle);
+
+            GUILayout.Space(4f);
+
+            DrawThemeOptionCard(
+                "Malkuths Old Crappy Style UI",
+                "Classic 2014 Unity GUI.skin retro grey windows, chunky borders, and old-school green/yellow icon accents!",
+                current == MceUiTheme.MalkuthOldCrappyUi,
+                () => SetUiTheme(MceUiTheme.MalkuthOldCrappyUi),
+                boxStyle, titleStyle, mutedStyle, activeBtnStyle);
+        }
+
+        private static void DrawThemeOptionCard(
+            string title,
+            string desc,
+            bool isSelected,
+            Action onSelect,
+            GUIStyle boxStyle,
+            GUIStyle titleStyle,
+            GUIStyle mutedStyle,
+            GUIStyle activeBtnStyle)
+        {
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(title, titleStyle);
+                    GUILayout.FlexibleSpace();
+                    GUIStyle btnStyle = isSelected ? activeBtnStyle : GUI.skin.button;
+                    if (GUILayout.Button(isSelected ? "Active" : "Select", btnStyle, GUILayout.Width(90f), GUILayout.Height(24f)))
+                        onSelect?.Invoke();
+                }
+                GUILayout.Space(2f);
+                GUILayout.Label(desc, mutedStyle);
+            }
+        }
+
+        private static void EnsureThemeCache()
+        {
+            MceUiTheme current = CurrentUiTheme;
+            if (current == lastTheme)
+                return;
+
+            lastTheme = current;
+            foreach (Texture2D tex in IconCache.Values)
+            {
+                if (tex != null)
+                    UnityEngine.Object.Destroy(tex);
+            }
+            IconCache.Clear();
+        }
+
+        private static Color BgTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBgTile : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroBgTile : ClassicBgTile);
+        private static Color BorderTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBorderTile : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroBorderTile : ClassicBorderTile);
+        private static Color CyanGlow => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspCyanGlow : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroCyanGlow : ClassicCyanGlow);
+        private static Color GoldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspGoldAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroGoldAccent : ClassicGoldAccent);
+        private static Color EmeraldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspEmeraldAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroEmeraldAccent : ClassicEmeraldAccent);
+        private static Color SlateAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspSlateAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroSlateAccent : ClassicSlateAccent);
 
         internal static Texture2D GetMceEmblem()
         {
@@ -48,6 +164,7 @@ namespace MissionControllerEC
 
         internal static Texture2D GetMissionIcon(string id)
         {
+            EnsureThemeCache();
             string key = string.IsNullOrEmpty(id) ? "Custom" : id;
             Texture2D cached;
             if (IconCache.TryGetValue(key, out cached) && cached != null)
@@ -66,13 +183,50 @@ namespace MissionControllerEC
                 created = BuildSupplyIcon();
             else if (string.Equals(key, "SampleReturn", StringComparison.OrdinalIgnoreCase))
                 created = BuildSampleReturnIcon();
+            else if (string.Equals(key, "ModularMission", StringComparison.OrdinalIgnoreCase))
+                created = BuildModularIcon();
             else if (string.Equals(key, "ContractFilters", StringComparison.OrdinalIgnoreCase))
-                created = BuildFiltersIcon();
+                created = BuildFiltersIcon(false);
             else
-                created = BuildGenericContractIcon();
+                created = BuildGenericContractIcon(false);
 
             IconCache[key] = created;
             return created;
+        }
+
+        internal static Texture2D GetHeaderButtonIcon(string id)
+        {
+            EnsureThemeCache();
+            string key = "hdr_" + (string.IsNullOrEmpty(id) ? "Custom" : id);
+            Texture2D cached;
+            if (IconCache.TryGetValue(key, out cached) && cached != null)
+                return cached;
+
+            bool transparent = CurrentUiTheme == MceUiTheme.VanillaKspUi;
+            Texture2D src = string.Equals(id, "ContractFilters", StringComparison.OrdinalIgnoreCase)
+                ? BuildFiltersIcon(transparent)
+                : BuildGenericContractIcon(transparent);
+            Texture2D scaled = DownscaleTexture(src, 22, 22);
+            UnityEngine.Object.Destroy(src);
+            IconCache[key] = scaled;
+            return scaled;
+        }
+
+        private static Texture2D DownscaleTexture(Texture2D src, int targetW, int targetH)
+        {
+            Texture2D dst = new Texture2D(targetW, targetH, TextureFormat.RGBA32, false);
+            dst.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < targetH; y++)
+            {
+                float v = (y + 0.5f) / targetH;
+                for (int x = 0; x < targetW; x++)
+                {
+                    float u = (x + 0.5f) / targetW;
+                    dst.SetPixel(x, y, src.GetPixelBilinear(u, v));
+                }
+            }
+            dst.Apply();
+            return dst;
         }
 
         internal static Texture2D GetBodyPreviewTexture(CelestialBody body, bool showOrbit, double apoMeters, double incDeg)
@@ -284,18 +438,35 @@ namespace MissionControllerEC
             }
         }
 
-        private static Texture2D CreateIconCanvas(out Color[] pixels)
+        private static Texture2D CreateIconCanvas(out Color[] pixels, bool transparent = false)
         {
             const int s = 40;
             Texture2D tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
             pixels = new Color[s * s];
+            if (transparent)
+                return tex;
+
+            bool kspBevel = CurrentUiTheme == MceUiTheme.VanillaKspUi;
             for (int y = 0; y < s; y++)
             {
+                float grad = kspBevel ? Mathf.Lerp(-0.025f, 0.03f, y / (float)(s - 1)) : 0f;
+                Color fill = new Color(
+                    Mathf.Clamp01(BgTile.r + grad),
+                    Mathf.Clamp01(BgTile.g + grad),
+                    Mathf.Clamp01(BgTile.b + grad),
+                    1f);
+
                 for (int x = 0; x < s; x++)
                 {
-                    bool edge = x == 0 || y == 0 || x == s - 1 || y == s - 1;
-                    pixels[y * s + x] = edge ? BorderTile : BgTile;
+                    if (x == 0 || y == 0 || x == s - 1 || y == s - 1)
+                        pixels[y * s + x] = BorderTile;
+                    else if (kspBevel && (y == s - 2 || x == 1))
+                        pixels[y * s + x] = BevelLight;
+                    else if (kspBevel && (y == 1 || x == s - 2))
+                        pixels[y * s + x] = BevelDark;
+                    else
+                        pixels[y * s + x] = fill;
                 }
             }
             return tex;
@@ -412,17 +583,32 @@ namespace MissionControllerEC
             return tex;
         }
 
-        private static Texture2D BuildFiltersIcon()
+        private static Texture2D BuildFiltersIcon(bool transparent = false)
         {
             const int s = 40;
             Color[] p;
-            Texture2D tex = CreateIconCanvas(out p);
+            Texture2D tex = CreateIconCanvas(out p, transparent);
             DrawRect(p, s, 9, 27, 22, 3, CyanGlow);
             DrawRect(p, s, 9, 19, 22, 3, SlateAccent);
             DrawRect(p, s, 9, 11, 22, 3, GoldAccent);
             DrawDisc(p, s, 24f, 28f, 3.5f, EmeraldAccent);
             DrawDisc(p, s, 14f, 20f, 3.5f, EmeraldAccent);
             DrawDisc(p, s, 27f, 12f, 3.5f, EmeraldAccent);
+            tex.SetPixels(p);
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildModularIcon()
+        {
+            const int s = 40;
+            Color[] p;
+            Texture2D tex = CreateIconCanvas(out p);
+            DrawRect(p, s, 9, 22, 10, 9, SlateAccent);
+            DrawRect(p, s, 21, 22, 10, 9, GoldAccent);
+            DrawRect(p, s, 15, 10, 10, 9, EmeraldAccent);
+            DrawRect(p, s, 19, 25, 2, 3, CyanGlow);
+            DrawRect(p, s, 19, 19, 2, 3, CyanGlow);
             tex.SetPixels(p);
             tex.Apply();
             return tex;
@@ -443,15 +629,15 @@ namespace MissionControllerEC
             return tex;
         }
 
-        private static Texture2D BuildGenericContractIcon()
+        private static Texture2D BuildGenericContractIcon(bool transparent = false)
         {
             const int s = 40;
             Color[] p;
-            Texture2D tex = CreateIconCanvas(out p);
+            Texture2D tex = CreateIconCanvas(out p, transparent);
             DrawRect(p, s, 10, 8, 20, 24, SlateAccent);
-            DrawRect(p, s, 13, 25, 14, 3, CyanGlow);
-            DrawRect(p, s, 13, 19, 14, 2, BgTile);
-            DrawRect(p, s, 13, 14, 10, 2, BgTile);
+            DrawRect(p, s, 13, 25, 14, 3, GoldAccent);
+            DrawRect(p, s, 13, 19, 14, 2, BevelDark);
+            DrawRect(p, s, 13, 14, 10, 2, BevelDark);
             tex.SetPixels(p);
             tex.Apply();
             return tex;

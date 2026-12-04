@@ -1,8 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace MissionControllerEC
 {
+    public enum MceUiTheme
+    {
+        AiCodedUi = 0,
+        VanillaKspUi = 1,
+        MalkuthOldCrappyUi = 2
+    }
     public class MCE_IntergratedSettings : GameParameters.CustomParameterNode
     {
         public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.CAREER; } }
@@ -145,5 +152,77 @@ namespace MissionControllerEC
         public int MCEErrorInclintation = 2;
         [GameParameters.CustomFloatParameterUI("Eccentric Margin Error Contracts", minValue = 0, maxValue = 2)]
         public float MCEErrorEccentric = .5f;
+    }
+
+    // MC3-REVIEW: Dedicated UI Style settings node with 3 mutually-exclusive theme toggles.
+    public class MCE_UIThemeSettings : GameParameters.CustomParameterNode
+    {
+        public override GameParameters.GameMode GameMode { get { return GameParameters.GameMode.ANY; } }
+        public override string Title { get { return "MCE UI Style"; } }
+        public override string Section { get { return "MCE UI Style"; } }
+        public override string DisplaySection { get { return "MCE UI Style"; } }
+        public override int SectionOrder { get { return 1; } }
+        public override bool HasPresets { get { return false; } }
+
+        [GameParameters.CustomParameterUI("AI Coded UI (Default)", toolTip = "Sleek dark-navy MCE3 HUD with neon-cyan accents.")]
+        public bool UseAiCodedUi = true;
+
+        [GameParameters.CustomParameterUI("Vanilla KSP UI", toolTip = "Native KSP HighLogic.Skin window colors with KSP charcoal-gray beveled icons.")]
+        public bool UseVanillaKspUi = false;
+
+        [GameParameters.CustomParameterUI("Malkuths Old Crappy Style UI", toolTip = "Classic 2014 Unity GUI.skin retro grey boxes and old-school green/yellow labels!")]
+        public bool UseMalkuthOldCrappyUi = false;
+
+        private MceUiTheme lastTheme = MceUiTheme.AiCodedUi;
+
+        public override bool Enabled(MemberInfo member, GameParameters parameters)
+        {
+            SyncMutuallyExclusiveToggles();
+            return true;
+        }
+
+        private void SyncMutuallyExclusiveToggles()
+        {
+            if (UseVanillaKspUi && lastTheme != MceUiTheme.VanillaKspUi)
+            {
+                UseAiCodedUi = false;
+                UseMalkuthOldCrappyUi = false;
+                lastTheme = MceUiTheme.VanillaKspUi;
+            }
+            else if (UseMalkuthOldCrappyUi && lastTheme != MceUiTheme.MalkuthOldCrappyUi)
+            {
+                UseAiCodedUi = false;
+                UseVanillaKspUi = false;
+                lastTheme = MceUiTheme.MalkuthOldCrappyUi;
+            }
+            else if (UseAiCodedUi && lastTheme != MceUiTheme.AiCodedUi)
+            {
+                UseVanillaKspUi = false;
+                UseMalkuthOldCrappyUi = false;
+                lastTheme = MceUiTheme.AiCodedUi;
+            }
+            else if (!UseAiCodedUi && !UseVanillaKspUi && !UseMalkuthOldCrappyUi)
+            {
+                UseAiCodedUi = lastTheme == MceUiTheme.AiCodedUi;
+                UseVanillaKspUi = lastTheme == MceUiTheme.VanillaKspUi;
+                UseMalkuthOldCrappyUi = lastTheme == MceUiTheme.MalkuthOldCrappyUi;
+            }
+        }
+
+        internal MceUiTheme GetActiveTheme()
+        {
+            SyncMutuallyExclusiveToggles();
+            if (UseVanillaKspUi) return MceUiTheme.VanillaKspUi;
+            if (UseMalkuthOldCrappyUi) return MceUiTheme.MalkuthOldCrappyUi;
+            return MceUiTheme.AiCodedUi;
+        }
+
+        internal void SetActiveTheme(MceUiTheme theme)
+        {
+            UseAiCodedUi = theme == MceUiTheme.AiCodedUi;
+            UseVanillaKspUi = theme == MceUiTheme.VanillaKspUi;
+            UseMalkuthOldCrappyUi = theme == MceUiTheme.MalkuthOldCrappyUi;
+            lastTheme = theme;
+        }
     }
 }

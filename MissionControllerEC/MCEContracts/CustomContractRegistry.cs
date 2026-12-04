@@ -446,8 +446,10 @@ namespace MissionControllerEC.MCEContracts
                         SaveInfo.ModularCrew,
                         SaveInfo.ModularCrewCount,
                         SaveInfo.ModularPlantFlag,
+                        SaveInfo.ModularReturnHome,
                         SaveInfo.ModularUseDocking,
                         SaveInfo.ModularDockTwoLaunch,
+                        SaveInfo.ModularUseEvaAttach,
                         SaveInfo.ModularTightOrbit,
                         SaveInfo.ModularRushDeadline,
                         1f,
@@ -477,12 +479,20 @@ namespace MissionControllerEC.MCEContracts
                              (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit || SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ||
                               SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe || (body != null && body.isHomeWorld)))
                         invalid = "Plant Flag requires a crewed Landing / Landing + Return on a non-home body.";
+                    else if (SaveInfo.ModularReturnHome &&
+                             (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn || (body != null && body.isHomeWorld)))
+                        invalid = "Return Home is only for non-home Flyby, Orbit, or Landing modes (Landing + Return already includes it).";
                     else if (SaveInfo.ModularUseDocking && !SaveInfo.IsDockingPortUnlocked())
                         invalid = "Unlock a Docking Port in R&D first (Miniaturization).";
                     else if (SaveInfo.ModularUseDocking &&
                              (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ||
                               (!SaveInfo.ModularDockTwoLaunch && string.IsNullOrEmpty(SaveInfo.ModularDockVesselId))))
                         invalid = "Docking requires 2-Launch Rendezvous or a target Station/Base in flight (not available in Flyby mode).";
+                    else if (SaveInfo.ModularUseEvaAttach &&
+                             (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ||
+                              SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe ||
+                              SaveInfo.ModularEvaVesselPersistentId == 0))
+                        invalid = "EVA Attach Part requires a crewed non-Flyby mission and an orbiting target vessel.";
                     else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample &&
                              (SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn || (body != null && body.isHomeWorld)))
                         invalid = "Surface Sample requires Landing + Kerbin Return on a non-home body.";
@@ -522,6 +532,8 @@ namespace MissionControllerEC.MCEContracts
 
                     if (SaveInfo.ModularPlantFlag)
                         lines.Add(string.Format("• Plant a Flag on {0} (Stock)", bodyName));
+                    if (SaveInfo.ModularReturnHome)
+                        lines.Add("• Return Home & recover safely on Kerbin");
                     if (SaveInfo.ModularUseDocking)
                     {
                         if (SaveInfo.ModularDockTwoLaunch)
@@ -529,6 +541,8 @@ namespace MissionControllerEC.MCEContracts
                         else
                             lines.Add(string.Format("• Dock with {0}", SaveInfo.ModularDockVesselName ?? "Target Vessel"));
                     }
+                    if (SaveInfo.ModularUseEvaAttach)
+                        lines.Add(string.Format("• EVA-attach {0} to {1}", SaveInfo.ModularEvaPartName ?? "Part", SaveInfo.ModularEvaVesselName ?? "Target"));
 
                     if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe)
                         lines.Add("• Uncrewed Probe Only (0 crew)");
