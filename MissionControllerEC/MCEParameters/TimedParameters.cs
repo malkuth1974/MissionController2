@@ -28,11 +28,12 @@ namespace MissionControllerEC.MCEParameters
 
             int key = param.GetHashCode();
             float now = Time.unscaledTime;
+            bool warping = TimeWarp.fetch != null && TimeWarp.CurrentRate > 1.0f;
 
             float nextContract;
             if (!NextContractTick.TryGetValue(key, out nextContract) || now >= nextContract)
             {
-                NextContractTick[key] = now + 1.0f;
+                NextContractTick[key] = now + (warping ? 3.0f : 2.0f);
                 GameEvents.Contract.onParameterChange.Fire(param.Root, param);
             }
 
@@ -42,12 +43,12 @@ namespace MissionControllerEC.MCEParameters
             float nextScreen;
             if (!NextScreenTick.TryGetValue(key, out nextScreen) || now >= nextScreen)
             {
-                NextScreenTick[key] = now + 0.5f;
+                NextScreenTick[key] = now + (warping ? 1.5f : 1.0f);
                 string msgText = string.Format("MCE Timer ({0}): {1} left", label, Tools.formatTime(Math.Max(0.0, remainingSeconds)));
                 ScreenMessage prev;
                 if (ActiveMessages.TryGetValue(key, out prev) && prev != null)
                     ScreenMessages.RemoveMessage(prev);
-                ActiveMessages[key] = ScreenMessages.PostScreenMessage(msgText, 1.5f, ScreenMessageStyle.UPPER_CENTER);
+                ActiveMessages[key] = ScreenMessages.PostScreenMessage(msgText, warping ? 2.0f : 1.5f, ScreenMessageStyle.UPPER_CENTER);
             }
         }
 

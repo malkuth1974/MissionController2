@@ -605,11 +605,13 @@ namespace MissionControllerEC.MCEParameters
 
         protected override void OnUpdate()
         {
+            if (this.State == ParameterState.Complete || Root == null || Root.ContractState != Contract.State.Active)
+                return;
+
             if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
             {
                 CheckIfOrbit(FlightGlobals.ActiveVessel);
             }
-            else { }
         }
         protected override void OnLoad(ConfigNode node)
         {         
