@@ -645,6 +645,12 @@ namespace MissionControllerEC.MCEParameters
                         if (HighLogic.LoadedSceneIsFlight && setTime)
                         {
                             contractSetTime();
+                            KACHelper.EnsureStockParameterAlarm(
+                                this,
+                                string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
+                                savedTime + missionTime,
+                                vessel,
+                                forceRefresh: true);
                         }
 
                         if (!KACWrapper.APIReady && !setTime)
@@ -652,12 +658,18 @@ namespace MissionControllerEC.MCEParameters
                             diff = Planetarium.GetUniversalTime() - savedTime;
                             if (diff >= missionTime)
                             {
+                                KACHelper.RemoveStockParameterAlarm(this);
                                 ContractTimerUI.Complete(this, "Orbital Ionization Scan Complete!");
                                 base.SetComplete();
                                 Log.Info("Time Completed");
                             }
                             else
                             {
+                                KACHelper.EnsureStockParameterAlarm(
+                                    this,
+                                    string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
+                                    savedTime + missionTime,
+                                    vessel);
                                 ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, true);
                             }
                         }
@@ -686,12 +698,18 @@ namespace MissionControllerEC.MCEParameters
                 diff = Planetarium.GetUniversalTime() - savedTime;
                 if (diff >= missionTime)
                 {
+                    KACHelper.RemoveStockParameterAlarm(this);
                     ContractTimerUI.Complete(this, "Orbital Ionization Scan Complete!");
                     base.SetComplete();
                     Log.Info("Time Completed");
                 }
                 else
                 {
+                    KACHelper.EnsureStockParameterAlarm(
+                        this,
+                        string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
+                        savedTime + missionTime,
+                        null);
                     ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, false);
                 }
             }
@@ -810,18 +828,30 @@ namespace MissionControllerEC.MCEParameters
                         if (HighLogic.LoadedSceneIsFlight && setTime)
                         {
                             contractSetTime();
+                            KACHelper.EnsureStockParameterAlarm(
+                                this,
+                                string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                                savedTime + missionTime,
+                                vessel,
+                                forceRefresh: true);
                         }
                         if (!setTime)
                         {
                             diff = Planetarium.GetUniversalTime() - savedTime;
                             if (diff >= missionTime)
                             {
+                                KACHelper.RemoveStockParameterAlarm(this);
                                 ContractTimerUI.Complete(this, "Surface Research Scan Complete!");
                                 base.SetComplete();
                                 Log.Info("Time Completed");
                             }
                             else
                             {
+                                KACHelper.EnsureStockParameterAlarm(
+                                    this,
+                                    string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                                    savedTime + missionTime,
+                                    vessel);
                                 ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, true);
                             }
                         }
@@ -841,12 +871,18 @@ namespace MissionControllerEC.MCEParameters
                 diff = Planetarium.GetUniversalTime() - savedTime;
                 if (diff >= missionTime)
                 {
+                    KACHelper.RemoveStockParameterAlarm(this);
                     ContractTimerUI.Complete(this, "Surface Research Scan Complete!");
                     base.SetComplete();
                     Log.Info("Time Completed");
                 }
                 else
                 {
+                    KACHelper.EnsureStockParameterAlarm(
+                        this,
+                        string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                        savedTime + missionTime,
+                        null);
                     ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, false);
                 }
             }

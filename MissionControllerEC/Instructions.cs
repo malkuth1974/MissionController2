@@ -223,6 +223,7 @@ namespace MissionControllerEC
 
         public void onContractLoaded()
         {
+            KACHelper.RequestOrphanSweep();
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
             {
                 ContractFilterManager.ResetForGameLoad();

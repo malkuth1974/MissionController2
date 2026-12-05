@@ -269,6 +269,12 @@ namespace MissionControllerEC.MCEParameters
             {
                 contractSetTime();
                 vesselID = vessel.id.ToString();
+                KACHelper.EnsureStockParameterAlarm(
+                    this,
+                    string.Format("MCE Orbit Hold ({0})", targetBody != null ? targetBody.bodyName : "Target"),
+                    savedTime + missionTime,
+                    vessel,
+                    forceRefresh: true);
             }
             else { }
 
@@ -289,11 +295,17 @@ namespace MissionControllerEC.MCEParameters
                     bool onTargetVessel = HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.id.ToString() == vesselID;
                     if (diff >= missionTime)
                     {
+                        KACHelper.RemoveStockParameterAlarm(this);
                         ContractTimerUI.Complete(this, "Orbit Timer Complete!");
                         base.SetComplete();
                     }
                     else
                     {
+                        KACHelper.EnsureStockParameterAlarm(
+                            this,
+                            string.Format("MCE Orbit Hold ({0})", targetBody != null ? targetBody.bodyName : "Target"),
+                            savedTime + missionTime,
+                            onTargetVessel ? FlightGlobals.ActiveVessel : null);
                         ContractTimerUI.Update(this, targetBody != null ? targetBody.bodyName + " Orbit" : "Orbit", missionTime - diff, onTargetVessel);
                     }
                 }
@@ -430,21 +442,31 @@ namespace MissionControllerEC.MCEParameters
                     bool onTargetVessel = HighLogic.LoadedSceneIsFlight && vessel != null && vessel.id.ToString() == vesselID;
                     if (diff >= missionTime)
                     {
+                        KACHelper.RemoveStockParameterAlarm(this);
                         ContractTimerUI.Complete(this, "Surface Timer Complete!");
                         base.SetComplete();
                     }
                     else
                     {
+                        KACHelper.EnsureStockParameterAlarm(
+                            this,
+                            string.Format("MCE Surface Stay ({0})", targetBody != null ? targetBody.bodyName : "Target"),
+                            savedTime + missionTime,
+                            onTargetVessel ? vessel : null);
                         ContractTimerUI.Update(this, targetBody != null ? targetBody.bodyName + " Surface" : "Surface", missionTime - diff, onTargetVessel);
                     }
                 }
-                else if (hasToBeNewVessel && setTime)
+                else if (setTime && HighLogic.LoadedSceneIsFlight && vessel != null && (!hasToBeNewVessel || vessel.launchTime > this.Root.DateAccepted))
                 {
-                    if (HighLogic.LoadedSceneIsFlight && vessel != null && vessel.launchTime > this.Root.DateAccepted)
-                    {
-                        contractSetTime();
-                        vesselID = vessel.id.ToString();
-                    }
+                    // MC3-REVIEW: (Lesson Learned / Dev Find) Support both new-vessel and existing-vessel surface stay timers, and register Stock Alarm fallback.
+                    contractSetTime();
+                    vesselID = vessel.id.ToString();
+                    KACHelper.EnsureStockParameterAlarm(
+                        this,
+                        string.Format("MCE Surface Stay ({0})", targetBody != null ? targetBody.bodyName : "Target"),
+                        savedTime + missionTime,
+                        vessel,
+                        forceRefresh: true);
                 }
             }
             else
@@ -632,6 +654,15 @@ namespace MissionControllerEC.MCEParameters
                 {
                     ScreenMessages.PostScreenMessage("Vessel docked, time started");
                     contractSetTime();
+                    string dockLabel = !string.IsNullOrEmpty(vesselName) && vesselName != "none" && vesselName != "None"
+                        ? vesselName
+                        : (targetBody != null ? targetBody.bodyName : "Station");
+                    KACHelper.EnsureStockParameterAlarm(
+                        this,
+                        string.Format("MCE Docked Stay ({0})", dockLabel),
+                        savedTime + missionTime,
+                        FlightGlobals.ActiveVessel,
+                        forceRefresh: true);
                 }
                 else
                 {
@@ -657,11 +688,20 @@ namespace MissionControllerEC.MCEParameters
                         (FlightGlobals.ActiveVessel.id.ToString() == vesselID || FlightGlobals.ActiveVessel.vesselName == vesselName);
                     if (diff >= missionTime)
                     {
+                        KACHelper.RemoveStockParameterAlarm(this);
                         ContractTimerUI.Complete(this, "Docking Stay Complete!");
                         base.SetComplete();
                     }
                     else
                     {
+                        string dockLabel = !string.IsNullOrEmpty(vesselName) && vesselName != "none" && vesselName != "None"
+                            ? vesselName
+                            : (targetBody != null ? targetBody.bodyName : "Station");
+                        KACHelper.EnsureStockParameterAlarm(
+                            this,
+                            string.Format("MCE Docked Stay ({0})", dockLabel),
+                            savedTime + missionTime,
+                            onTargetVessel ? FlightGlobals.ActiveVessel : null);
                         ContractTimerUI.Update(this, !string.IsNullOrEmpty(vesselName) ? vesselName : "Docked Stay", missionTime - diff, onTargetVessel);
                     }
                 }

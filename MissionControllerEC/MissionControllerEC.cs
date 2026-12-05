@@ -160,6 +160,7 @@ namespace MissionControllerEC
                 //MCE KACWrapper Loaded
                 Debug.Log(KACWrapper.KAC.Alarms.Count);
             }
+            KACHelper.OnSceneStart();
 
             RevertWindow.ApplyPendingChargeIfNeeded();
             if (HighLogic.LoadedSceneIsFlight)
@@ -177,6 +178,7 @@ namespace MissionControllerEC
             versionCode = assemblyName.Version.Major.ToString() + assemblyName.Version.Minor.ToString();
             loadFiles();
             GameEvents.Contract.onContractsLoaded.Add(this.onContractLoaded);
+            GameEvents.Contract.onAccepted.Add(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onCompleted.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onCancelled.Add(this.OnContractFilterRefresh);
@@ -202,6 +204,7 @@ namespace MissionControllerEC
             if (!isSceneController)
                 return;
 
+            KACHelper.FlushPendingStockAlarms();
             MCEParameters.ContractTimerUI.TickNonFlightTimers();
         }
 
@@ -211,9 +214,15 @@ namespace MissionControllerEC
             ContractFilterManager.ApplyFilters();
         }
 
-        // MC3-REVIEW: Re-apply contract filters when a contract leaves the board so disabled types stop generating immediately.
+        private void OnContractAccepted(Contracts.Contract contract)
+        {
+            KACHelper.CreateStockContractDeadlineAlarm(contract);
+        }
+
+        // MC3-REVIEW: Re-apply contract filters and clean up any Stock Alarm Clock reminders when a contract leaves the board.
         private void OnContractFilterRefresh(Contracts.Contract contract)
         {
+            KACHelper.RemoveStockContractAlarms(contract);
             ContractFilterManager.ApplyFilters();
         }
 
@@ -388,7 +397,9 @@ namespace MissionControllerEC
                 return;
 
             Log.Info("MissionControllerEC.OnDestroy");
+            KACHelper.OnSceneSwitch();
             GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
+            GameEvents.Contract.onAccepted.Remove(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onCompleted.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onCancelled.Remove(this.OnContractFilterRefresh);
