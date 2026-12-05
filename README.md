@@ -1,3 +1,5 @@
+[![Available on CKAN](https://shields.io)](https://github.com/KSP-CKAN/CKAN)
+
 ![Mission Controller 3 Banner](docs/images/mce3_banner.jpg)
 
 # Mission Controller 2 / 3 (`MissionControllerEC`)
