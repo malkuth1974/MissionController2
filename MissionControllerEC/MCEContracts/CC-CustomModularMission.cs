@@ -33,6 +33,8 @@ namespace MissionControllerEC.MCEContracts
 
         private SaveInfo.ModularCrewMode crewMode = SaveInfo.ModularCrewMode.Any;
         private int crewCount = 1;
+        private bool useTourists = false;
+        private int touristCount = 1;
 
         private bool repairBonus = false;
         private bool plantFlag = false;
@@ -96,6 +98,14 @@ namespace MissionControllerEC.MCEContracts
             scienceSeconds = SaveInfo.ModularScienceSeconds;
             crewMode = SaveInfo.ModularCrew;
             crewCount = SaveInfo.ModularCrewCount;
+            useTourists = SaveInfo.ModularUseTourists;
+            touristCount = SaveInfo.ModularTouristCount;
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            {
+                crewMode = SaveInfo.ModularCrewMode.Any;
+                useTourists = true;
+                touristCount = crewCount;
+            }
             repairBonus = SaveInfo.ModularRepairBonus;
             plantFlag = SaveInfo.ModularPlantFlag;
             returnHome = SaveInfo.ModularReturnHome;
@@ -126,19 +136,30 @@ namespace MissionControllerEC.MCEContracts
             }
             else if (missionMode == SaveInfo.ModularMissionMode.Orbit)
             {
-                ContractParameter orbitGoal = AddParameter(new InOrbitGoal(targetBody), null);
-                orbitGoal.SetFunds(3500f * payMult, targetBody);
-                orbitGoal.SetReputation(2f, targetBody);
-
-                if (tightOrbit || useSatSpec)
+                // Bug Fix & Lesson:
+                // 1) Stock SpecificOrbitParameter is what draws the glowing Map View orbit ring (and feeds TimeCountdownOrbits).
+                //    Custom SatPeAOrbitGoal/SatApAOrbitGoal/Inclination do NOT draw a Map View ring.
+                // 2) When useEvaAttach is active, intercepting/phasing to the target vessel throws off ApA/PeA/Inc, so we use
+                //    InOrbitGoal (locked on completion) instead of SpecificOrbitParameter; ConstructionParameter enforces rendezvous.
+                if (useEvaAttach)
                 {
-                    double tol = tightOrbit ? 0.03 : 0.12;
-                    double minAlt = Math.Max(1000.0, altMeters * (1.0 - tol));
-                    double maxAlt = altMeters * (1.0 + tol);
-                    AddParameter(new SatPeAOrbitGoal(targetBody, minAlt, "Modular"), null);
-                    AddParameter(new SatApAOrbitGoal(targetBody, maxAlt, "Modular"), null);
-                    if (incDeg > 0.5 || tightOrbit)
-                        AddParameter(new Inclination(targetBody, incDeg), null);
+                    ContractParameter orbitGoal = AddParameter(new InOrbitGoal(targetBody), null);
+                    orbitGoal.DisableOnStateChange = true;
+                    orbitGoal.SetFunds(3500f * payMult, targetBody);
+                    orbitGoal.SetReputation(2f, targetBody);
+                }
+                else
+                {
+                    double semiMajorAxis = targetBody.Radius + Math.Max(1000.0, altMeters);
+                    double lan = Math.Abs(incDeg) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
+                    FinePrint.Utilities.OrbitType orbitType = Math.Abs(incDeg) >= 75.0
+                        ? FinePrint.Utilities.OrbitType.POLAR
+                        : (Math.Abs(incDeg) <= 5.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
+                    double deviationWindow = tightOrbit ? 3.0 : (useSatSpec ? 5.0 : 10.0);
+                    ContractParameter specOrbit = AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
+                        orbitType, incDeg, 0.0, semiMajorAxis, lan, 0.0, 0.0, 0.0, targetBody, deviationWindow), null);
+                    specOrbit.SetFunds(3500f * payMult, targetBody);
+                    specOrbit.SetReputation(2f, targetBody);
                 }
             }
             else
@@ -208,37 +229,45 @@ namespace MissionControllerEC.MCEContracts
             {
                 AddParameter(new GetCrewCount(0), null);
             }
-            else if (crewMode == SaveInfo.ModularCrewMode.Crewed)
+            else
             {
-                AddParameter(new GetCrewCount(crewCount), null);
-                AddParameter(new KerbalDeaths(0), null);
-            }
-            else if (crewMode == SaveInfo.ModularCrewMode.Tourists)
-            {
-                if (SaveInfo.TourisNames.Count == 0)
-                    Tools.CivilianName();
-
-                FlightLog.EntryType destType = missionMode == SaveInfo.ModularMissionMode.Flyby
-                    ? FlightLog.EntryType.Flyby
-                    : (missionMode == SaveInfo.ModularMissionMode.Orbit
-                        ? FlightLog.EntryType.Orbit
-                        : FlightLog.EntryType.Land);
-
-                int added = 0;
-                foreach (string touristName in SaveInfo.TourisNames)
+                // When both Crewed and Tourists are selected, require crewCount + touristCount total seats so
+                // tourists alone cannot satisfy the crew requirement.
+                if (crewMode == SaveInfo.ModularCrewMode.Crewed)
                 {
-                    if (added >= crewCount)
-                        break;
-
-                    KerbalTourParameter tour = new KerbalTourParameter(touristName, ProtoCrewMember.Gender.Male);
-                    AddParameter(tour);
-                    tour.AddParameter(new KerbalDestinationParameter(targetBody, destType, touristName));
-                    if (homeBody != null && (missionMode == SaveInfo.ModularMissionMode.Orbit || missionMode == SaveInfo.ModularMissionMode.Flyby || !targetBody.Equals(homeBody)))
-                        tour.AddParameter(new LandOnBody(homeBody));
-                    tour.SetFunds(9500f * payMult, targetBody);
-                    added++;
+                    int minTotalCrew = useTourists ? (crewCount + touristCount) : crewCount;
+                    AddParameter(new GetCrewCount(minTotalCrew), null);
                 }
-                AddParameter(new KerbalDeaths(0), null);
+
+                if (useTourists)
+                {
+                    if (SaveInfo.TourisNames.Count == 0)
+                        Tools.CivilianName();
+
+                    FlightLog.EntryType destType = missionMode == SaveInfo.ModularMissionMode.Flyby
+                        ? FlightLog.EntryType.Flyby
+                        : (missionMode == SaveInfo.ModularMissionMode.Orbit
+                            ? FlightLog.EntryType.Orbit
+                            : FlightLog.EntryType.Land);
+
+                    int added = 0;
+                    foreach (string touristName in SaveInfo.TourisNames)
+                    {
+                        if (added >= touristCount)
+                            break;
+
+                        KerbalTourParameter tour = new KerbalTourParameter(touristName, ProtoCrewMember.Gender.Male);
+                        AddParameter(tour);
+                        tour.AddParameter(new KerbalDestinationParameter(targetBody, destType, touristName));
+                        if (homeBody != null && (missionMode == SaveInfo.ModularMissionMode.Orbit || missionMode == SaveInfo.ModularMissionMode.Flyby || !targetBody.Equals(homeBody)))
+                            tour.AddParameter(new LandOnBody(homeBody));
+                        tour.SetFunds(9500f * payMult, targetBody);
+                        added++;
+                    }
+                }
+
+                if (crewMode == SaveInfo.ModularCrewMode.Crewed || useTourists)
+                    AddParameter(new KerbalDeaths(0), null);
             }
 
             if (plantFlag)
@@ -294,6 +323,7 @@ namespace MissionControllerEC.MCEContracts
             // 3. Base Rewards & Challenge Modifiers
             ComputeBaseEconomy(
                 targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
+                useTourists, touristCount,
                 plantFlag, returnHome, useDocking, dockTwoLaunch, useEvaAttach, tightOrbit, rushDeadline, payMult,
                 out double adv, out double comp, out double fail, out float sci, out float minRep, out float maxRep);
 
@@ -321,6 +351,8 @@ namespace MissionControllerEC.MCEContracts
             SaveInfo.ModularScienceType sciType,
             SaveInfo.ModularCrewMode crew,
             int crewCnt,
+            bool isTourists,
+            int touristCnt,
             bool isPlantFlag,
             bool isReturnHome,
             bool isDocking,
@@ -355,8 +387,8 @@ namespace MissionControllerEC.MCEContracts
             else if (sciType == SaveInfo.ModularScienceType.StockScience) { baseComp += 7500.0; baseSci += 3f; }
 
             if (crew == SaveInfo.ModularCrewMode.Crewed) { baseComp += 6000.0 * crewCnt; baseRep += 2f * crewCnt; }
-            else if (crew == SaveInfo.ModularCrewMode.Tourists) { baseComp += 9000.0 * crewCnt; baseRep += 3f * crewCnt; }
             else if (crew == SaveInfo.ModularCrewMode.UncrewedProbe) { baseComp += 3500.0; }
+            if (isTourists) { baseComp += 9000.0 * touristCnt; baseRep += 3f * touristCnt; }
 
             double modMult = 1.0;
             float repMult = 1.0f;
@@ -394,8 +426,10 @@ namespace MissionControllerEC.MCEContracts
             if (!overCapacityBonus || overCapacityAwarded)
                 return;
 
-            int requiredSeats = (crewMode == SaveInfo.ModularCrewMode.Crewed || crewMode == SaveInfo.ModularCrewMode.Tourists)
-                ? crewCount : 1;
+            int requiredSeats = (crewMode == SaveInfo.ModularCrewMode.Crewed ? crewCount : 0)
+                + (useTourists ? touristCount : 0);
+            if (requiredSeats <= 0)
+                requiredSeats = 1;
 
             Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
             if (v == null)
@@ -436,30 +470,30 @@ namespace MissionControllerEC.MCEContracts
 
         protected override void OnCustomAccepted()
         {
-            Debug.Log("[MCE Modular] Accepted '" + contractTitle + "' (crewMode=" + crewMode + ", count=" + crewCount + ").");
-            if (crewMode == SaveInfo.ModularCrewMode.Tourists && crewCount > 0)
+            Debug.Log("[MCE Modular] Accepted '" + contractTitle + "' (crewMode=" + crewMode + ", count=" + crewCount + ", useTourists=" + useTourists + ", touristCount=" + touristCount + ").");
+            if (useTourists && touristCount > 0)
             {
                 if (SaveInfo.TourisNames.Count == 0)
                     Tools.CivilianName();
-                Tools.SpawnCivilianKerbMCE(crewCount);
+                Tools.SpawnCivilianKerbMCE(touristCount);
             }
         }
 
         protected override void OnCancelled()
         {
-            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            if (useTourists)
                 Tools.CivilianGoHome();
         }
 
         protected override void OnFailed()
         {
-            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            if (useTourists)
                 Tools.CivilianGoHome();
         }
 
         protected override void OnOfferExpired()
         {
-            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            if (useTourists)
                 Tools.CivilianGoHome();
         }
 
@@ -521,6 +555,14 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref crewInt, 0, crewInt, "crewMode");
             crewMode = (SaveInfo.ModularCrewMode)Math.Max(0, Math.Min(3, crewInt));
             Tools.ContractLoadCheck(node, ref crewCount, 1, crewCount, "crewCount");
+            Tools.ContractLoadCheck(node, ref useTourists, false, useTourists, "useTourists");
+            Tools.ContractLoadCheck(node, ref touristCount, 1, touristCount, "touristCount");
+            if (crewMode == SaveInfo.ModularCrewMode.Tourists)
+            {
+                crewMode = SaveInfo.ModularCrewMode.Any;
+                useTourists = true;
+                touristCount = crewCount;
+            }
 
             Tools.ContractLoadCheck(node, ref repairBonus, false, repairBonus, "repairBonus");
             Tools.ContractLoadCheck(node, ref plantFlag, false, plantFlag, "plantFlag");
@@ -564,6 +606,8 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("scienceSeconds", scienceSeconds);
             node.AddValue("crewMode", (int)crewMode);
             node.AddValue("crewCount", crewCount);
+            node.AddValue("useTourists", useTourists);
+            node.AddValue("touristCount", touristCount);
             node.AddValue("repairBonus", repairBonus);
             node.AddValue("plantFlag", plantFlag);
             node.AddValue("returnHome", returnHome);
@@ -646,6 +690,8 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("scienceSeconds", SaveInfo.ModularScienceSeconds);
             node.AddValue("crewMode", (int)SaveInfo.ModularCrew);
             node.AddValue("crewCount", SaveInfo.ModularCrewCount);
+            node.AddValue("useTourists", SaveInfo.ModularUseTourists);
+            node.AddValue("touristCount", SaveInfo.ModularTouristCount);
             node.AddValue("repairBonus", SaveInfo.ModularRepairBonus);
             node.AddValue("plantFlag", SaveInfo.ModularPlantFlag);
             node.AddValue("returnHome", SaveInfo.ModularReturnHome);
@@ -694,6 +740,11 @@ namespace MissionControllerEC.MCEContracts
             if (double.TryParse(n.GetValue("scienceSeconds"), out double ss)) SaveInfo.ModularScienceSeconds = ss;
             if (int.TryParse(n.GetValue("crewMode"), out int cm)) SaveInfo.ModularCrew = (SaveInfo.ModularCrewMode)Math.Max(0, Math.Min(3, cm));
             if (int.TryParse(n.GetValue("crewCount"), out int cc)) SaveInfo.ModularCrewCount = cc;
+            if (bool.TryParse(n.GetValue("useTourists"), out bool ut)) SaveInfo.ModularUseTourists = ut;
+            else SaveInfo.ModularUseTourists = SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists;
+            if (int.TryParse(n.GetValue("touristCount"), out int tc)) SaveInfo.ModularTouristCount = tc;
+            else if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists) SaveInfo.ModularTouristCount = SaveInfo.ModularCrewCount;
+            if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists) SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
             if (bool.TryParse(n.GetValue("repairBonus"), out bool rb)) SaveInfo.ModularRepairBonus = rb;
             if (bool.TryParse(n.GetValue("plantFlag"), out bool pf)) SaveInfo.ModularPlantFlag = pf;
             if (bool.TryParse(n.GetValue("returnHome"), out bool rh)) SaveInfo.ModularReturnHome = rh;

@@ -445,6 +445,8 @@ namespace MissionControllerEC.MCEContracts
                         SaveInfo.ModularScience,
                         SaveInfo.ModularCrew,
                         SaveInfo.ModularCrewCount,
+                        SaveInfo.ModularUseTourists,
+                        SaveInfo.ModularTouristCount,
                         SaveInfo.ModularPlantFlag,
                         SaveInfo.ModularReturnHome,
                         SaveInfo.ModularUseDocking,
@@ -548,8 +550,8 @@ namespace MissionControllerEC.MCEContracts
                         lines.Add("• Uncrewed Probe Only (0 crew)");
                     else if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed)
                         lines.Add(string.Format("• Crewed Mission ({0} Kerbal{1})", SaveInfo.ModularCrewCount, SaveInfo.ModularCrewCount == 1 ? "" : "s"));
-                    else if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists)
-                        lines.Add(string.Format("• Carry {0} VIP Tourist{1}", SaveInfo.ModularCrewCount, SaveInfo.ModularCrewCount == 1 ? "" : "s"));
+                    if (SaveInfo.ModularUseTourists)
+                        lines.Add(string.Format("• Carry {0} VIP Tourist{1}", SaveInfo.ModularTouristCount, SaveInfo.ModularTouristCount == 1 ? "" : "s"));
 
                     if (SaveInfo.ModularRepairBonus)
                         lines.Add("• Optional: Include Repair Panel (+bonus)");

@@ -103,6 +103,7 @@ namespace MissionControllerEC
         public double TotalChuteCapacityTons;
 
         public bool HasProbeCore;
+        public int CrewSeatCount;
         public int LandingLegCount;
         public int TotalEngineCount;
         public bool HasFuelTank;
@@ -512,12 +513,70 @@ namespace MissionControllerEC
             }
         }
 
+        // Bug Fix & Lesson: Found that StageRecovery previously skipped crewed vessels and relied on Vessel.GetCrewCount(),
+        // which only works when loaded == true. Unloaded crewed pods/cockpits could be misread as uncrewed or silently
+        // deleted by KSP without warning. Checking protoPartSnapshots when unloaded fixes detection reliably.
+        internal static int GetSafeVesselCrewCount(Vessel v)
+        {
+            if (v == null)
+                return 0;
+            if (v.loaded)
+                return v.GetCrewCount();
+            int count = 0;
+            if (v.protoVessel?.protoPartSnapshots != null)
+            {
+                for (int i = 0; i < v.protoVessel.protoPartSnapshots.Count; i++)
+                {
+                    ProtoPartSnapshot pps = v.protoVessel.protoPartSnapshots[i];
+                    if (pps?.protoModuleCrew != null)
+                        count += pps.protoModuleCrew.Count;
+                }
+            }
+            return count;
+        }
+
+        private static bool HasAnyParachute(Vessel v)
+        {
+            if (v == null || !v.loaded || v.Parts == null)
+                return false;
+            for (int i = 0; i < v.Parts.Count; i++)
+            {
+                Part p = v.Parts[i];
+                if (p != null && p.FindModuleImplementing<ModuleParachute>() != null)
+                    return true;
+            }
+            return false;
+        }
+
         // Fired when a new vessel/debris piece splits off in Flight: if it spawns within 150 m of a recent
         // explosion, mark it exploded too so bare fragments from a crash aren't evaluated for recovery.
+        // Also warns immediately if a decoupled vessel has Kerbals aboard without parachutes.
         internal static void OnVesselCreated(Vessel vessel)
         {
-            if (!HighLogic.LoadedSceneIsFlight || vessel == null || vessel == FlightGlobals.ActiveVessel || vessel.GetCrewCount() > 0)
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null || vessel == FlightGlobals.ActiveVessel)
                 return;
+
+            int crewCount = GetSafeVesselCrewCount(vessel);
+            if (crewCount > 0)
+            {
+                if (!HasAnyParachute(vessel))
+                {
+                    string warn = string.Format(
+                        "WARNING: '{0}' decoupled with {1} Kerbal(s) aboard and NO parachutes!",
+                        vessel.vesselName, crewCount);
+                    Debug.LogWarning("[MCE StageRecovery] " + warn);
+                    ScreenMessages.PostScreenMessage(warn, 10f, ScreenMessageStyle.UPPER_CENTER);
+                }
+                else
+                {
+                    string notice = string.Format(
+                        "Notice: '{0}' decoupled with {1} Kerbal(s) aboard (parachutes detected).",
+                        vessel.vesselName, crewCount);
+                    Debug.Log("[MCE StageRecovery] " + notice);
+                    ScreenMessages.PostScreenMessage(notice, 6f, ScreenMessageStyle.UPPER_CENTER);
+                }
+                return;
+            }
 
             SessionCreatedVesselIds.Add(vessel.id);
 
@@ -1185,6 +1244,8 @@ namespace MissionControllerEC
                 if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
                     snap.HasProbeCore = true;
 
+                snap.CrewSeatCount += Math.Max(0, p.CrewCapacity);
+
                 if (p.Modules != null && p.Modules.Contains("ModuleAblator"))
                     snap.HasPhysicalHeatShield = true;
 
@@ -1299,9 +1360,10 @@ namespace MissionControllerEC
             if (IgnoredVesselIds.Contains(vessel.id) || !ProcessedVesselIds.Add(vessel.id))
                 return;
 
-            if (vessel.loaded || vessel.GetCrewCount() > 0)
+            int crewCount = GetSafeVesselCrewCount(vessel);
+            if (vessel.loaded)
             {
-                Debug.Log("[MCE StageRecovery] Skipped (loaded=" + vessel.loaded + ", crew=" + vessel.GetCrewCount() + "): " + vessel.vesselName);
+                Debug.Log("[MCE StageRecovery] Skipped (loaded=True, crew=" + crewCount + "): " + vessel.vesselName);
                 return;
             }
 
@@ -1323,7 +1385,84 @@ namespace MissionControllerEC
                 return;
             }
 
+            // Bug Fix & Lesson: Previously, unloaded crewed vessels were skipped here, letting KSP silently kill Kerbals
+            // left in decoupled pods/cockpits. Evaluating survival odds and returning crew to RosterStatus.Available
+            // (or alerting on loss) keeps decoupled crew safe when recoverable and informs the player when not.
+            if (crewCount > 0)
+            {
+                HandleCrewedVesselDestroy(vessel, crewCount, settings);
+                return;
+            }
+
             EvaluateAndApplyRecovery(vessel, settings);
+        }
+
+        private static void HandleCrewedVesselDestroy(Vessel vessel, int crewCount, MCE_IntergratedSettings3 settings)
+        {
+            StageSnapshot snap = BuildFlightSnapshot(vessel);
+            StageRecoveryProgression prog = GetProgressionStatus();
+            double gravity = Math.Max(0.1, vessel.mainBody.GeeASL * KerbinSurfaceGravity);
+            StageRecoveryAssessment eval = (snap != null && snap.PartCount > 0)
+                ? AnalyzeSnapshot(snap, prog, gravity)
+                : null;
+
+            bool survived = false;
+            if (eval != null && eval.SelectedMethod != RecoveryMethod.None)
+            {
+                double roll = SaveInfo.rnd.NextDouble() * 100.0;
+                survived = roll < eval.ActiveReliabilityPct;
+            }
+
+            if (survived)
+            {
+                List<string> crewNames = new List<string>();
+                if (vessel.protoVessel?.protoPartSnapshots != null)
+                {
+                    for (int i = 0; i < vessel.protoVessel.protoPartSnapshots.Count; i++)
+                    {
+                        ProtoPartSnapshot pps = vessel.protoVessel.protoPartSnapshots[i];
+                        if (pps?.protoModuleCrew == null || pps.protoModuleCrew.Count == 0)
+                            continue;
+                        for (int c = 0; c < pps.protoModuleCrew.Count; c++)
+                        {
+                            ProtoCrewMember pcm = pps.protoModuleCrew[c];
+                            if (pcm == null) continue;
+                            pcm.rosterStatus = ProtoCrewMember.RosterStatus.Available;
+                            crewNames.Add(pcm.name);
+                        }
+                        pps.protoModuleCrew.Clear();
+                    }
+                }
+
+                bool isCareer = HighLogic.CurrentGame.Mode == Game.Modes.CAREER && Funding.Instance != null;
+                double netDelta = eval.EstimatedNetRecovery;
+                if (isCareer && netDelta > 0)
+                    Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+
+                RecordHistory(eval, vessel.launchTime, true, isCareer ? netDelta : 0.0, false);
+                SendRecoveryMail(eval, true, isCareer ? netDelta : 0.0, false);
+
+                string msg = string.Format(
+                    "Emergency Crew Recovery ({0}): {1} Kerbal(s) from '{2}' survived! (+${3:N0})",
+                    eval.MethodLabel, crewCount, vessel.vesselName, isCareer ? netDelta : 0.0);
+                Debug.Log("[MCE StageRecovery] " + msg + " [" + string.Join(", ", crewNames.ToArray()) + "]");
+                ScreenMessages.PostScreenMessage(msg, 8f, ScreenMessageStyle.UPPER_CENTER);
+            }
+            else
+            {
+                string reason = eval != null ? eval.StatusReason : "No parachutes or recovery capability.";
+                string msg = string.Format(
+                    "CREW LOST: '{0}' was destroyed in {1} atmosphere with {2} Kerbal(s) aboard ({3})",
+                    vessel.vesselName, vessel.mainBody.bodyName, crewCount, reason);
+                Debug.LogWarning("[MCE StageRecovery] " + msg);
+                ScreenMessages.PostScreenMessage(msg, 10f, ScreenMessageStyle.UPPER_CENTER);
+
+                if (eval != null)
+                {
+                    RecordHistory(eval, vessel.launchTime, false, 0.0, eval.SelectedMethod == RecoveryMethod.None);
+                    SendRecoveryMail(eval, false, 0.0, eval.SelectedMethod == RecoveryMethod.None);
+                }
+            }
         }
 
         // MC3-REVIEW: Process unrecovered suborbital/reentry stages on Kerbin when leaving Flight for Space Center/Tracking Station
@@ -1348,7 +1487,7 @@ namespace MissionControllerEC
             for (int i = 0; i < candidates.Count; i++)
             {
                 Vessel v = candidates[i];
-                if (v == null || v == FlightGlobals.ActiveVessel || v.GetCrewCount() > 0)
+                if (v == null || v == FlightGlobals.ActiveVessel || GetSafeVesselCrewCount(v) > 0)
                     continue;
 
                 // MC3-REVIEW: Only recover suborbital stages separated during THIS flight session,
@@ -1604,7 +1743,7 @@ namespace MissionControllerEC
             if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER && HighLogic.CurrentGame.Mode != Game.Modes.SCIENCE_SANDBOX)
                 return;
 
-            if (vessel == FlightGlobals.ActiveVessel || vessel.loaded || vessel.GetCrewCount() > 0)
+            if (vessel == FlightGlobals.ActiveVessel || vessel.loaded || GetSafeVesselCrewCount(vessel) > 0)
                 return;
 
             if (IgnoredVesselIds.Contains(vessel.id) || ProcessedVesselIds.Contains(vessel.id))

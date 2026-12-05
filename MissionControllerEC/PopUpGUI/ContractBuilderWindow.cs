@@ -40,6 +40,8 @@ namespace MissionControllerEC
             public uint PersistentId;
             public string Name;
             public CelestialBody Body;
+            public double OrbitAltMeters;
+            public double InclinationDeg;
         }
 
         private const float WindowWidth = 840f;
@@ -230,11 +232,19 @@ namespace MissionControllerEC
                         (v.vesselType == VesselType.Probe || v.vesselType == VesselType.Relay ||
                          v.vesselType == VesselType.Station || v.vesselType == VesselType.Ship))
                     {
+                        double orbAlt = v.orbit != null
+                            ? Math.Max(10000.0, Math.Round((v.orbit.ApA + v.orbit.PeA) * 0.5))
+                            : 120000.0;
+                        double orbInc = v.orbit != null
+                            ? Math.Round(Math.Min(90.0, Math.Abs(v.orbit.inclination)))
+                            : 0.0;
                         orbitingTargets.Add(new OrbitingVesselTarget
                         {
                             PersistentId = v.persistentId,
                             Name = cleanName,
-                            Body = v.mainBody
+                            Body = v.mainBody,
+                            OrbitAltMeters = orbAlt,
+                            InclinationDeg = orbInc
                         });
                     }
                 }
@@ -1582,38 +1592,83 @@ namespace MissionControllerEC
                     }
                 }
 
-                // Objective D: Crew / Probe (Mutually Exclusive)
+                // Objective D: Crew / Probe & Tourists (Crewed and Tourists can be toggled independently or combined; clicking an active button unselects just that type)
+                // Note: Found it limiting that only one crew/passenger type could be picked; future expansion could include specific crew roles (Scientists, Engineers, Pilots).
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("Crew:", mutedLabelStyle, GUILayout.Width(65f));
-                    bool crewActive = SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.Any;
-                    if (GUILayout.Button("Any", !crewActive ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
+                    bool isUncrewed = SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe;
+                    bool isCrewed = SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed;
+                    bool isTourists = SaveInfo.ModularUseTourists;
+                    bool anyCrewActive = isUncrewed || isCrewed || isTourists;
 
-                    GUI.enabled = crewActive || objCount < 4;
-                    if (GUILayout.Button("Uncrewed", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe ? activeToggleBtnStyle : GUI.skin.button))
+                    if (GUILayout.Button("Any", !anyCrewActive ? activeToggleBtnStyle : GUI.skin.button))
                     {
-                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.UncrewedProbe;
-                        SaveInfo.ModularPlantFlag = false;
+                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
+                        SaveInfo.ModularUseTourists = false;
                     }
-                    if (GUILayout.Button("Crewed", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Crewed;
-                    if (GUILayout.Button("Tourists", SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Tourists;
+
+                    GUI.enabled = isUncrewed || (!isCrewed && !isTourists && objCount < 4) || ((isCrewed || isTourists) && objCount <= 4);
+                    if (GUILayout.Button("Uncrewed", isUncrewed ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        if (isUncrewed)
+                            SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
+                        else
+                        {
+                            SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.UncrewedProbe;
+                            SaveInfo.ModularUseTourists = false;
+                            SaveInfo.ModularPlantFlag = false;
+                        }
+                    }
+
+                    GUI.enabled = isCrewed || objCount < 4 || isUncrewed;
+                    if (GUILayout.Button("Crewed", isCrewed ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SaveInfo.ModularCrew = isCrewed
+                            ? SaveInfo.ModularCrewMode.Any
+                            : SaveInfo.ModularCrewMode.Crewed;
+                    }
+
+                    GUI.enabled = isTourists || objCount < 4 || isUncrewed;
+                    if (GUILayout.Button("Tourists", isTourists ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        if (isTourists)
+                            SaveInfo.ModularUseTourists = false;
+                        else
+                        {
+                            if (isUncrewed)
+                                SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
+                            SaveInfo.ModularUseTourists = true;
+                        }
+                    }
                     GUI.enabled = true;
                 }
-                if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed || SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Tourists)
+                if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed)
                 {
                     using (new GUILayout.HorizontalScope())
                     {
                         GUILayout.Space(20f);
-                        GUILayout.Label("Count:", smallMutedStyle, GUILayout.Width(55f));
+                        GUILayout.Label("Crew Count:", smallMutedStyle, GUILayout.Width(90f));
                         if (GUILayout.Button("-", GUILayout.Width(32f)))
                             SaveInfo.ModularCrewCount = Math.Max(1, SaveInfo.ModularCrewCount - 1);
                         GUILayout.Label(SaveInfo.ModularCrewCount.ToString(), valueLabelStyle, GUILayout.Width(28f));
                         if (GUILayout.Button("+", GUILayout.Width(32f)))
                             SaveInfo.ModularCrewCount = Math.Min(6, SaveInfo.ModularCrewCount + 1);
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+                if (SaveInfo.ModularUseTourists)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        GUILayout.Label("Tourist Count:", smallMutedStyle, GUILayout.Width(90f));
+                        if (GUILayout.Button("-", GUILayout.Width(32f)))
+                            SaveInfo.ModularTouristCount = Math.Max(1, SaveInfo.ModularTouristCount - 1);
+                        GUILayout.Label(SaveInfo.ModularTouristCount.ToString(), valueLabelStyle, GUILayout.Width(28f));
+                        if (GUILayout.Button("+", GUILayout.Width(32f)))
+                            SaveInfo.ModularTouristCount = Math.Min(6, SaveInfo.ModularTouristCount + 1);
                         GUILayout.FlexibleSpace();
                     }
                 }
@@ -1719,8 +1774,14 @@ namespace MissionControllerEC
                     SaveInfo.ModularUseEvaAttach = false;
                 GUILayout.Space(2f);
                 GUI.enabled = canEvaAttach && (SaveInfo.ModularUseEvaAttach || objCount < 4);
+                bool prevEvaAttach = SaveInfo.ModularUseEvaAttach;
                 SaveInfo.ModularUseEvaAttach = GUILayout.Toggle(SaveInfo.ModularUseEvaAttach, " EVA Attach Part on Orbiting Vessel (Stock)");
                 GUI.enabled = true;
+                if (SaveInfo.ModularUseEvaAttach && !prevEvaAttach && orbitingTargets.Count > 0)
+                {
+                    modularEvaVesselIdx = Mathf.Clamp(modularEvaVesselIdx, 0, orbitingTargets.Count - 1);
+                    SyncModularOrbitToTarget(orbitingTargets[modularEvaVesselIdx]);
+                }
                 if (SaveInfo.ModularUseEvaAttach)
                 {
                     using (new GUILayout.HorizontalScope())
@@ -1735,15 +1796,24 @@ namespace MissionControllerEC
                         else
                         {
                             modularEvaVesselIdx = Mathf.Clamp(modularEvaVesselIdx, 0, orbitingTargets.Count - 1);
+                            bool vesselChanged = false;
                             if (GUILayout.Button("<", GUILayout.Width(28f)))
+                            {
                                 modularEvaVesselIdx = (modularEvaVesselIdx - 1 + orbitingTargets.Count) % orbitingTargets.Count;
+                                vesselChanged = true;
+                            }
                             OrbitingVesselTarget evaTarget = orbitingTargets[modularEvaVesselIdx];
+                            if (vesselChanged)
+                                SyncModularOrbitToTarget(evaTarget);
                             SaveInfo.ModularEvaVesselPersistentId = evaTarget.PersistentId;
                             SaveInfo.ModularEvaVesselName = evaTarget.Name;
                             string ebName = evaTarget.Body != null ? evaTarget.Body.bodyName : "?";
                             GUILayout.Label(string.Format("{0} ({1})", evaTarget.Name, ebName), valueLabelStyle);
                             if (GUILayout.Button(">", GUILayout.Width(28f)))
+                            {
                                 modularEvaVesselIdx = (modularEvaVesselIdx + 1) % orbitingTargets.Count;
+                                SyncModularOrbitToTarget(orbitingTargets[modularEvaVesselIdx]);
+                            }
                         }
                     }
 
@@ -1776,7 +1846,9 @@ namespace MissionControllerEC
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 GUILayout.Label("Challenge Modifiers (Payout Multipliers)", sectionTitleStyle);
-                GUI.enabled = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit;
+                if (SaveInfo.ModularUseEvaAttach && SaveInfo.ModularTightOrbit)
+                    SaveInfo.ModularTightOrbit = false;
+                GUI.enabled = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit && !SaveInfo.ModularUseEvaAttach;
                 SaveInfo.ModularTightOrbit = GUILayout.Toggle(SaveInfo.ModularTightOrbit, " Tight Orbit Tolerance (+25% Funds/Rep)");
                 GUI.enabled = true;
                 SaveInfo.ModularRushDeadline = GUILayout.Toggle(SaveInfo.ModularRushDeadline, " Rush Deadline (+20% Funds/Rep, 0.5x Deadline)");
@@ -1793,6 +1865,26 @@ namespace MissionControllerEC
             bool active = Math.Abs(targetField - seconds) < 1.0;
             if (GUILayout.Button(label, active ? activeToggleBtnStyle : GUI.skin.button))
                 targetField = seconds;
+        }
+
+        // Bug Fix & Lesson: Found during EVA Attach Part playtesting that manually matching the target vessel's
+        // body/mode/orbit was tedious. Auto-syncs destination, Orbit mode, altitude, and inclination to the
+        // selected orbiting vessel (may still need refinement for highly eccentric or retrograde targets).
+        private void SyncModularOrbitToTarget(OrbitingVesselTarget target)
+        {
+            if (target == null)
+                return;
+
+            SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Orbit;
+            if (target.Body != null && FlightGlobals.Bodies != null)
+            {
+                int bodyIdx = FlightGlobals.Bodies.IndexOf(target.Body);
+                if (bodyIdx >= 0)
+                    SaveInfo.ModularMissionBodyIDX = bodyIdx;
+            }
+            SaveInfo.ModularAltMeters = target.OrbitAltMeters;
+            modularAltInput = Math.Round(target.OrbitAltMeters).ToString("F0");
+            SaveInfo.ModularIncDeg = target.InclinationDeg;
         }
 
         // Returns EVA-attachable small parts currently unlocked in R&D (falls back to OX-STAT if none are found).

@@ -745,6 +745,14 @@ namespace MissionControllerEC
                                     infoStyle);
                             }
 
+                            // Bug Fix & Lesson: Warn in the VAB/SPH before launch if a decoupled stage has crew seats but no parachutes.
+                            if (snap.CrewSeatCount > 0 && snap.ParachuteCount == 0)
+                            {
+                                GUILayout.Label(
+                                    string.Format("WARNING: Stage has {0} crew seat(s) and NO parachutes — any Kerbal left aboard will be lost!", snap.CrewSeatCount),
+                                    lockedStyle);
+                            }
+
                             GUILayout.Label(eval.StatusReason, mutedStyle);
                         }
                     }

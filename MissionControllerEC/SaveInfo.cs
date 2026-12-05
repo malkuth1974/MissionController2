@@ -98,6 +98,10 @@ namespace MissionControllerEC
         public static double ModularScienceSeconds = 3600.0;
         public static ModularCrewMode ModularCrew = ModularCrewMode.Any;
         public static int ModularCrewCount = 1;
+        // Note: Found it limiting that you couldn't select more than one crew/passenger type at once, so Tourists
+        // is now independent from Crewed. Future idea: expand this to specific crew traits (Pilots, Scientists, Engineers).
+        public static bool ModularUseTourists = false;
+        public static int ModularTouristCount = 1;
         public static bool ModularRepairBonus = false;
         public static bool ModularPlantFlag = false;
         // Adds a "Land & Recover on Kerbin" objective to non-home Flyby, Orbit, or Landing missions.
@@ -406,6 +410,7 @@ namespace MissionControllerEC
             if (ModularUseSatSpec) count++;
             if (ModularScience != ModularScienceType.None) count++;
             if (ModularCrew != ModularCrewMode.Any) count++;
+            if (ModularUseTourists) count++;
             if (ModularRepairBonus) count++;
             if (ModularPlantFlag) count++;
             if (ModularReturnHome) count++;
@@ -490,7 +495,14 @@ namespace MissionControllerEC
             ModularIncDeg = Math.Max(0.0, Math.Min(90.0, ModularIncDeg));
             ModularOrbitHoldSeconds = Math.Max(60.0, ModularOrbitHoldSeconds);
             ModularScienceSeconds = Math.Max(60.0, ModularScienceSeconds);
+            if (ModularCrew == ModularCrewMode.Tourists)
+            {
+                ModularCrew = ModularCrewMode.Any;
+                ModularUseTourists = true;
+                ModularTouristCount = ModularCrewCount;
+            }
             ModularCrewCount = Math.Max(1, Math.Min(6, ModularCrewCount));
+            ModularTouristCount = Math.Max(1, Math.Min(6, ModularTouristCount));
             if (string.IsNullOrWhiteSpace(ModularSatType))
                 ModularSatType = "Communication";
             ModularSatFreq = Math.Max(1.0f, Math.Min(999.9f, ModularSatFreq));
@@ -517,6 +529,8 @@ namespace MissionControllerEC
             ModularScienceSeconds = 3600.0;
             ModularCrew = ModularCrewMode.Any;
             ModularCrewCount = 1;
+            ModularUseTourists = false;
+            ModularTouristCount = 1;
             ModularRepairBonus = false;
             ModularPlantFlag = false;
             ModularReturnHome = false;
