@@ -236,3 +236,6 @@ $RECYCLE.BIN/
 MissionControllerEC/obj/Release/MissionControllerEC.csproj.FileListAbsolute.txt
 *.cache
 .vs/MissionControllerEC/v17/.suo
+
+# Local AI agent guide (keep local, never push to GitHub)
+AGENTS.md

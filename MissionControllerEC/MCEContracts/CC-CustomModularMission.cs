@@ -278,11 +278,13 @@ namespace MissionControllerEC.MCEContracts
                 flagParam.SetReputation(3f, targetBody);
             }
 
-            // Return Home: LandingParameters(homeBody, wetLanding: true, requirePriorOffworldLanding: true)
-            // allows splashdowns and prevents auto-completing on the Kerbin launchpad before leaving home.
+            // MC3-REVIEW: Return Home must pass requirePriorOffworldLanding: false here.
+            // requirePriorOffworldLanding waits for another LandingParameters on a different body,
+            // which Flyby/Orbit missions don't have (causing Kerbin landing to stay Incomplete).
+            // LaunchTrue + != PRELAUNCH in LandingParameters already prevents launchpad auto-complete.
             if (returnHome && missionMode != SaveInfo.ModularMissionMode.LandingAndReturn && homeBody != null && !targetBody.Equals(homeBody))
             {
-                ContractParameter returnParam = AddParameter(new LandingParameters(homeBody, true, true), null);
+                ContractParameter returnParam = AddParameter(new LandingParameters(homeBody, true, false), null);
                 returnParam.DisableOnStateChange = true;
                 returnParam.SetFunds(5500f * payMult, homeBody);
                 returnParam.SetReputation(3f, homeBody);

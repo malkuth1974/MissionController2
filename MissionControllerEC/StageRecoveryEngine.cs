@@ -535,6 +535,134 @@ namespace MissionControllerEC
             return count;
         }
 
+        // MC3-REVIEW: Soft (reflection/name-based) support for RealChute (RealChuteModule / RealChuteFAR).
+        // RealChute replaces stock ModuleParachute, which would otherwise break chute detection/capacity;
+        // using reflection avoids a hard DLL dependency when RealChute is not installed.
+        private static bool IsRealChuteModule(PartModule pm)
+        {
+            if (pm == null)
+                return false;
+            string name = pm.moduleName;
+            if (string.IsNullOrEmpty(name))
+                name = pm.GetType().Name;
+            return name == "RealChuteModule" || name == "RealChuteFAR";
+        }
+
+        private static bool HasRealChute(Part p)
+        {
+            if (p == null || p.Modules == null)
+                return false;
+            for (int i = 0; i < p.Modules.Count; i++)
+            {
+                if (IsRealChuteModule(p.Modules[i]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool TryReadNumericMember(object obj, string memberName, out double value)
+        {
+            value = 0.0;
+            if (obj == null)
+                return false;
+            Type t = obj.GetType();
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.Instance;
+
+            System.Reflection.FieldInfo fi = t.GetField(memberName, flags);
+            if (fi != null)
+            {
+                object raw = fi.GetValue(obj);
+                if (raw is float f) { value = f; return true; }
+                if (raw is double d) { value = d; return true; }
+                if (raw is int iv) { value = iv; return true; }
+            }
+
+            System.Reflection.PropertyInfo pi = t.GetProperty(memberName, flags);
+            if (pi != null && pi.CanRead)
+            {
+                object raw = pi.GetValue(obj, null);
+                if (raw is float f) { value = f; return true; }
+                if (raw is double d) { value = d; return true; }
+                if (raw is int iv) { value = iv; return true; }
+            }
+            return false;
+        }
+
+        private static double EstimateRealChuteCapacityTons(PartModule rcModule, float partMassTons)
+        {
+            double area = 0.0;
+            if (rcModule != null)
+            {
+                if (!TryReadNumericMember(rcModule, "deployedArea", out area) || area <= 0.0)
+                    TryReadNumericMember(rcModule, "chuteArea", out area);
+
+                if (area <= 0.0)
+                {
+                    // RealChuteModule stores canopies in a `parachutes` list with `deployedDiameter`.
+                    const System.Reflection.BindingFlags flags =
+                        System.Reflection.BindingFlags.Public |
+                        System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance;
+                    Type t = rcModule.GetType();
+                    object listObj = t.GetField("parachutes", flags)?.GetValue(rcModule)
+                        ?? t.GetProperty("parachutes", flags)?.GetValue(rcModule, null);
+                    if (listObj is System.Collections.IEnumerable canopies)
+                    {
+                        foreach (object canopy in canopies)
+                        {
+                            if (TryReadNumericMember(canopy, "deployedArea", out double cArea) && cArea > 0.0)
+                            {
+                                area += cArea;
+                            }
+                            else if (TryReadNumericMember(canopy, "deployedDiameter", out double diam) && diam > 0.0)
+                            {
+                                double r = diam * 0.5;
+                                area += Math.PI * r * r;
+                            }
+                        }
+                    }
+                }
+            }
+
+            double cap = area > 0.0
+                ? area * 0.00306
+                : (Math.Max(0.05, partMassTons) / 0.1) * 2.5;
+            return Math.Max(0.4, cap);
+        }
+
+        private static void AccumulateParachutes(Part part, float partMassTons, StageSnapshot snap)
+        {
+            if (part == null || snap == null)
+                return;
+
+            List<ModuleParachute> chutes = part.FindModulesImplementing<ModuleParachute>();
+            if (chutes != null)
+            {
+                foreach (ModuleParachute ch in chutes)
+                {
+                    snap.ParachuteCount++;
+                    double cap = (ch.fullyDeployedDrag / 500.0) * (Math.Max(0.05, partMassTons) / 0.1) * 2.5;
+                    snap.TotalChuteCapacityTons += Math.Max(0.4, cap);
+                }
+            }
+
+            if (part.Modules != null)
+            {
+                for (int i = 0; i < part.Modules.Count; i++)
+                {
+                    PartModule pm = part.Modules[i];
+                    if (IsRealChuteModule(pm))
+                    {
+                        snap.ParachuteCount++;
+                        snap.TotalChuteCapacityTons += EstimateRealChuteCapacityTons(pm, partMassTons);
+                    }
+                }
+            }
+        }
+
         private static bool HasAnyParachute(Vessel v)
         {
             if (v == null || !v.loaded || v.Parts == null)
@@ -542,7 +670,7 @@ namespace MissionControllerEC
             for (int i = 0; i < v.Parts.Count; i++)
             {
                 Part p = v.Parts[i];
-                if (p != null && p.FindModuleImplementing<ModuleParachute>() != null)
+                if (p != null && (p.FindModuleImplementing<ModuleParachute>() != null || HasRealChute(p)))
                     return true;
             }
             return false;
@@ -1229,16 +1357,7 @@ namespace MissionControllerEC
                 snap.FuelCost += currentResCost * fuelReserveFraction;
                 snap.FuelMassTons += currentResMass * fuelReserveFraction;
 
-                List<ModuleParachute> chutes = p.FindModulesImplementing<ModuleParachute>();
-                if (chutes != null)
-                {
-                    foreach (ModuleParachute ch in chutes)
-                    {
-                        snap.ParachuteCount++;
-                        double cap = (ch.fullyDeployedDrag / 500.0) * (Math.Max(0.05, p.mass) / 0.1) * 2.5;
-                        snap.TotalChuteCapacityTons += Math.Max(0.4, cap);
-                    }
-                }
+                AccumulateParachutes(p, p.mass, snap);
 
                 List<ModuleCommand> cmds = p.FindModulesImplementing<ModuleCommand>();
                 if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
@@ -1654,16 +1773,7 @@ namespace MissionControllerEC
 
                 if (prefab == null) continue;
 
-                List<ModuleParachute> chutes = prefab.FindModulesImplementing<ModuleParachute>();
-                if (chutes != null)
-                {
-                    foreach (ModuleParachute ch in chutes)
-                    {
-                        snap.ParachuteCount++;
-                        double cap = (ch.fullyDeployedDrag / 500.0) * (Math.Max(0.05, pps.mass) / 0.1) * 2.5;
-                        snap.TotalChuteCapacityTons += Math.Max(0.4, cap);
-                    }
-                }
+                AccumulateParachutes(prefab, pps.mass, snap);
 
                 List<ModuleCommand> cmds = prefab.FindModulesImplementing<ModuleCommand>();
                 if (cmds != null && cmds.Any(c => c.minimumCrew == 0))
