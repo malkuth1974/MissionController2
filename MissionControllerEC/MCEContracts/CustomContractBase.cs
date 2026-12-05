@@ -87,6 +87,14 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool CanBeDeclined() => true;
 
+        // MC3-REVIEW: (Lesson Learned / Dev Find) Ensure all custom contracts complete when every
+        // non-optional parameter is Complete, even if stock KSP's ParameterStateChange event missed it.
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            Tools.TryCompleteIfAllNonOptionalParametersComplete(this);
+        }
+
         public override bool MeetRequirements()
         {
             // Bug Fix & Lesson: Found that stripping custom contract types from ContractSystem (or returning false here)

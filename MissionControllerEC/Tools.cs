@@ -45,6 +45,29 @@ namespace MissionControllerEC
             repairGoal.SetFunds(bonusFunds * payMult, targetBody);
         }
 
+        // MC3-REVIEW: (Lesson Learned / Dev Find) Stock KSP's ParameterStateChange event can miss
+        // completing a contract when an optional parameter (e.g., Repair Panel) is Incomplete.
+        // Calling this from OnUpdate() guarantees Active contracts complete once all required parameters pass.
+        internal static void TryCompleteIfAllNonOptionalParametersComplete(Contracts.Contract contract)
+        {
+            if (contract == null || contract.ContractState != Contracts.Contract.State.Active)
+                return;
+
+            if (contract.AllParameters == null)
+                return;
+
+            bool hasParameter = false;
+            foreach (Contracts.ContractParameter p in contract.AllParameters)
+            {
+                hasParameter = true;
+                if (!p.Optional && p.State != Contracts.ParameterState.Complete)
+                    return;
+            }
+
+            if (hasParameter)
+                contract.Complete();
+        }
+
         public static int GetSafeBodyIndex(int index)
         {
             CelestialBody body = GetSafeBody(index);

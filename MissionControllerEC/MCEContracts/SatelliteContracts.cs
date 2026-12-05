@@ -430,6 +430,13 @@ namespace MissionControllerEC.MCEContracts
             return contractNotes;
         }
 
+        // MC3-REVIEW: (Lesson Learned / Dev Find) Ensure satellite contract completes even with optional Repair Panel.
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            Tools.TryCompleteIfAllNonOptionalParametersComplete(this);
+        }
+
         protected override string GetHashString()
         {
             return targetBody.bodyName + Localizer.Format("#autoLOC_MissionController2_1000143") + " " + Localizer.Format("#autoLOC_MissionController2_1000144") + TotalFinished + this.MissionSeed.ToString();		// #autoLOC_MissionController2_1000143 =  For specified Orbit 		// #autoLOC_MissionController2_1000144 =  - Total Done: 

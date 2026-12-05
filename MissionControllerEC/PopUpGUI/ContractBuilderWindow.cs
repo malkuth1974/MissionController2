@@ -838,17 +838,44 @@ namespace MissionControllerEC
             double minOrbit = (body != null ? body.atmosphereDepth : 70000) + 1000;
             SaveInfo.comSatmaxOrbital = Math.Max(minOrbit, SaveInfo.comSatmaxOrbital);
 
+            // MC3-REVIEW: (Lesson Learned / Dev Find) Quick presets must scale to the selected body's
+            // atmosphere, SOI, and synchronous orbit instead of using hardcoded Kerbin labels/altitudes.
+            string bodyName = body != null ? body.bodyName : "Target";
+            string lowOrbitCode = "L" + (!string.IsNullOrEmpty(bodyName) ? char.ToUpperInvariant(bodyName[0]) : 'K') + "O";
+            double maxSafeOrbit = (body != null && !double.IsInfinity(body.sphereOfInfluence) && body.sphereOfInfluence > body.Radius)
+                ? Math.Max(minOrbit, (body.sphereOfInfluence - body.Radius) * 0.85)
+                : minOrbit + 5000000;
+
+            double lowAlt = body != null && !body.atmosphere
+                ? Math.Min(maxSafeOrbit, Math.Max(minOrbit + 19000, Math.Round(body.Radius * 0.15 / 1000.0) * 1000.0))
+                : Math.Min(maxSafeOrbit, minOrbit + 49000);
+
+            double highAlt = Math.Min(maxSafeOrbit, Math.Max(lowAlt * 4.0, minOrbit + 500000));
+            string highLabel = "High Orbit";
+            if (body != null && body.rotates && body.rotationPeriod > 0 && body.gravParameter > 0)
+            {
+                double syncRadius = Math.Pow(body.gravParameter * body.rotationPeriod * body.rotationPeriod / (4.0 * Math.PI * Math.PI), 1.0 / 3.0);
+                double syncAlt = syncRadius - body.Radius;
+                if (syncAlt >= minOrbit && syncAlt <= maxSafeOrbit)
+                {
+                    highAlt = Math.Round(syncAlt / 1000.0) * 1000.0;
+                    highLabel = "High Sync";
+                }
+            }
+
+            double polarAlt = Math.Min(maxSafeOrbit, lowAlt + 80000);
+
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("LKO Relay (120km)"))
-                        ApplyComSatPreset(minOrbit + 49000, 0, (body != null ? body.bodyName : "Target") + " Equatorial Relay");
-                    if (GUILayout.Button("High Sync (1,500km)"))
-                        ApplyComSatPreset(minOrbit + 1429000, 0, (body != null ? body.bodyName : "Target") + " High ComSat");
-                    if (GUILayout.Button("Polar Mapper (90°)"))
-                        ApplyComSatPreset(minOrbit + 129000, 90, (body != null ? body.bodyName : "Target") + " Polar Relay");
+                    if (GUILayout.Button(string.Format("{0} Relay ({1})", lowOrbitCode, FormatPresetKm(lowAlt))))
+                        ApplyComSatPreset(lowAlt, 0, bodyName + " Equatorial Relay");
+                    if (GUILayout.Button(string.Format("{0} ({1})", highLabel, FormatPresetKm(highAlt))))
+                        ApplyComSatPreset(highAlt, 0, bodyName + " High ComSat");
+                    if (GUILayout.Button(string.Format("Polar ({0}, 90°)", FormatPresetKm(polarAlt))))
+                        ApplyComSatPreset(polarAlt, 90, bodyName + " Polar Relay");
                 }
             }
 
@@ -926,6 +953,12 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.ComSatContractName,
                 ref SaveInfo.SatelliteConDesc);
+        }
+
+        private static string FormatPresetKm(double meters)
+        {
+            double km = Math.Round(meters / 1000.0);
+            return km.ToString("N0") + "km";
         }
 
         private void ApplyComSatPreset(double apoMeters, double inclinationDeg, string defaultTitle)

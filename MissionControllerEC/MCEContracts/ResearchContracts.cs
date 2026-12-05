@@ -85,6 +85,13 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
+        // MC3-REVIEW: (Lesson Learned / Dev Find) Ensure orbital scan contract completes even with optional Repair Panel.
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            Tools.TryCompleteIfAllNonOptionalParametersComplete(this);
+        }
+
         protected override string GetHashString()
         {
             return targetBody.bodyName + " " + TotalFinished + this.MissionSeed.ToString();
