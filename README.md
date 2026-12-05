@@ -1,4 +1,4 @@
-![Available on CKAN](docs/images/ckan_badge.png) ![MCE3 on GitHub](docs/images/github_badge.png)
+![Available on CKAN](docs/images/ckan_badge.png) ![MCE3 on GitHub](docs/images/github_badge.png) ![Report Bugs - Include KSP.log](docs/images/bugs_badge.png) ![Source and License - GPL-3.0](docs/images/license_badge.png)
 
 
 ![Mission Controller 3 Banner](docs/images/mce3_banner.jpg)
