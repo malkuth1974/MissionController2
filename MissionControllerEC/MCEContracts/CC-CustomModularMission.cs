@@ -47,6 +47,10 @@ namespace MissionControllerEC.MCEContracts
         private uint evaVesselPersistentId = 0;
         private string evaVesselName = "None Loaded";
         private string evaPartName = "solarPanels5";
+        private bool usePhase = false;
+        private uint phaseAnchorPersistentId = 0;
+        private string phaseAnchorName = "Anchor Satellite";
+        private double phaseDeg = 180.0;
         private bool tightOrbit = false;
         private bool rushDeadline = false;
         private bool overCapacityBonus = false;
@@ -117,6 +121,10 @@ namespace MissionControllerEC.MCEContracts
             evaVesselPersistentId = SaveInfo.ModularEvaVesselPersistentId;
             evaVesselName = SaveInfo.ModularEvaVesselName ?? "Target Satellite";
             evaPartName = string.IsNullOrEmpty(SaveInfo.ModularEvaPartName) ? "solarPanels5" : SaveInfo.ModularEvaPartName;
+            usePhase = SaveInfo.ModularUsePhase;
+            phaseAnchorPersistentId = SaveInfo.ModularPhaseAnchorPersistentId;
+            phaseAnchorName = SaveInfo.ModularPhaseAnchorName ?? "Anchor Satellite";
+            phaseDeg = SaveInfo.ModularPhaseDeg;
             tightOrbit = SaveInfo.ModularTightOrbit;
             rushDeadline = SaveInfo.ModularRushDeadline;
             overCapacityBonus = SaveInfo.ModularOverCapacityBonus;
@@ -151,13 +159,32 @@ namespace MissionControllerEC.MCEContracts
                 else
                 {
                     double semiMajorAxis = targetBody.Radius + Math.Max(1000.0, altMeters);
-                    double lan = Math.Abs(incDeg) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
-                    FinePrint.Utilities.OrbitType orbitType = Math.Abs(incDeg) >= 75.0
+                    double ecc = 0.0;
+                    double inc = incDeg;
+                    double lan = Math.Abs(inc) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
+                    double argPe = 0.0;
+
+                    // When Constellation Phasing is active, lock SpecificOrbitParameter to the anchor's
+                    // exact orbital plane (SMA, eccentricity, un-clamped inclination, LAN, argPe).
+                    if (usePhase && phaseAnchorPersistentId != 0)
+                    {
+                        Vessel anchor = PhaseAngleParameter.FindVesselByPersistentId(phaseAnchorPersistentId);
+                        if (anchor != null && anchor.orbit != null && anchor.orbit.referenceBody == targetBody)
+                        {
+                            semiMajorAxis = anchor.orbit.semiMajorAxis;
+                            ecc = anchor.orbit.eccentricity;
+                            inc = anchor.orbit.inclination;
+                            lan = anchor.orbit.LAN;
+                            argPe = anchor.orbit.argumentOfPeriapsis;
+                        }
+                    }
+
+                    FinePrint.Utilities.OrbitType orbitType = Math.Abs(inc) >= 75.0 && Math.Abs(inc) <= 105.0
                         ? FinePrint.Utilities.OrbitType.POLAR
-                        : (Math.Abs(incDeg) <= 5.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
-                    double deviationWindow = tightOrbit ? 3.0 : (useSatSpec ? 5.0 : 10.0);
+                        : (Math.Abs(inc) <= 5.0 || Math.Abs(inc) >= 175.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
+                    double deviationWindow = tightOrbit ? 3.0 : (useSatSpec || usePhase ? 5.0 : 10.0);
                     ContractParameter specOrbit = AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
-                        orbitType, incDeg, 0.0, semiMajorAxis, lan, 0.0, 0.0, 0.0, targetBody, deviationWindow), null);
+                        orbitType, inc, ecc, semiMajorAxis, lan, argPe, 0.0, 0.0, targetBody, deviationWindow), null);
                     specOrbit.SetFunds(3500f * payMult, targetBody);
                     specOrbit.SetReputation(2f, targetBody);
                 }
@@ -319,6 +346,15 @@ namespace MissionControllerEC.MCEContracts
                 evaParam.SetReputation(4f, targetBody);
             }
 
+            if (missionMode == SaveInfo.ModularMissionMode.Orbit && usePhase && phaseAnchorPersistentId != 0)
+            {
+                ContractParameter phaseParam = AddParameter(
+                    new PhaseAngleParameter(targetBody, phaseAnchorPersistentId, phaseAnchorName, phaseDeg), null);
+                phaseParam.DisableOnStateChange = true;
+                phaseParam.SetFunds(6500f * payMult, targetBody);
+                phaseParam.SetReputation(4f, targetBody);
+            }
+
             if (repairBonus)
                 Tools.TryAddOptionalRepairPanel(this, targetBody);
 
@@ -326,7 +362,7 @@ namespace MissionControllerEC.MCEContracts
             ComputeBaseEconomy(
                 targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
                 useTourists, touristCount,
-                plantFlag, returnHome, useDocking, dockTwoLaunch, useEvaAttach, tightOrbit, rushDeadline, payMult,
+                plantFlag, returnHome, useDocking, dockTwoLaunch, useEvaAttach, usePhase, tightOrbit, rushDeadline, payMult,
                 out double adv, out double comp, out double fail, out float sci, out float minRep, out float maxRep);
 
             SetExpiry(5f, 20f);
@@ -360,6 +396,7 @@ namespace MissionControllerEC.MCEContracts
             bool isDocking,
             bool isDockTwoLaunch,
             bool isEvaAttach,
+            bool isPhase,
             bool isTightOrbit,
             bool isRush,
             float payMult,
@@ -383,6 +420,7 @@ namespace MissionControllerEC.MCEContracts
             if (isReturnHome) { baseComp += 9500.0; baseRep += 3f; }
             if (isDocking) { baseComp += isDockTwoLaunch ? 14000.0 : 10500.0; baseRep += isDockTwoLaunch ? 5f : 4f; }
             if (isEvaAttach) { baseComp += 12000.0; baseRep += 4f; }
+            if (isPhase) { baseComp += 10000.0; baseRep += 4f; }
             if (sciType == SaveInfo.ModularScienceType.OrbitalIonization) { baseComp += 9000.0; baseSci += 4f; }
             else if (sciType == SaveInfo.ModularScienceType.LanderMassSpec) { baseComp += 13000.0; baseSci += 6f; }
             else if (sciType == SaveInfo.ModularScienceType.SurfaceSample) { baseComp += 15000.0; baseSci += 6f; }
@@ -579,6 +617,11 @@ namespace MissionControllerEC.MCEContracts
                 evaVesselPersistentId = 0;
             Tools.ContractLoadCheck(node, ref evaVesselName, "Target Satellite", evaVesselName, "evaVesselName");
             Tools.ContractLoadCheck(node, ref evaPartName, "solarPanels5", evaPartName, "evaPartName");
+            Tools.ContractLoadCheck(node, ref usePhase, false, usePhase, "usePhase");
+            if (!uint.TryParse(node.GetValue("phaseAnchorPersistentId"), out phaseAnchorPersistentId))
+                phaseAnchorPersistentId = 0;
+            Tools.ContractLoadCheck(node, ref phaseAnchorName, "Anchor Satellite", phaseAnchorName, "phaseAnchorName");
+            Tools.ContractLoadCheck(node, ref phaseDeg, 180.0, phaseDeg, "phaseDeg");
             Tools.ContractLoadCheck(node, ref tightOrbit, false, tightOrbit, "tightOrbit");
             Tools.ContractLoadCheck(node, ref rushDeadline, false, rushDeadline, "rushDeadline");
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
@@ -621,6 +664,10 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("evaVesselPersistentId", evaVesselPersistentId);
             node.AddValue("evaVesselName", evaVesselName ?? "Target Satellite");
             node.AddValue("evaPartName", evaPartName ?? "solarPanels5");
+            node.AddValue("usePhase", usePhase);
+            node.AddValue("phaseAnchorPersistentId", phaseAnchorPersistentId);
+            node.AddValue("phaseAnchorName", phaseAnchorName ?? "Anchor Satellite");
+            node.AddValue("phaseDeg", phaseDeg);
             node.AddValue("tightOrbit", tightOrbit);
             node.AddValue("rushDeadline", rushDeadline);
             node.AddValue("overCapacityBonus", overCapacityBonus);
@@ -705,6 +752,10 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("evaVesselPersistentId", SaveInfo.ModularEvaVesselPersistentId);
             node.AddValue("evaVesselName", SaveInfo.ModularEvaVesselName ?? "None Loaded");
             node.AddValue("evaPartName", SaveInfo.ModularEvaPartName ?? "solarPanels5");
+            node.AddValue("usePhase", SaveInfo.ModularUsePhase);
+            node.AddValue("phaseAnchorPersistentId", SaveInfo.ModularPhaseAnchorPersistentId);
+            node.AddValue("phaseAnchorName", SaveInfo.ModularPhaseAnchorName ?? "Anchor Satellite");
+            node.AddValue("phaseDeg", SaveInfo.ModularPhaseDeg);
             node.AddValue("tightOrbit", SaveInfo.ModularTightOrbit);
             node.AddValue("rushDeadline", SaveInfo.ModularRushDeadline);
             node.AddValue("overCapacityBonus", SaveInfo.ModularOverCapacityBonus);
@@ -762,6 +813,11 @@ namespace MissionControllerEC.MCEContracts
             if (!string.IsNullOrEmpty(evname)) SaveInfo.ModularEvaVesselName = evname;
             string epname = n.GetValue("evaPartName");
             if (!string.IsNullOrEmpty(epname)) SaveInfo.ModularEvaPartName = epname;
+            if (bool.TryParse(n.GetValue("usePhase"), out bool uph)) SaveInfo.ModularUsePhase = uph;
+            if (uint.TryParse(n.GetValue("phaseAnchorPersistentId"), out uint paid)) SaveInfo.ModularPhaseAnchorPersistentId = paid;
+            string paname = n.GetValue("phaseAnchorName");
+            if (!string.IsNullOrEmpty(paname)) SaveInfo.ModularPhaseAnchorName = paname;
+            if (double.TryParse(n.GetValue("phaseDeg"), out double pdeg)) SaveInfo.ModularPhaseDeg = pdeg;
             if (bool.TryParse(n.GetValue("tightOrbit"), out bool to)) SaveInfo.ModularTightOrbit = to;
             if (bool.TryParse(n.GetValue("rushDeadline"), out bool rd)) SaveInfo.ModularRushDeadline = rd;
             if (bool.TryParse(n.GetValue("overCapacityBonus"), out bool ocb)) SaveInfo.ModularOverCapacityBonus = ocb;

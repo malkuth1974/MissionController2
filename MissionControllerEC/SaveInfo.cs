@@ -15,6 +15,11 @@ namespace MissionControllerEC
         public static double comSatminOrbital = 0;
         public static string ComSatContractName = "Custom ComSat Deployment";
         public static int comSatBodyName = 1;
+        // Optional Constellation Phasing settings for ComSat Network contracts.
+        public static bool comSatUsePhase = false;
+        public static uint comSatAnchorPersistentId = 0;
+        public static string comSatAnchorName = "None Loaded";
+        public static double comSatPhaseDeg = 180.0;
 
         public static bool supplyContractOn = false;
         public static int SupplyBodyIDX = 1;
@@ -115,6 +120,11 @@ namespace MissionControllerEC
         public static uint ModularEvaVesselPersistentId = 0;
         public static string ModularEvaVesselName = "None Loaded";
         public static string ModularEvaPartName = "solarPanels5";
+        // Targets an existing circular Probe/Relay for Constellation Phasing (Stage 1: 15-min lock).
+        public static bool ModularUsePhase = false;
+        public static uint ModularPhaseAnchorPersistentId = 0;
+        public static string ModularPhaseAnchorName = "None Loaded";
+        public static double ModularPhaseDeg = 180.0;
         public static bool ModularTightOrbit = false;
         public static bool ModularRushDeadline = false;
         public static bool ModularOverCapacityBonus = false;
@@ -226,7 +236,9 @@ namespace MissionControllerEC
             double minHeight = (body != null ? body.atmosphereDepth : 70000) + 1000;
             if (comSatmaxOrbital < minHeight)
                 comSatmaxOrbital = minHeight + 29000;
-            comSatminOrbital = Math.Max(-90, Math.Min(90, comSatminOrbital));
+            comSatminOrbital = comSatUsePhase
+                ? Math.Max(-180, Math.Min(180, comSatminOrbital))
+                : Math.Max(-90, Math.Min(90, comSatminOrbital));
 
             if (IsMissingText(ComSatContractName))
                 ComSatContractName = (body != null ? body.bodyName + " " : "") + "ComSat Deployment";
@@ -241,6 +253,10 @@ namespace MissionControllerEC
             CelestialBody body = Tools.GetSafeBody(comSatBodyName);
             comSatmaxOrbital = (body != null ? body.atmosphereDepth : 70000) + 30000;
             comSatminOrbital = 0;
+            comSatUsePhase = false;
+            comSatAnchorPersistentId = 0;
+            comSatAnchorName = "None Loaded";
+            comSatPhaseDeg = 180.0;
             ComSatContractName = (body != null ? body.bodyName + " " : "") + "ComSat Deployment";
             SatelliteConDesc = "Deploy a communications satellite into the specified orbit around " + (body != null ? body.bodyName : "the target body") + ".";
         }
@@ -416,6 +432,7 @@ namespace MissionControllerEC
             if (ModularReturnHome) count++;
             if (ModularUseDocking) count++;
             if (ModularUseEvaAttach) count++;
+            if (ModularUsePhase) count++;
             return count;
         }
 
@@ -444,6 +461,8 @@ namespace MissionControllerEC
                 if (ModularUseDocking && (ModularMode == ModularMissionMode.Flyby || !IsDockingPortUnlocked() || (!ModularDockTwoLaunch && string.IsNullOrEmpty(ModularDockVesselId))))
                     return false;
                 if (ModularUseEvaAttach && (ModularMode == ModularMissionMode.Flyby || ModularCrew == ModularCrewMode.UncrewedProbe || ModularEvaVesselPersistentId == 0 || string.IsNullOrEmpty(ModularEvaPartName)))
+                    return false;
+                if (ModularUsePhase && (ModularMode != ModularMissionMode.Orbit || ModularPhaseAnchorPersistentId == 0))
                     return false;
                 if (ModularScience == ModularScienceType.SurfaceSample && ModularMode != ModularMissionMode.LandingAndReturn)
                     return false;
@@ -492,7 +511,9 @@ namespace MissionControllerEC
             double minAlt = (body != null && body.atmosphere ? body.atmosphereDepth : 25000.0) + 10000.0;
             if (ModularAltMeters < minAlt)
                 ModularAltMeters = minAlt;
-            ModularIncDeg = Math.Max(0.0, Math.Min(90.0, ModularIncDeg));
+            ModularIncDeg = ModularUsePhase
+                ? Math.Max(0.0, Math.Min(180.0, ModularIncDeg))
+                : Math.Max(0.0, Math.Min(90.0, ModularIncDeg));
             ModularOrbitHoldSeconds = Math.Max(60.0, ModularOrbitHoldSeconds);
             ModularScienceSeconds = Math.Max(60.0, ModularScienceSeconds);
             if (ModularCrew == ModularCrewMode.Tourists)
@@ -542,6 +563,10 @@ namespace MissionControllerEC
             ModularEvaVesselPersistentId = 0;
             ModularEvaVesselName = "None Loaded";
             ModularEvaPartName = "solarPanels5";
+            ModularUsePhase = false;
+            ModularPhaseAnchorPersistentId = 0;
+            ModularPhaseAnchorName = "None Loaded";
+            ModularPhaseDeg = 180.0;
             ModularTightOrbit = false;
             ModularRushDeadline = false;
             ModularOverCapacityBonus = false;

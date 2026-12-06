@@ -33,6 +33,8 @@ namespace MissionControllerEC
         public bool EarlyMCEContracts = true;
         [GameParameters.CustomParameterUI("MCE Rover Contracts Enabled?", toolTip = "These are random rover missions that MCE will send you on.")]
         public bool MCERoverContracts = true;
+        [GameParameters.CustomParameterUI("MCE Constellation Phasing Contracts Enabled?", toolTip = "Procedural contracts to phase new relays into existing circular satellite constellations.")]
+        public bool ConstellationContracts = true;
     }
 
     public class MCE_IntergratedSettings2 : GameParameters.CustomParameterNode

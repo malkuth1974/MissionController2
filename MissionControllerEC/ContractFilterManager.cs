@@ -72,7 +72,8 @@ namespace MissionControllerEC
             { "MissionControllerEC.MCEContracts.MCE_orbital_Scan_Contract", "MCE Orbital Science Scan" },
             { "MissionControllerEC.MCEContracts.MCE_Lander_Research_Scan", "MCE Ground Mass Spectrometry" },
             { "MissionControllerEC.MCEContracts.MCE_Rover_Contracts", "MCE Rover Expedition" },
-            { "MissionControllerEC.MCEContracts.RoverContractsDrive", "MCE Rover Ground Drive" }
+            { "MissionControllerEC.MCEContracts.RoverContractsDrive", "MCE Rover Ground Drive" },
+            { "MissionControllerEC.MCEContracts.MCE_Constellation_Contract", "MCE Constellation Phasing" }
         };
 
         // Cached legacy toggle states per current game so Difficulty Settings edits can be detected cleanly.
@@ -80,7 +81,7 @@ namespace MissionControllerEC
         private static bool lastInitialized;
         private static bool lastRescue, lastPartTest, lastSat, lastExplore, lastComet, lastSurvey;
         private static bool lastStation, lastBase, lastIsru, lastTourism, lastGrandTour;
-        private static bool lastMceSat, lastMceOrbSci, lastMceGroundSci, lastMceRepair, lastMceEarly, lastMceRover;
+        private static bool lastMceSat, lastMceOrbSci, lastMceGroundSci, lastMceRepair, lastMceEarly, lastMceRover, lastMceConstellation;
 
         internal static IReadOnlyList<ContractFilterEntry> GetCatalog()
         {
@@ -363,6 +364,7 @@ namespace MissionControllerEC
             ApplyLegacyFlag(s2, "MissionControllerEC.MCEContracts.MCE_orbital_Scan_Contract", s1.OrbitalScienceContracts, ref lastMceOrbSci, migrateLegacy, !isNewGameContext);
             ApplyLegacyFlag(s2, "MissionControllerEC.MCEContracts.MCE_Lander_Research_Scan", s1.GroundScienceContracts, ref lastMceGroundSci, migrateLegacy, !isNewGameContext);
             ApplyLegacyFlag(s2, "MissionControllerEC.MCEContracts.EarlyContracts", s1.EarlyMCEContracts, ref lastMceEarly, migrateLegacy, !isNewGameContext);
+            ApplyLegacyFlag(s2, "MissionControllerEC.MCEContracts.MCE_Constellation_Contract", s1.ConstellationContracts, ref lastMceConstellation, migrateLegacy, !isNewGameContext);
 
             bool repairChanged = !isNewGameContext && s1.RepairContracts != lastMceRepair;
             if ((migrateLegacy && !s1.RepairContracts) || repairChanged)
@@ -430,6 +432,7 @@ namespace MissionControllerEC
             s1.OrbitalScienceContracts = !s2.DisabledContractTypes.Contains("MissionControllerEC.MCEContracts.MCE_orbital_Scan_Contract");
             s1.GroundScienceContracts = !s2.DisabledContractTypes.Contains("MissionControllerEC.MCEContracts.MCE_Lander_Research_Scan");
             s1.EarlyMCEContracts = !s2.DisabledContractTypes.Contains("MissionControllerEC.MCEContracts.EarlyContracts");
+            s1.ConstellationContracts = !s2.DisabledContractTypes.Contains("MissionControllerEC.MCEContracts.MCE_Constellation_Contract");
 
             s1.RepairContracts =
                 !s2.DisabledContractTypes.Contains("MissionControllerEC.MCEContracts.MCE_Repair_Goal") ||
@@ -456,6 +459,7 @@ namespace MissionControllerEC
             lastMceEarly = s1.EarlyMCEContracts;
             lastMceRepair = s1.RepairContracts;
             lastMceRover = s1.MCERoverContracts;
+            lastMceConstellation = s1.ConstellationContracts;
         }
 
         internal static void ApplyFilters()

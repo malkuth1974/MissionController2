@@ -180,24 +180,32 @@ namespace MissionControllerEC.MCEContracts
                 BuildPreview = () =>
                 {
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.comSatBodyName);
+                    string phaseLine = SaveInfo.comSatUsePhase && SaveInfo.comSatAnchorPersistentId != 0
+                        ? string.Format("\n• Constellation Phasing: {0:0.#}° from {1} (±6° for 15m)",
+                            SaveInfo.comSatPhaseDeg, SaveInfo.comSatAnchorName ?? "Anchor")
+                        : "";
+                    bool validComSat = SaveInfo.ComSatValid && (!SaveInfo.comSatUsePhase || SaveInfo.comSatAnchorPersistentId != 0);
                     return new CustomContractPreview
                     {
                         PlayerTitle = SaveInfo.ComSatContractName,
                         TargetBody = body,
                         BaseAdvance = 8000,
-                        BaseCompletion = 48000,
+                        BaseCompletion = 48000 + (SaveInfo.comSatUsePhase ? 10000 : 0),
                         BaseFailure = 48000,
                         BaseScience = 0f,
                         RepRange = "15 - 25",
                         Summary = string.Format(
                             "• Place an uncrewed satellite around {0}\n" +
-                            "• Target Orbit Ring (Map View): ~{1:N0} m altitude, Inclination {2:0.#}°\n" +
+                            "• Target Orbit Ring (Map View): ~{1:N0} m altitude, Inclination {2:0.#}°{3}\n" +
                             "• Hold target orbit for the timer; Repair Panel is an optional bonus (in orbit)",
                             body != null ? body.bodyName : "Target",
                             SaveInfo.comSatmaxOrbital,
-                            SaveInfo.comSatminOrbital),
-                        IsValid = SaveInfo.ComSatValid,
-                        InvalidReason = "Enter a contract title and description."
+                            SaveInfo.comSatminOrbital,
+                            phaseLine),
+                        IsValid = validComSat,
+                        InvalidReason = SaveInfo.comSatUsePhase && SaveInfo.comSatAnchorPersistentId == 0
+                            ? "Select a circular orbiting Probe/Relay anchor satellite."
+                            : "Enter a contract title and description."
                     };
                 },
                 DrawConfigUI = ui => ui.DrawComSatFields()
@@ -452,6 +460,7 @@ namespace MissionControllerEC.MCEContracts
                         SaveInfo.ModularUseDocking,
                         SaveInfo.ModularDockTwoLaunch,
                         SaveInfo.ModularUseEvaAttach,
+                        SaveInfo.ModularUsePhase,
                         SaveInfo.ModularTightOrbit,
                         SaveInfo.ModularRushDeadline,
                         1f,
@@ -495,6 +504,10 @@ namespace MissionControllerEC.MCEContracts
                               SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe ||
                               SaveInfo.ModularEvaVesselPersistentId == 0))
                         invalid = "EVA Attach Part requires a crewed non-Flyby mission and an orbiting target vessel.";
+                    else if (SaveInfo.ModularUsePhase &&
+                             (SaveInfo.ModularMode != SaveInfo.ModularMissionMode.Orbit ||
+                              SaveInfo.ModularPhaseAnchorPersistentId == 0))
+                        invalid = "Constellation Phasing requires Orbit mode and a circular orbiting Probe/Relay anchor.";
                     else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample &&
                              (SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn || (body != null && body.isHomeWorld)))
                         invalid = "Surface Sample requires Landing + Kerbin Return on a non-home body.";
@@ -545,6 +558,10 @@ namespace MissionControllerEC.MCEContracts
                     }
                     if (SaveInfo.ModularUseEvaAttach)
                         lines.Add(string.Format("• EVA-attach {0} to {1}", SaveInfo.ModularEvaPartName ?? "Part", SaveInfo.ModularEvaVesselName ?? "Target"));
+                    if (SaveInfo.ModularUsePhase)
+                        lines.Add(string.Format("• Constellation Phase: {0} from {1} (±6° for 15m)",
+                            global::MissionControllerEC.MCEParameters.PhaseAngleParameter.FormatPhaseDirection(SaveInfo.ModularPhaseDeg),
+                            SaveInfo.ModularPhaseAnchorName ?? "Anchor"));
 
                     if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe)
                         lines.Add("• Uncrewed Probe Only (0 crew)");

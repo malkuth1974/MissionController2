@@ -20,6 +20,12 @@ namespace MissionControllerEC.MCEContracts
         ContractParameter Orbittime;
         public double sattime;
 
+        // Optional Constellation Phasing state (Stage 1: 15-min lock to anchor satellite).
+        private bool usePhase;
+        private uint anchorPersistentId;
+        private string anchorName = "Anchor Satellite";
+        private double phaseDeg = 180.0;
+
         protected override string RequiredTechNode => "advFlightControl";
 
         protected override bool LegacyPendingFlag
@@ -42,9 +48,15 @@ namespace MissionControllerEC.MCEContracts
             }
             SaveInfo.EnsureComSatDefaults();
             ContractPlayerName = SaveInfo.ComSatContractName;
-            MinOrb = Math.Max(-90, Math.Min(90, SaveInfo.comSatminOrbital));
+            MinOrb = Math.Max(-180, Math.Min(180, SaveInfo.comSatminOrbital));
             MaxOrb = Math.Max(targetBody.atmosphereDepth + 1000, SaveInfo.comSatmaxOrbital);
-            sattime = Tools.RandomNumber(1000, 8000);
+            usePhase = SaveInfo.comSatUsePhase;
+            anchorPersistentId = SaveInfo.comSatAnchorPersistentId;
+            anchorName = SaveInfo.comSatAnchorName ?? "Anchor Satellite";
+            phaseDeg = SaveInfo.comSatPhaseDeg;
+            // MC3-REVIEW: (Lesson Learned / Dev Find) With Stock Alarm Clock + KAC support, ComSat hold timers
+            // can span 2 to 15 Kerbin days (43,200s - 324,000s) and scale payout via ConvertDays().
+            sattime = Tools.RandomNumber(43200, 324000);
             double timemultiplier = Tools.ConvertDays(sattime);
 
             this.Orbittime = this.AddParameter(new TimeCountdownOrbits(targetBody, sattime, true), null);
@@ -52,20 +64,47 @@ namespace MissionControllerEC.MCEContracts
             Orbittime.SetReputation(3, targetBody);
 
             double semiMajorAxis = targetBody.Radius + MaxOrb;
-            double lan = Math.Abs(MinOrb) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
-            FinePrint.Utilities.OrbitType orbitType = Math.Abs(MinOrb) >= 75.0
+            double ecc = 0.0;
+            double inc = MinOrb;
+            double lan = Math.Abs(inc) > 1.0 ? Math.Abs(MissionSeed % 360) : 0.0;
+            double argPe = 0.0;
+
+            // When Constellation Phasing is enabled, match the anchor satellite's exact orbital plane
+            // so the stock SpecificOrbitParameter ring passes directly through the anchor & Ghost Slot.
+            if (usePhase && anchorPersistentId != 0)
+            {
+                Vessel anchor = PhaseAngleParameter.FindVesselByPersistentId(anchorPersistentId);
+                if (anchor != null && anchor.orbit != null && anchor.orbit.referenceBody == targetBody)
+                {
+                    semiMajorAxis = anchor.orbit.semiMajorAxis;
+                    ecc = anchor.orbit.eccentricity;
+                    inc = anchor.orbit.inclination;
+                    lan = anchor.orbit.LAN;
+                    argPe = anchor.orbit.argumentOfPeriapsis;
+                }
+            }
+
+            FinePrint.Utilities.OrbitType orbitType = Math.Abs(inc) >= 75.0 && Math.Abs(inc) <= 105.0
                 ? FinePrint.Utilities.OrbitType.POLAR
-                : (Math.Abs(MinOrb) <= 5.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
+                : (Math.Abs(inc) <= 5.0 || Math.Abs(inc) >= 175.0 ? FinePrint.Utilities.OrbitType.EQUATORIAL : FinePrint.Utilities.OrbitType.RANDOM);
             this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
-                orbitType, MinOrb, 0.0, semiMajorAxis, lan, 0.0, 0.0, 0.0, targetBody, 4), null);
-            
+                orbitType, inc, ecc, semiMajorAxis, lan, argPe, 0.0, 0.0, targetBody, 4), null);
+
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
+            if (usePhase && anchorPersistentId != 0)
+            {
+                ContractParameter phaseParam = this.AddParameter(
+                    new PhaseAngleParameter(targetBody, anchorPersistentId, anchorName, phaseDeg), null);
+                phaseParam.DisableOnStateChange = true;
+                phaseParam.SetFunds(6000f * payMult, targetBody);
+                phaseParam.SetReputation(4f, targetBody);
+            }
             Tools.TryAddOptionalRepairPanel(this, targetBody);
             this.AddParameter(new GetCrewCount(crewCount), null);
             base.SetExpiry(3f, 15f);
             base.SetDeadlineYears(1f, targetBody);
             base.SetReputation(15f, 25f, targetBody);
-            base.SetFunds(8000f * payMult, 48000f * payMult, 48000f * payMult, targetBody);
+            base.SetFunds(8000f * payMult, (48000f + (usePhase ? 10000f : 0f)) * payMult, 48000f * payMult, targetBody);
             return true;
         }
 
@@ -107,6 +146,11 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref partName, "Repair Panel", partName, "partname");
             Tools.ContractLoadCheck(node, ref ContractPlayerName, "Woops Defaults Loaded Error", ContractPlayerName, "contractplayername");
             Tools.ContractLoadCheck(node, ref contractAOP, 50, contractAOP, "contractAOP");
+            Tools.ContractLoadCheck(node, ref usePhase, false, usePhase, "usePhase");
+            if (!uint.TryParse(node.GetValue("anchorPersistentId"), out anchorPersistentId))
+                anchorPersistentId = 0;
+            Tools.ContractLoadCheck(node, ref anchorName, "Anchor Satellite", anchorName, "anchorName");
+            Tools.ContractLoadCheck(node, ref phaseDeg, 180.0, phaseDeg, "phaseDeg");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -122,6 +166,10 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("contractplayername", ContractPlayerName);
             node.AddValue("contractAOP", contractAOP);
             node.AddValue("Time", sattime);
+            node.AddValue("usePhase", usePhase);
+            node.AddValue("anchorPersistentId", anchorPersistentId);
+            node.AddValue("anchorName", anchorName ?? "Anchor Satellite");
+            node.AddValue("phaseDeg", phaseDeg);
         }
     }
     #endregion

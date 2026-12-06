@@ -114,12 +114,14 @@
     </Compile>
     <Compile Include="BodySelection.cs" />
     <Compile Include="ConfigNodeStorage.cs" />
+    <Compile Include="ConstellationMapRenderer.cs" />
     <Compile Include="ContractFilterManager.cs" />
     <Compile Include="KACHelper.cs" />
     <Compile Include="KACWrapper.cs" />
     <Compile Include="MCEContracts\CustomContractBase.cs" />
     <Compile Include="MCEContracts\CustomContractBidService.cs" />
     <Compile Include="MCEContracts\CustomContractRegistry.cs" />
+    <Compile Include="MCEContracts\MCE_Constellation_Contract.cs" />
     <Compile Include="MCEContracts\CC-BuildComNetwork.cs" />
     <Compile Include="InstallChecker.cs" />
     <Compile Include="MCEContracts\CC-CustomCrewTransfer.cs" />
@@ -140,6 +142,7 @@
     <Compile Include="MCEParameters\LandingParameters.cs" />
     <Compile Include="MCEParameters\OrbitalParameters.cs" />
     <Compile Include="MCEParameters\PartParameters.cs" />
+    <Compile Include="MCEParameters\PhaseAngleParameter.cs" />
     <Compile Include="MCEParameters\RecoverSurfaceSample.cs" />
     <Compile Include="MCEParameters\ResourcesParameters.cs" />
     <Compile Include="MCEParameters\TimedParameters.cs" />

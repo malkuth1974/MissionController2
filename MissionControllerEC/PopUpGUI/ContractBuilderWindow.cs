@@ -40,8 +40,11 @@ namespace MissionControllerEC
             public uint PersistentId;
             public string Name;
             public CelestialBody Body;
+            public VesselType Type;
             public double OrbitAltMeters;
             public double InclinationDeg;
+            public double ExactInclinationDeg;
+            public double Eccentricity;
         }
 
         private const float WindowWidth = 840f;
@@ -91,6 +94,8 @@ namespace MissionControllerEC
         private int modularDockVesselIdx;
         private int modularEvaVesselIdx;
         private int modularEvaPartIdx;
+        private int modularPhaseAnchorIdx;
+        private int comSatPhaseAnchorIdx;
         private bool showModularGuide;
         private string modularPresetStatus = string.Empty;
         private string filterSearchText = string.Empty;
@@ -238,13 +243,18 @@ namespace MissionControllerEC
                         double orbInc = v.orbit != null
                             ? Math.Round(Math.Min(90.0, Math.Abs(v.orbit.inclination)))
                             : 0.0;
+                        double exactInc = v.orbit != null ? v.orbit.inclination : 0.0;
+                        double ecc = v.orbit != null ? v.orbit.eccentricity : 1.0;
                         orbitingTargets.Add(new OrbitingVesselTarget
                         {
                             PersistentId = v.persistentId,
                             Name = cleanName,
                             Body = v.mainBody,
+                            Type = v.vesselType,
                             OrbitAltMeters = orbAlt,
-                            InclinationDeg = orbInc
+                            InclinationDeg = orbInc,
+                            ExactInclinationDeg = exactInc,
+                            Eccentricity = ecc
                         });
                     }
                 }
@@ -947,6 +957,52 @@ namespace MissionControllerEC
                     if (GUILayout.Button("0°")) SaveInfo.comSatminOrbital = 0;
                     if (GUILayout.Button("+1°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 1);
                     if (GUILayout.Button("+10°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 10);
+                }
+            }
+
+            // Optional Constellation Phasing selector for ComSat Network contracts.
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                List<OrbitingVesselTarget> comSatAnchors = GetCircularPhaseAnchors(body);
+                bool prevComSatPhase = SaveInfo.comSatUsePhase;
+                SaveInfo.comSatUsePhase = GUILayout.Toggle(SaveInfo.comSatUsePhase, " Phase to Existing Satellite (Constellation Slot)");
+                if (SaveInfo.comSatUsePhase && !prevComSatPhase && comSatAnchors.Count > 0)
+                {
+                    comSatPhaseAnchorIdx = Mathf.Clamp(comSatPhaseAnchorIdx, 0, comSatAnchors.Count - 1);
+                    SyncComSatToPhaseAnchor(comSatAnchors[comSatPhaseAnchorIdx]);
+                }
+
+                if (SaveInfo.comSatUsePhase)
+                {
+                    if (comSatAnchors.Count == 0)
+                    {
+                        SaveInfo.comSatAnchorPersistentId = 0;
+                        SaveInfo.comSatAnchorName = "None Loaded";
+                        GUILayout.Label(string.Format("No circular Probe/Relay satellites (ecc <= 0.03) orbiting {0}.", bodyName), warningStyle);
+                    }
+                    else
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Label("Anchor:", smallMutedStyle, GUILayout.Width(55f));
+                            comSatPhaseAnchorIdx = Mathf.Clamp(comSatPhaseAnchorIdx, 0, comSatAnchors.Count - 1);
+                            if (GUILayout.Button("<", GUILayout.Width(28f)))
+                            {
+                                comSatPhaseAnchorIdx = (comSatPhaseAnchorIdx - 1 + comSatAnchors.Count) % comSatAnchors.Count;
+                                SyncComSatToPhaseAnchor(comSatAnchors[comSatPhaseAnchorIdx]);
+                            }
+                            OrbitingVesselTarget anchor = comSatAnchors[comSatPhaseAnchorIdx];
+                            SaveInfo.comSatAnchorPersistentId = anchor.PersistentId;
+                            SaveInfo.comSatAnchorName = anchor.Name;
+                            GUILayout.Label(string.Format("{0} (~{1:N0} km, {2:0.#}°)", anchor.Name, anchor.OrbitAltMeters / 1000.0, anchor.ExactInclinationDeg), valueLabelStyle);
+                            if (GUILayout.Button(">", GUILayout.Width(28f)))
+                            {
+                                comSatPhaseAnchorIdx = (comSatPhaseAnchorIdx + 1) % comSatAnchors.Count;
+                                SyncComSatToPhaseAnchor(comSatAnchors[comSatPhaseAnchorIdx]);
+                            }
+                        }
+                        DrawPhaseSpacingPresets(ref SaveInfo.comSatPhaseDeg);
+                    }
                 }
             }
 
@@ -1868,7 +1924,62 @@ namespace MissionControllerEC
                     }
                 }
 
-                // Objective H: Optional Repair Panel Bonus
+                // Objective H: Constellation Phasing (Circular Anchor Probe/Relay)
+                bool isOrbitMode = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit;
+                List<OrbitingVesselTarget> phaseAnchors = GetCircularPhaseAnchors(body);
+                if (!isOrbitMode && SaveInfo.ModularUsePhase)
+                    SaveInfo.ModularUsePhase = false;
+                GUILayout.Space(2f);
+                GUI.enabled = isOrbitMode && (SaveInfo.ModularUsePhase || (objCount < 4 && phaseAnchors.Count > 0));
+                bool prevModularPhase = SaveInfo.ModularUsePhase;
+                SaveInfo.ModularUsePhase = GUILayout.Toggle(SaveInfo.ModularUsePhase, " Constellation Phasing (Circular Anchor, 15m Lock)");
+                GUI.enabled = true;
+                if (SaveInfo.ModularUsePhase && !prevModularPhase && phaseAnchors.Count > 0)
+                {
+                    modularPhaseAnchorIdx = Mathf.Clamp(modularPhaseAnchorIdx, 0, phaseAnchors.Count - 1);
+                    SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
+                }
+                if (SaveInfo.ModularUsePhase)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(20f);
+                        if (phaseAnchors.Count == 0)
+                        {
+                            SaveInfo.ModularPhaseAnchorPersistentId = 0;
+                            SaveInfo.ModularPhaseAnchorName = "None Loaded";
+                            GUILayout.Label(string.Format("No circular Probe/Relay satellites (ecc <= 0.03) orbiting {0}.", body != null ? body.bodyName : "Target"), warningStyle);
+                        }
+                        else
+                        {
+                            modularPhaseAnchorIdx = Mathf.Clamp(modularPhaseAnchorIdx, 0, phaseAnchors.Count - 1);
+                            if (GUILayout.Button("<", GUILayout.Width(28f)))
+                            {
+                                modularPhaseAnchorIdx = (modularPhaseAnchorIdx - 1 + phaseAnchors.Count) % phaseAnchors.Count;
+                                SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
+                            }
+                            OrbitingVesselTarget anchor = phaseAnchors[modularPhaseAnchorIdx];
+                            SaveInfo.ModularPhaseAnchorPersistentId = anchor.PersistentId;
+                            SaveInfo.ModularPhaseAnchorName = anchor.Name;
+                            GUILayout.Label(string.Format("{0} (~{1:N0} km, {2:0.#}°)", anchor.Name, anchor.OrbitAltMeters / 1000.0, anchor.ExactInclinationDeg), valueLabelStyle);
+                            if (GUILayout.Button(">", GUILayout.Width(28f)))
+                            {
+                                modularPhaseAnchorIdx = (modularPhaseAnchorIdx + 1) % phaseAnchors.Count;
+                                SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
+                            }
+                        }
+                    }
+                    if (phaseAnchors.Count > 0)
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            DrawPhaseSpacingPresets(ref SaveInfo.ModularPhaseDeg);
+                        }
+                    }
+                }
+
+                // Objective I: Optional Repair Panel Bonus
                 GUILayout.Space(2f);
                 GUI.enabled = SaveInfo.ModularRepairBonus || objCount < 4;
                 SaveInfo.ModularRepairBonus = GUILayout.Toggle(SaveInfo.ModularRepairBonus, " Optional Repair Panel Bonus");
@@ -1918,6 +2029,69 @@ namespace MissionControllerEC
             SaveInfo.ModularAltMeters = target.OrbitAltMeters;
             modularAltInput = Math.Round(target.OrbitAltMeters).ToString("F0");
             SaveInfo.ModularIncDeg = target.InclinationDeg;
+        }
+
+        // Filters orbitingTargets to circular Probe/Relay satellites (eccentricity <= 0.03) around the selected body.
+        private List<OrbitingVesselTarget> GetCircularPhaseAnchors(CelestialBody body)
+        {
+            List<OrbitingVesselTarget> result = new List<OrbitingVesselTarget>();
+            if (body == null)
+                return result;
+
+            for (int i = 0; i < orbitingTargets.Count; i++)
+            {
+                OrbitingVesselTarget t = orbitingTargets[i];
+                if (t != null &&
+                    t.Body == body &&
+                    (t.Type == VesselType.Probe || t.Type == VesselType.Relay) &&
+                    t.Eccentricity <= 0.03)
+                {
+                    result.Add(t);
+                }
+            }
+            return result;
+        }
+
+        private void SyncComSatToPhaseAnchor(OrbitingVesselTarget anchor)
+        {
+            if (anchor == null)
+                return;
+            SaveInfo.comSatAnchorPersistentId = anchor.PersistentId;
+            SaveInfo.comSatAnchorName = anchor.Name;
+            SaveInfo.comSatmaxOrbital = anchor.OrbitAltMeters;
+            SaveInfo.comSatminOrbital = anchor.ExactInclinationDeg;
+            SyncNumericTextFields();
+        }
+
+        private void SyncModularToPhaseAnchor(OrbitingVesselTarget anchor)
+        {
+            if (anchor == null)
+                return;
+            SaveInfo.ModularPhaseAnchorPersistentId = anchor.PersistentId;
+            SaveInfo.ModularPhaseAnchorName = anchor.Name;
+            SaveInfo.ModularAltMeters = anchor.OrbitAltMeters;
+            modularAltInput = Math.Round(anchor.OrbitAltMeters).ToString("F0");
+            SaveInfo.ModularIncDeg = Math.Max(0.0, Math.Min(180.0, Math.Abs(anchor.ExactInclinationDeg)));
+        }
+
+        private void DrawPhaseSpacingPresets(ref double phaseDeg)
+        {
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label("Spacing:", smallMutedStyle, GUILayout.Width(55f));
+                DrawPhasePresetBtn("180° (2-Sat)", 180.0, ref phaseDeg);
+                DrawPhasePresetBtn("120° Ahead", 120.0, ref phaseDeg);
+                DrawPhasePresetBtn("120° Behind", -120.0, ref phaseDeg);
+                DrawPhasePresetBtn("90° Ahead", 90.0, ref phaseDeg);
+                DrawPhasePresetBtn("90° Behind", -90.0, ref phaseDeg);
+            }
+        }
+
+        private void DrawPhasePresetBtn(string label, double targetDeg, ref double phaseDeg)
+        {
+            bool active = Math.Abs(phaseDeg - targetDeg) < 0.5;
+            if (GUILayout.Button(label, active ? activeToggleBtnStyle : GUI.skin.button))
+                phaseDeg = targetDeg;
         }
 
         // Returns EVA-attachable small parts currently unlocked in R&D (falls back to OX-STAT if none are found).
