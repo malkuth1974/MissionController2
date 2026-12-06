@@ -157,6 +157,7 @@
     <Compile Include="PopUpGUI\ContractBuilderVisuals.cs" />
     <Compile Include="PopUpGUI\ContractBuilderWindow.cs" />
     <Compile Include="PopUpGUI\DevTestWindow.cs" />
+    <Compile Include="PopUpGUI\MC3DevTestWindow.cs" />
     <Compile Include="PopUpGUI\RecoveryHistoryUI.cs" />
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />

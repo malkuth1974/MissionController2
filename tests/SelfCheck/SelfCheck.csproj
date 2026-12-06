@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>MC3.SelfCheck</RootNamespace>
+    <AssemblyName>SelfCheck</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+</Project>

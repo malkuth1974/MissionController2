@@ -210,7 +210,9 @@ namespace MissionControllerEC.MCEContracts
         protected override string GetSynopsys()
         {
             string bodyName = targetBody != null ? targetBody.bodyName : "Kerbin";
-            return string.Format("De-orbit or salvage \"{0}\" ({1:F2} t) from {2} orbit.", debrisName, debrisMassTons, bodyName);
+            return string.Format(
+                "De-orbit or salvage \"{0}\" ({1:F2} t) from {2} orbit. Complete the mission by de-orbiting the debris to burn up or impact, or by attaching parachutes / recovering it intact at Kerbin for Stage Recovery salvage cash.",
+                debrisName, debrisMassTons, bodyName);
         }
 
         protected override string GetNotes()

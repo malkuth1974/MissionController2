@@ -97,6 +97,8 @@ namespace MissionControllerEC.PopUpGUI
         private void Draw(int id)
         {
             GUILayout.Label("MC3 DEV TEST MENU", titleStyle);
+            if (GUILayout.Button("Open MC3 QA & Spawner Console"))
+                MC3DevTestWindow.Open();
             Vessel v = FlightGlobals.ActiveVessel;
             if (HighLogic.LoadedScene != GameScenes.FLIGHT || v == null)
             {

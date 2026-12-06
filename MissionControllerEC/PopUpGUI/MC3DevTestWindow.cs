@@ -1,0 +1,182 @@
+#if MC3_DEV
+// MC3-DEV: Developer-only QA & Contract Spawner Console.
+// Compiled ONLY when MC3_DEV is defined (Debug configuration); omitted from Release builds.
+using System;
+using System.Collections.Generic;
+using Contracts;
+using UnityEngine;
+
+namespace MissionControllerEC.PopUpGUI
+{
+    /// <summary>
+    /// Isolated developer QA console providing one-click contract spawning
+    /// and Flight quick-test helpers (test debris &amp; constellation wedge nudge).
+    /// </summary>
+    internal class MC3DevTestWindow : MonoBehaviour
+    {
+        private static MC3DevTestWindow instance;
+        private static Rect windowRect = new Rect(500, 80, 360, 380);
+        private string status = "Ready.";
+
+        internal static void Open()
+        {
+            if (instance != null) return;
+            GameObject host = new GameObject("MC3_DevQAWindow");
+            instance = host.AddComponent<MC3DevTestWindow>();
+        }
+
+        internal static void Close()
+        {
+            if (instance == null) return;
+            MC3DevTestWindow closing = instance;
+            instance = null;
+            Destroy(closing.gameObject);
+        }
+
+        private void Awake() { GameEvents.onGameSceneSwitchRequested.Add(OnScene); }
+
+        private void OnDestroy()
+        {
+            GameEvents.onGameSceneSwitchRequested.Remove(OnScene);
+            if (instance == this) instance = null;
+        }
+
+        private void OnScene(GameEvents.FromToAction<GameScenes, GameScenes> d) { Close(); }
+
+        private void OnGUI()
+        {
+            GUI.skin = HighLogic.Skin;
+            windowRect = GUILayout.Window(GetInstanceID(), windowRect, Draw, "MC3 QA & Spawner Console");
+        }
+
+        private void Draw(int id)
+        {
+            GUILayout.Label("<b>One-Click Contract Spawner</b>");
+            if (ContractSystem.Instance == null)
+            {
+                GUILayout.Label("ContractSystem not active.");
+            }
+            else
+            {
+                if (GUILayout.Button("Spawn & Accept: Constellation Phasing"))
+                    SpawnContract("MCE_Constellation_Contract");
+                if (GUILayout.Button("Spawn & Accept: Kessler Debris Cleanup"))
+                    SpawnContract("MCE_DebrisSalvage_Contract");
+                if (GUILayout.Button("Spawn & Accept: Satellite/Station Repair"))
+                    SpawnContract("MCE_Repair_Contract");
+                if (GUILayout.Button("Spawn & Accept: Rover Expedition"))
+                    SpawnContract("MCE_Rover_Contract");
+            }
+
+            GUILayout.Space(8);
+            GUILayout.Label("<b>Flight Quick-Test Helpers</b>");
+            if (HighLogic.LoadedScene != GameScenes.FLIGHT || FlightGlobals.ActiveVessel == null)
+            {
+                GUILayout.Label("Enter Flight with an active vessel to use Flight helpers.");
+            }
+            else
+            {
+                if (GUILayout.Button("Spawn Test Debris (100 km LKO)"))
+                    SpawnTestDebrisLKO();
+                if (GUILayout.Button("Nudge Near Constellation Wedge (~10 deg)"))
+                    NudgeNearConstellationWedge();
+            }
+
+            GUILayout.Space(8);
+            GUILayout.Label("Status: " + status);
+            if (GUILayout.Button("Close")) Close();
+            GUI.DragWindow();
+        }
+
+        /// <summary>
+        /// Uses ContractSystem to generate, offer, and accept a contract by type name.
+        /// </summary>
+        private void SpawnContract(string typeName)
+        {
+            try
+            {
+                Type targetType = null;
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    targetType = asm.GetType("MissionControllerEC.MCEContracts." + typeName) ?? asm.GetType(typeName);
+                    if (targetType != null) break;
+                }
+
+                if (targetType == null)
+                {
+                    status = "Type not found: " + typeName;
+                    return;
+                }
+
+                int seed = UnityEngine.Random.Range(1000, 999999);
+                Contract c = ContractSystem.Instance.GenerateContract(seed, Contract.ContractPrestige.Significant, targetType);
+                if (c == null)
+                {
+                    status = "Generator returned null (preconditions not met): " + typeName;
+                    return;
+                }
+
+                ContractSystem.Instance.Contracts.Add(c);
+                c.Offer();
+                c.Accept();
+                status = "Accepted: " + c.Title;
+            }
+            catch (Exception ex)
+            {
+                status = "Spawn error: " + ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// Creates a real ~1.2t VesselType.Debris in 100 km circular LKO for Kessler testing.
+        /// </summary>
+        private void SpawnTestDebrisLKO()
+        {
+            try
+            {
+                CelestialBody kerbin = FlightGlobals.GetHomeBody();
+                double sma = kerbin.Radius + 100000.0;
+                Orbit orb = new Orbit(0.0, 0.0, sma, 0.0, 0.0, UnityEngine.Random.Range(0f, 6.28f), Planetarium.GetUniversalTime(), kerbin);
+
+                ConfigNode partNode = ProtoVessel.CreatePartNode("fuelTankSmallFlat", 0);
+                ConfigNode vesselNode = ProtoVessel.CreateVesselNode(
+                    "MC3 Test Debris " + UnityEngine.Random.Range(10, 99),
+                    VesselType.Debris,
+                    orb,
+                    0,
+                    new[] { partNode });
+
+                HighLogic.CurrentGame.AddVessel(vesselNode);
+                status = "Spawned 100 km LKO test debris.";
+            }
+            catch (Exception ex)
+            {
+                status = "Debris spawn error: " + ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// Places the active vessel ~10 deg outside a matched circular orbit for quick phasing tests.
+        /// </summary>
+        private void NudgeNearConstellationWedge()
+        {
+            try
+            {
+                Vessel v = FlightGlobals.ActiveVessel;
+                Orbit o = v.orbit;
+                double newMeanAnomaly = o.meanAnomalyAtEpoch + (10.0 * Math.PI / 180.0);
+                Orbit nudged = new Orbit(o.inclination, 0.001, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, newMeanAnomaly, o.epoch, o.referenceBody);
+                v.orbitDriver.orbit = nudged;
+                v.orbitDriver.orbit.Init();
+                v.orbitDriver.UpdateOrbit();
+                GameEvents.onVesselWasModified.Fire(v);
+                status = "Nudged active vessel ~10 deg in circularized orbit.";
+            }
+            catch (Exception ex)
+            {
+                status = "Nudge error: " + ex.Message;
+            }
+        }
+    }
+}
+#endif
