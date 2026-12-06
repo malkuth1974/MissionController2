@@ -1,6 +1,6 @@
 <p>
-  <a href="https://github.com/malkuth1974/MissionController2/releases"><img src="docs/images/ckan_badge.png" alt="Available on CKAN" height="28"></a>
-  <a href="https://github.com/malkuth1974/MissionController2"><img src="docs/images/github_badge.png" alt="MCE3 on GitHub" height="28"></a>
+  <a href="https://github.com/malkuth1974/MissionController2"><img src="docs/images/ckan_badge.png" alt="Available on CKAN" height="28"></a>
+  <a href="https://github.com/malkuth1974/MissionController2/releases"><img src="docs/images/github_badge.png" alt="MCE3 on GitHub" height="28"></a>
   <a href="https://github.com/malkuth1974/MissionController2/issues"><img src="docs/images/bugs_badge.png" alt="Report Bugs - Include KSP.log" height="28"></a>
   <a href="https://github.com/malkuth1974/MissionController2/blob/master/LICENSE.md"><img src="docs/images/license_badge.png" alt="Source and License - GPL-3.0" height="28"></a>
 </p>
