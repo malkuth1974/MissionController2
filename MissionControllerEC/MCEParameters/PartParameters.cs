@@ -557,6 +557,8 @@ namespace MissionControllerEC.MCEParameters
         private bool kacCheck = false;
         private bool setTime = true;
         private bool updated = false;
+        private double lastTickUT = 0.0;
+        private bool isPausedOutsideZone = false;
 
         public OrbialResearchPartCheck()
         {
@@ -574,6 +576,13 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
+            if (isPausedOutsideZone && this.State != ParameterState.Complete)
+            {
+                double remaining = Math.Max(0.0, missionTime - diff);
+                return string.Format("{0} (Paused — Re-enter Scan Zone, {1} left)",
+                    Localizer.Format("#autoLOC_MissionController2_1000221"),
+                    KSPUtil.PrintTimeCompact(remaining, false));
+            }
             return ContractTimerUI.FormatTitleWithRemaining(
                 Localizer.Format("#autoLOC_MissionController2_1000221") + " ",
                 missionTime,
@@ -622,6 +631,7 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref missionTime, 1000, missionTime, "missiontime");
             Tools.ContractLoadCheck(node, ref diff, 0, diff, "diff");
             Tools.ContractLoadCheck(node, ref setTime, false, setTime, "settime");
+            lastTickUT = 0.0;
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -642,20 +652,43 @@ namespace MissionControllerEC.MCEParameters
 
                     if (MCEOrbitalScanning.doOrbitResearch)
                     {
+                        OrbitalScanZoneParameter zone = GetSiblingScanZoneParameter();
+                        if (zone != null && !zone.IsInScanZone)
+                        {
+                            // Pause cumulative scan progress outside the Scan Zone without resetting diff,
+                            // so multi-minute scans resume cleanly on the next orbital pass.
+                            isPausedOutsideZone = true;
+                            lastTickUT = 0.0;
+                            KACHelper.RemoveStockParameterAlarm(this);
+                            if (diff > 0.0)
+                                ContractTimerUI.Update(this, "Paused — Re-enter Scan Zone", Math.Max(0.0, missionTime - diff), true);
+                            return;
+                        }
+
+                        isPausedOutsideZone = false;
+                        double now = Planetarium.GetUniversalTime();
+
                         if (HighLogic.LoadedSceneIsFlight && setTime)
                         {
                             contractSetTime();
-                            KACHelper.EnsureStockParameterAlarm(
-                                this,
-                                string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
-                                savedTime + missionTime,
-                                vessel,
-                                forceRefresh: true);
+                            lastTickUT = now;
                         }
 
                         if (!KACWrapper.APIReady && !setTime)
                         {
-                            diff = Planetarium.GetUniversalTime() - savedTime;
+                            if (zone != null)
+                            {
+                                // Cumulative mode: only accumulate elapsed UT while inside the Green Scan Zone.
+                                if (lastTickUT <= 0.0 || lastTickUT > now)
+                                    lastTickUT = now;
+                                diff += Math.Max(0.0, now - lastTickUT);
+                                lastTickUT = now;
+                            }
+                            else
+                            {
+                                diff = now - savedTime;
+                            }
+
                             if (diff >= missionTime)
                             {
                                 KACHelper.RemoveStockParameterAlarm(this);
@@ -665,24 +698,38 @@ namespace MissionControllerEC.MCEParameters
                             }
                             else
                             {
+                                double remaining = missionTime - diff;
                                 KACHelper.EnsureStockParameterAlarm(
                                     this,
                                     string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
-                                    savedTime + missionTime,
+                                    now + remaining,
                                     vessel);
-                                ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, true);
+                                ContractTimerUI.Update(this, "Ionization Scan", remaining, true);
                             }
                         }
                         if (KACWrapper.APIReady && !setTime && kacCheck == false)
                         {
-
-                            diff = Planetarium.GetUniversalTime() + missionTime;
-                            KACHelper.CreateAlarmMC2("Wait For Time TO End Orbital Research", diff);
-                            kacCheck = true;                            
+                            double remaining = zone != null ? Math.Max(0.0, missionTime - diff) : missionTime;
+                            double alarmUT = now + remaining;
+                            KACHelper.CreateAlarmMC2("Wait For Time TO End Orbital Research", alarmUT);
+                            kacCheck = true;
                         }
-                        if (Planetarium.GetUniversalTime() > diff && kacCheck)
+                        if (zone != null && KACWrapper.APIReady && !setTime)
+                        {
+                            if (lastTickUT <= 0.0 || lastTickUT > now)
+                                lastTickUT = now;
+                            diff += Math.Max(0.0, now - lastTickUT);
+                            lastTickUT = now;
+                            if (diff >= missionTime)
+                            {
+                                ContractTimerUI.Complete(this, "Orbital Ionization Scan Complete!");
+                                base.SetComplete();
+                            }
+                        }
+                        else if (zone == null && Planetarium.GetUniversalTime() > diff && kacCheck)
+                        {
                             base.SetComplete();
-                        else { }
+                        }
                     }
                     else { }
                 }
@@ -693,6 +740,9 @@ namespace MissionControllerEC.MCEParameters
 
         internal void TickNonFlight()
         {
+            if (GetSiblingScanZoneParameter() != null)
+                return;
+
             if (!setTime && savedTime > 0 && !KACWrapper.APIReady)
             {
                 diff = Planetarium.GetUniversalTime() - savedTime;
@@ -728,6 +778,19 @@ namespace MissionControllerEC.MCEParameters
             savedTime = Planetarium.GetUniversalTime();
             setTime = false;
             Log.Info("Time countdown has been set");
+        }
+
+        private OrbitalScanZoneParameter GetSiblingScanZoneParameter()
+        {
+            if (this.Root == null)
+                return null;
+            for (int i = 0; i < this.Root.ParameterCount; i++)
+            {
+                OrbitalScanZoneParameter zone = this.Root.GetParameter(i) as OrbitalScanZoneParameter;
+                if (zone != null)
+                    return zone;
+            }
+            return null;
         }
 
 
@@ -894,6 +957,7 @@ namespace MissionControllerEC.MCEParameters
             setTime = false;
             Log.Info("Time countdown has been set");
         }
+
         public void flightReady()
         {
             base.SetIncomplete();

@@ -66,6 +66,10 @@ namespace MissionControllerEC.PopUpGUI
                     SpawnContract("MCE_Repair_Contract");
                 if (GUILayout.Button("Spawn & Accept: Rover Expedition"))
                     SpawnContract("MCE_Rover_Contract");
+                if (GUILayout.Button("Spawn & Accept: Orbital Ionization Scan"))
+                    SpawnContract("MCE_orbital_Scan_Contract");
+                if (GUILayout.Button("Spawn & Accept: Surface Ground Scan"))
+                    SpawnContract("MCE_Lander_Research_Scan");
             }
 
             GUILayout.Space(8);
@@ -81,6 +85,11 @@ namespace MissionControllerEC.PopUpGUI
                 if (GUILayout.Button("Nudge Near Constellation Wedge (~10 deg)"))
                     NudgeNearConstellationWedge();
             }
+
+            GUILayout.Space(8);
+            GUILayout.Label("<b>UI & Release Helpers</b>");
+            if (GUILayout.Button("Preview What's New"))
+                WhatsNewWindow.Open();
 
             GUILayout.Space(8);
             GUILayout.Label("Status: " + status);

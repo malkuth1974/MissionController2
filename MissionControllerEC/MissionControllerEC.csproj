@@ -116,6 +116,8 @@
     <Compile Include="ConfigNodeStorage.cs" />
     <Compile Include="ConstellationMapRenderer.cs" />
     <Compile Include="MCETargetMarkerRenderer.cs" />
+    <Compile Include="ScanZoneMapRenderer.cs" />
+    <Compile Include="ScanZoneMath.cs" />
     <Compile Include="ContractFilterManager.cs" />
     <Compile Include="KACHelper.cs" />
     <Compile Include="KACWrapper.cs" />
@@ -143,6 +145,8 @@
     <Compile Include="MCEParameters\GroundStationPostion.cs" />
     <Compile Include="MCEParameters\LandingParameters.cs" />
     <Compile Include="MCEParameters\OrbitalParameters.cs" />
+    <Compile Include="MCEParameters\OrbitalScanZoneParameter.cs" />
+    <Compile Include="MCEParameters\SurfaceSurveyZoneParameter.cs" />
     <Compile Include="MCEParameters\PartParameters.cs" />
     <Compile Include="MCEParameters\PhaseAngleParameter.cs" />
     <Compile Include="MCEParameters\RecoverSurfaceSample.cs" />
@@ -162,6 +166,7 @@
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />
     <Compile Include="PopUpGUI\StageRecoveryEditorWindow.cs" />
+    <Compile Include="PopUpGUI\WhatsNewWindow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RegisterToolbar.cs" />
     <Compile Include="SaveInfo.cs" />

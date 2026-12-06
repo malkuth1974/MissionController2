@@ -54,23 +54,25 @@ namespace MissionControllerEC.MCEContracts
             Orbit o = FinePrint.Utilities.OrbitUtilities.GenerateOrbit(MissionSeed, targetBody, FinePrint.Utilities.OrbitType.EQUATORIAL, .1, 0, 0);
             //Using Fineprint to double check its own calculations.
             FinePrint.Utilities.OrbitUtilities.ValidateOrbit(MissionSeed, ref o, FinePrint.Utilities.OrbitType.EQUATORIAL, .1, 0);
+            double scanWindowDeg = Tools.RandomNumber(0, 359);
             //Log.Info("MCE Research Contract Orbit Values: " + " APA " + o.ApA + " PEA " + o.PeA + " Seed Number " + MissionSeed.ToString());
 
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
-            this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.EQUATORIAL, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 4), null);           
+            this.AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(FinePrint.Utilities.OrbitType.EQUATORIAL, o.inclination, o.eccentricity, o.semiMajorAxis, o.LAN, o.argumentOfPeriapsis, o.meanAnomalyAtEpoch, o.epoch, targetBody, 4), null);
+            this.AddParameter(new OrbitalScanZoneParameter(targetBody, o, scanWindowDeg, OrbitalScanZoneParameter.DefaultToleranceDeg), null);
             this.orbitresearch2 = this.AddParameter(new OrbialResearchPartCheck(targetBody, missionTime), null);
-            orbitresearch2.SetFunds(2500f * payMult, targetBody);
+            orbitresearch2.SetFunds(2000f * payMult, targetBody);
             orbitresearch2.SetReputation(3, targetBody);
-            orbitresearch2.SetScience(2, targetBody);
+            orbitresearch2.SetScience(5, targetBody);
             this.AddParameter(new PartGoal(partName, partNumber,false), null);
             Tools.TryAddOptionalRepairPanel(this, targetBody);
             this.AddParameter(new GetCrewCount(0), null);
             this.prestige = ContractPrestige.Significant;
             base.SetExpiry(3f, 10f);
-            base.SetScience(3f, targetBody);
+            base.SetScience(8f, targetBody);
             base.SetDeadlineYears(3f, targetBody);
             base.SetReputation(6f, 10f, targetBody);
-            base.SetFunds(5000f * payMult, 40000f * payMult, 40000f * payMult, targetBody);
+            base.SetFunds(4000f * payMult, 32000f * payMult, 32000f * payMult, targetBody);
 
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
@@ -108,7 +110,7 @@ namespace MissionControllerEC.MCEContracts
 
             Localizer.Format("#autoLOC_MissionController2_1000161") +		// #autoLOC_MissionController2_1000161 = The electric field also enables the device to work continuously by mopping up electrons, which prevents the fill gas from becoming saturated, where no more ions could be collected, and by preventing the recombination of ion pairs, which would diminish the ion current. This mode of operation is referred to as current mode, meaning that the output signal is a continuous current, and not a pulse output as in the cases of the Geiger-Müller tube or the proportional counter.\n\n
 
-            Localizer.Format("#autoLOC_MissionController2_1000162");		// #autoLOC_MissionController2_1000162 = Referring to the accompanying ion pair collection graph, it can be seen that in the ion chamber operating region the collection of ion pairs is effectively constant over a range of applied voltage, as due to its relatively low electric field strength the ion chamber does not have any multiplication effect. This is in distinction to the Geiger-Müller tube or the proportional counter whereby secondary electrons, and ultimately multiple avalanches, greatly amplify the original ion-current charge.
+            Localizer.Format("#autoLOC_MissionController2_1000162") + "\n\nTarget Zone Requirement: Enter the highlighted Orbital Scan Window (turns Bright Green when in bracket) before triggering the Ionization Chamber scan, and hold inside the window during the scan countdown.";		// #autoLOC_MissionController2_1000162 = Referring to the accompanying ion pair collection graph, it can be seen that in the ion chamber operating region the collection of ion pairs is effectively constant over a range of applied voltage, as due to its relatively low electric field strength the ion chamber does not have any multiplication effect. This is in distinction to the Geiger-Müller tube or the proportional counter whereby secondary electrons, and ultimately multiple avalanches, greatly amplify the original ion-current charge.
         }
         protected override string GetNotes()
         {
@@ -116,7 +118,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetSynopsys()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000164") + " " + targetBody.bodyName;		// #autoLOC_MissionController2_1000164 = Orbit And Conduct Ionization Scan Of 
+            return Localizer.Format("#autoLOC_MissionController2_1000164") + " " + targetBody.bodyName + " inside the highlighted Orbital Scan Window.";		// #autoLOC_MissionController2_1000164 = Orbit And Conduct Ionization Scan Of 
         }
         protected override string MessageCompleted()
         {
@@ -158,17 +160,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected static CelestialBody GetUnreachedTargets()
         {
-            var bodies = Contract.GetBodies_Reached(true, false);
-            if (bodies != null)
-            {
-                if (bodies.Count > 0)
-                    return bodies[UnityEngine.Random.Range(0, bodies.Count)];
-            }
-            else
-            {
-                return null;
-            }
-            return null;
+            return ScanZoneMath.PickProgressionBody(Contract.GetBodies_Reached(true, false), requireSolidSurface: false, preferNonHome: false);
         }
     }
     #endregion
@@ -209,25 +201,26 @@ namespace MissionControllerEC.MCEContracts
             }
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.landerscan1 = this.AddParameter(new InOrbitGoal(targetBody), null);
-            landerscan1.SetFunds(1500f * payMult, targetBody);
+            landerscan1.SetFunds(1200f * payMult, targetBody);
             landerscan1.SetReputation(2, targetBody);
-            landerscan1.SetScience(1, targetBody);
+            landerscan1.SetScience(3, targetBody);
             this.landerscan2 = this.AddParameter(new LandingParameters(targetBody, true), null);
-            landerscan2.SetFunds(2000f * payMult, targetBody);
+            landerscan2.SetFunds(1500f * payMult, targetBody);
             landerscan2.SetReputation(3, targetBody);
-            landerscan2.SetScience(2, targetBody);
+            landerscan2.SetScience(4, targetBody);
+            this.AddParameter(new SurfaceSurveyZoneParameter(targetBody, MissionSeed), null);
             this.landerscan3 = this.AddParameter(new LanderResearchPartCheck(targetBody, amountTime), null);
-            landerscan3.SetFunds(2500f * payMult, targetBody);
+            landerscan3.SetFunds(2000f * payMult, targetBody);
             landerscan3.SetReputation(4, targetBody);
-            landerscan3.SetScience(2, targetBody);
+            landerscan3.SetScience(5, targetBody);
             this.AddParameter(new PartGoal(partName, partNumber,false), null);
             this.AddParameter(new GetCrewCount(0), null);
             //this.prestige = ContractPrestige.Significant;
             base.SetExpiry(3f, 10f);
-            base.SetScience(6f, targetBody);
+            base.SetScience(12f, targetBody);
             base.SetDeadlineYears(3f, targetBody);
             base.SetReputation(12f, 15f, targetBody);
-            base.SetFunds(6000f * payMult, 45000f * payMult, 45000f * payMult, targetBody);
+            base.SetFunds(5000f * payMult, 36000f * payMult, 36000f * payMult, targetBody);
 
             this.agent = Tools.GetMalkuthAgent() ?? this.agent;
             return true;
@@ -255,7 +248,7 @@ namespace MissionControllerEC.MCEContracts
 
             return Localizer.Format("#autoLOC_MissionController2_1000170") +		// #autoLOC_MissionController2_1000170 = Mass spectrometry (MS) is an analytical chemistry technique that helps identify the amount and type of chemicals present in a sample by measuring the mass-to-charge ratio and abundance of gas-phase ions.\n\n A mass spectrum (plural spectra) is a plot of the ion signal as a function of the mass-to-charge ratio. The spectra are used to determine the elemental or isotopic signature of a sample, the masses of particles and of molecules, and to elucidate the chemical structures of molecules, such as peptides and other chemical compounds. Mass spectrometry works by ionizing chemical compounds to generate charged molecules or molecule fragments and measuring their mass-to-charge ratios.\n\n
 
-                Localizer.Format("#autoLOC_MissionController2_1000171");		// #autoLOC_MissionController2_1000171 = In a typical MS procedure, a sample, which may be solid, liquid, or gas, is ionized, for example by bombarding it with electrons. This may cause some of the sample's molecules to break into charged fragments. These ions are then separated according to their mass-to-charge ratio, typically by accelerating them and subjecting them to an electric or magnetic field: ions of the same mass-to-charge ratio will undergo the same amount of deflection.[1] The ions are detected by a mechanism capable of detecting charged particles, such as an electron multiplier. Results are displayed as spectra of the relative abundance of detected ions as a function of the mass-to-charge ratio. The atoms or molecules in the sample can be identified by correlating known masses to the identified masses or through a characteristic fragmentation pattern.
+                Localizer.Format("#autoLOC_MissionController2_1000171") + "\n\nTarget Zone Requirement: Land inside the marked Surface Survey Circle before running the Mass Spectrometry ground scan.";		// #autoLOC_MissionController2_1000171 = In a typical MS procedure, a sample, which may be solid, liquid, or gas, is ionized, for example by bombarding it with electrons. This may cause some of the sample's molecules to break into charged fragments. These ions are then separated according to their mass-to-charge ratio, typically by accelerating them and subjecting them to an electric or magnetic field: ions of the same mass-to-charge ratio will undergo the same amount of deflection.[1] The ions are detected by a mechanism capable of detecting charged particles, such as an electron multiplier. Results are displayed as spectra of the relative abundance of detected ions as a function of the mass-to-charge ratio. The atoms or molecules in the sample can be identified by correlating known masses to the identified masses or through a characteristic fragmentation pattern.
         }
         protected override string GetNotes()
         {
@@ -263,7 +256,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetSynopsys()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000173") + " " + targetBody.bodyName + " and conduct Mass Spectrometry Analysis for our company.";		// #autoLOC_MissionController2_1000173 = Land an unmanned vessel on 
+            return Localizer.Format("#autoLOC_MissionController2_1000173") + " " + targetBody.bodyName + " inside the marked Surface Survey Zone and conduct Mass Spectrometry Analysis for our company.";		// #autoLOC_MissionController2_1000173 = Land an unmanned vessel on 
         }
         protected override string MessageCompleted()
         {
@@ -300,7 +293,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected static CelestialBody GetUnreachedTargets()
         {
-            return Tools.GetReachedSolidBody(Contract.GetBodies_Reached(false, false), preferNonHome: true);
+            return ScanZoneMath.PickProgressionBody(Contract.GetBodies_Reached(false, false), requireSolidSurface: true, preferNonHome: true);
         }
     }
     #endregion

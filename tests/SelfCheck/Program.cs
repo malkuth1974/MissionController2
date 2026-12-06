@@ -35,6 +35,7 @@ namespace MC3.SelfCheck
             ConstellationMathTests.Register(Run);
             StageRecoveryMathTests.Register(Run);
             AgencyBiddingTests.Register(Run);
+            ScanZoneMathTests.Register(Run);
 
             sw.Stop();
             Console.WriteLine();

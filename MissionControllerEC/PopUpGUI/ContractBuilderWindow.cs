@@ -690,6 +690,19 @@ namespace MissionControllerEC
                             ContractBidWindow.Close();
                             showLedgerWindow = true;
                         });
+
+                    GUILayout.Space(6f);
+
+                    DrawMastheadButton(
+                        "What's New",
+                        null,
+                        false,
+                        () =>
+                        {
+                            BodySelection.CloseIfOpen();
+                            ContractBidWindow.Close();
+                            PopUpGUI.WhatsNewWindow.Open();
+                        });
                 }
             }
         }

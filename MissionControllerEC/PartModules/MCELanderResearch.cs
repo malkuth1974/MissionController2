@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using KSP.Localization;
+using MissionControllerEC.MCEParameters;
 
 namespace MissionControllerEC.PartModules
 {
@@ -34,6 +35,19 @@ namespace MissionControllerEC.PartModules
 
         public void checkVesselResearch()
         {
+            SurfaceSurveyZoneParameter zone = SurfaceSurveyZoneParameter.FindActiveForVessel(FlightGlobals.ActiveVessel);
+            if (zone != null)
+            {
+                bool validSit = roverlanded || (zone.IsOceanTarget && roverlandedWet);
+                if (!validSit || !zone.IsVesselInsideZone(FlightGlobals.ActiveVessel))
+                {
+                    doLanderResearch = false;
+                    scanStart = false;
+                    ScreenMessages.PostScreenMessage("Land inside the marked Surface Survey Circle before running the Mass Spectrometry scan.");
+                    return;
+                }
+            }
+
             if (roverlanded != false || roverlandedWet != false)
             {
                 doLanderResearch = true;

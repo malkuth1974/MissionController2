@@ -9,11 +9,13 @@ if "%TARGET_FILE%"=="" set "TARGET_FILE=MissionControllerEC.dll"
 
 set "GAMEDIR=Missioncontroller"
 set "VERSIONFILE=%GAMEDIR%3.version"
+set "RELEASE_SUFFIX=RC3"
 
 for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$v=(Get-Content '%VERSIONFILE%' -Raw | ConvertFrom-Json).VERSION; if ($v.BUILD -ne 0) { '{0}.{1}.{2}.{3}' -f $v.MAJOR,$v.MINOR,$v.PATCH,$v.BUILD } else { '{0}.{1}.{2}' -f $v.MAJOR,$v.MINOR,$v.PATCH }"`) do set "VERSION=%%V"
 
 if "%VERSION%"=="" set "VERSION=0.0.0.0"
-echo Packaging Missioncontroller-%VERSION%.zip ...
+set "FULL_VERSION=%VERSION%%RELEASE_SUFFIX%"
+echo Packaging Missioncontroller-%FULL_VERSION%.zip ...
 
 set "STAGE=%TEMP%\MCE_ReleaseStage_%RANDOM%"
 set "STAGE_MOD=%STAGE%\GameData\%GAMEDIR%"
@@ -28,7 +30,7 @@ copy /Y "%VERSIONFILE%" "%STAGE_MOD%\" >nul
 if exist "LICENSE.md" copy /Y "LICENSE.md" "%STAGE_MOD%\" >nul
 if exist "README.md" copy /Y "README.md" "%STAGE_MOD%\" >nul
 
-set "ZIP_PATH=%TARGET_DIR%Missioncontroller-%VERSION%.zip"
+set "ZIP_PATH=%TARGET_DIR%Missioncontroller-%FULL_VERSION%.zip"
 if exist "%ZIP_PATH%" del /F /Q "%ZIP_PATH%"
 
 powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\GameData' -DestinationPath '%ZIP_PATH%' -CompressionLevel Optimal"
