@@ -45,6 +45,7 @@ namespace MissionControllerEC
         private Vector2 scrollPos;
 
         private bool stylesInitialized;
+        private MceUiTheme lastStyleTheme;
         private GUIStyle windowStyle;
         private GUIStyle cardStyle;
         private GUIStyle logoFrameStyle;
@@ -165,11 +166,14 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            if (stylesInitialized)
+            // Bug fix — Lesson learned: Cache the active MceUiTheme alongside stylesInitialized and rebuild styles/skin when the theme changes, matching the other MCE windows.
+            MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
+            if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
             stylesInitialized = true;
-            GUI.skin = HighLogic.Skin;
+            lastStyleTheme = theme;
+            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             if (windowBgTex == null)
             {
@@ -192,19 +196,23 @@ namespace MissionControllerEC
                 logoFrameTex.Apply();
             }
 
-            windowStyle = new GUIStyle(HighLogic.Skin.window);
-            windowStyle.normal.background = windowBgTex;
-            windowStyle.onNormal.background = windowBgTex;
-            windowStyle.focused.background = windowBgTex;
-            windowStyle.onFocused.background = windowBgTex;
-            windowStyle.active.background = windowBgTex;
-            windowStyle.onActive.background = windowBgTex;
+            windowStyle = new GUIStyle(GUI.skin.window);
+            if (theme == MceUiTheme.AiCodedUi)
+            {
+                windowStyle.normal.background = windowBgTex;
+                windowStyle.onNormal.background = windowBgTex;
+                windowStyle.focused.background = windowBgTex;
+                windowStyle.onFocused.background = windowBgTex;
+                windowStyle.active.background = windowBgTex;
+                windowStyle.onActive.background = windowBgTex;
+            }
 
-            cardStyle = new GUIStyle(HighLogic.Skin.box);
-            cardStyle.normal.background = cardBgTex;
+            cardStyle = new GUIStyle(GUI.skin.box);
+            if (theme == MceUiTheme.AiCodedUi)
+                cardStyle.normal.background = cardBgTex;
             cardStyle.padding = new RectOffset(10, 10, 8, 8);
 
-            logoFrameStyle = new GUIStyle(HighLogic.Skin.box);
+            logoFrameStyle = new GUIStyle(GUI.skin.box);
             logoFrameStyle.normal.background = logoFrameTex;
             logoFrameStyle.padding = new RectOffset(2, 2, 2, 2);
 
@@ -300,7 +308,7 @@ namespace MissionControllerEC
         private void OnGUI()
         {
             InitStyles();
-            GUI.skin = HighLogic.Skin;
+            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
             string title = "Sponsor Bids — " + GetDisplayContractTitle();
 

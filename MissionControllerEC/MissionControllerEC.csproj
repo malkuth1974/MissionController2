@@ -115,6 +115,7 @@
     <Compile Include="BodySelection.cs" />
     <Compile Include="ConfigNodeStorage.cs" />
     <Compile Include="ConstellationMapRenderer.cs" />
+    <Compile Include="MCETargetMarkerRenderer.cs" />
     <Compile Include="ContractFilterManager.cs" />
     <Compile Include="KACHelper.cs" />
     <Compile Include="KACWrapper.cs" />
@@ -122,6 +123,7 @@
     <Compile Include="MCEContracts\CustomContractBidService.cs" />
     <Compile Include="MCEContracts\CustomContractRegistry.cs" />
     <Compile Include="MCEContracts\MCE_Constellation_Contract.cs" />
+    <Compile Include="MCEContracts\MCE_DebrisSalvage_Contract.cs" />
     <Compile Include="MCEContracts\CC-BuildComNetwork.cs" />
     <Compile Include="InstallChecker.cs" />
     <Compile Include="MCEContracts\CC-CustomCrewTransfer.cs" />

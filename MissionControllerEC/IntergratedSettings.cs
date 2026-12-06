@@ -35,6 +35,10 @@ namespace MissionControllerEC
         public bool MCERoverContracts = true;
         [GameParameters.CustomParameterUI("MCE Constellation Phasing Contracts Enabled?", toolTip = "Procedural contracts to phase new relays into existing circular satellite constellations.")]
         public bool ConstellationContracts = true;
+        [GameParameters.CustomParameterUI("MCE Kessler Debris Cleanup Enabled?", toolTip = "Procedural contracts to de-orbit or salvage real player orbital debris (>= 0.5 t) around Kerbin, Mun, and Minmus.")]
+        public bool DebrisSalvageContracts = true;
+        [GameParameters.CustomParameterUI("HUD Pointer for Any Target", toolTip = "Show MCE's 3D HUD diamond and off-screen edge arrow for any vessel or docking port you set as Target in KSP (even outside MCE contracts).")]
+        public bool ShowActiveTargetHUD = true;
     }
 
     public class MCE_IntergratedSettings2 : GameParameters.CustomParameterNode

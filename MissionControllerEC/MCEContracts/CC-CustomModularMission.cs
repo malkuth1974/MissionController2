@@ -59,6 +59,13 @@ namespace MissionControllerEC.MCEContracts
         private double awardedBonusFunds = 0;
         private float awardedBonusRep = 0f;
 
+        // Read-only accessors used by MCETargetMarkerRenderer to highlight active docking/EVA targets.
+        internal string DockVesselId => dockVesselId;
+        internal string DockVesselName => dockVesselName;
+        internal bool UseEvaAttach => useEvaAttach;
+        internal uint EvaVesselPersistentId => evaVesselPersistentId;
+        internal string EvaVesselName => evaVesselName;
+
         // MC3-REVIEW: Unlock ModularMission at 'start'; individual objectives (Repair Panel, scanners) still respect their own tech gates.
         protected override string RequiredTechNode => "start";
 

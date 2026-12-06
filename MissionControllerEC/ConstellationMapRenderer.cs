@@ -65,10 +65,14 @@ namespace MissionControllerEC
             whiteTex.Apply();
 
             SetLinesVisible(false);
+            // Subscribe to Camera.onPreCull so ScaledSpace LineRenderers update after PlanetariumCamera and ScaledSpace finish LateUpdate.
+            Camera.onPreCull += OnCameraPreCull;
         }
 
         private void OnDestroy()
         {
+            Camera.onPreCull -= OnCameraPreCull;
+
             DestroyLine(wedgeArcLine);
             DestroyLine(wedgeTickMinLine);
             DestroyLine(wedgeTickMaxLine);
@@ -89,10 +93,13 @@ namespace MissionControllerEC
         }
 
         // =====================================================================
-        // Per-Frame Map-View LineRenderer Updates
+        // Per-Frame Map-View LineRenderer Updates (Post-LateUpdate PreCull)
         // =====================================================================
-        private void LateUpdate()
+        private void OnCameraPreCull(Camera cam)
         {
+            if (cam == null || cam != PlanetariumCamera.Camera)
+                return;
+
             hasRenderableTarget = false;
             activeParam = null;
 
@@ -124,17 +131,23 @@ namespace MissionControllerEC
             }
 
             CelestialBody body = param.TargetBody;
-            if (body == null)
+            if (body == null || body.scaledBody == null)
             {
                 SetLinesVisible(false);
                 return;
             }
 
-            // Convert KSP world-space positions (meters) into ScaledSpace (1:6000) for Map View.
-            Vector3 bodyScaled = ScaledSpace.LocalToScaledSpace(body.position);
-            Vector3 anchorScaled = ScaledSpace.LocalToScaledSpace(anchorWorldPos);
+            // Parent LineRenderers to targetBody.scaledBody.transform with useWorldSpace = false so Unity moves
+            // them in 100% lockstep with the planet and stock orbit lines (zero floating-origin jitter).
+            Transform bodyScaledTf = body.scaledBody.transform;
+            AttachLinesToBody(bodyScaledTf);
+
+            // Convert KSP world-space positions (meters) into body-local ScaledSpace coordinates.
+            Vector3 bodyLocal = WorldToBodyLocalScaled(bodyScaledTf, body.position);
+            Vector3 anchorLocal = WorldToBodyLocalScaled(bodyScaledTf, anchorWorldPos);
             ghostScaledPos = ScaledSpace.LocalToScaledSpace(ghostWorldPos);
-            Vector3 vesselScaled = ScaledSpace.LocalToScaledSpace(FlightGlobals.ActiveVessel.GetWorldPos3D());
+            Vector3 ghostLocal = bodyScaledTf.InverseTransformPoint(ghostScaledPos);
+            Vector3 vesselLocal = WorldToBodyLocalScaled(bodyScaledTf, FlightGlobals.ActiveVessel.GetWorldPos3D());
 
             // Scale line thickness with camera distance so cues remain crisp at any zoom level.
             float camDist = Vector3.Distance(PlanetariumCamera.Camera.transform.position, ghostScaledPos);
@@ -165,21 +178,21 @@ namespace MissionControllerEC
                 double t = (double)i / WedgeArcSegments;
                 double angle = minDeg + (maxDeg - minDeg) * t;
                 Vector3d ptWorld = body.position + PhaseAngleParameter.RotateAroundAxis(rAnchor, orbitNormalWorld, angle);
-                wedgeArcLine.SetPosition(i, ScaledSpace.LocalToScaledSpace(ptWorld));
+                wedgeArcLine.SetPosition(i, WorldToBodyLocalScaled(bodyScaledTf, ptWorld));
             }
             ApplyLineStyle(wedgeArcLine, primaryColor, wedgeWidth);
 
-            UpdateRadialTick(wedgeTickMinLine, body.position, rAnchor, orbitNormalWorld, minDeg, primaryColor, wedgeWidth * 0.85f);
-            UpdateRadialTick(wedgeTickMaxLine, body.position, rAnchor, orbitNormalWorld, maxDeg, primaryColor, wedgeWidth * 0.85f);
+            UpdateRadialTick(wedgeTickMinLine, bodyScaledTf, body.position, rAnchor, orbitNormalWorld, minDeg, primaryColor, wedgeWidth * 0.85f);
+            UpdateRadialTick(wedgeTickMaxLine, bodyScaledTf, body.position, rAnchor, orbitNormalWorld, maxDeg, primaryColor, wedgeWidth * 0.85f);
 
             // 2) Radial Phase Spokes ("Clock Hands") from body center to Anchor, Ghost Slot, and Active Vessel.
-            UpdateSpoke(anchorSpokeLine, bodyScaled, anchorScaled, spokeAnchorColor, spokeWidth);
-            UpdateSpoke(ghostSpokeLine, bodyScaled, ghostScaledPos, spokeGhostColor, spokeWidth);
+            UpdateSpoke(anchorSpokeLine, bodyLocal, anchorLocal, spokeAnchorColor, spokeWidth);
+            UpdateSpoke(ghostSpokeLine, bodyLocal, ghostLocal, spokeGhostColor, spokeWidth);
 
             bool sameBodyAsTarget = FlightGlobals.ActiveVessel.mainBody == body;
             if (sameBodyAsTarget)
             {
-                UpdateSpoke(vesselSpokeLine, bodyScaled, vesselScaled, spokeVesselColor, spokeWidth);
+                UpdateSpoke(vesselSpokeLine, bodyLocal, vesselLocal, spokeVesselColor, spokeWidth);
                 vesselSpokeLine.enabled = true;
             }
             else
@@ -298,7 +311,7 @@ namespace MissionControllerEC
             DontDestroyOnLoad(go);
 
             LineRenderer lr = go.AddComponent<LineRenderer>();
-            lr.useWorldSpace = true;
+            lr.useWorldSpace = false;
             lr.positionCount = pointCount;
             lr.numCapVertices = 2;
             lr.numCornerVertices = 2;
@@ -309,8 +322,39 @@ namespace MissionControllerEC
             return lr;
         }
 
+        private void AttachLinesToBody(Transform bodyScaledTf)
+        {
+            AttachLineToBody(wedgeArcLine, bodyScaledTf);
+            AttachLineToBody(wedgeTickMinLine, bodyScaledTf);
+            AttachLineToBody(wedgeTickMaxLine, bodyScaledTf);
+            AttachLineToBody(anchorSpokeLine, bodyScaledTf);
+            AttachLineToBody(ghostSpokeLine, bodyScaledTf);
+            AttachLineToBody(vesselSpokeLine, bodyScaledTf);
+        }
+
+        private static void AttachLineToBody(LineRenderer lr, Transform bodyScaledTf)
+        {
+            if (lr == null || bodyScaledTf == null)
+                return;
+
+            if (lr.transform.parent != bodyScaledTf)
+            {
+                lr.transform.SetParent(bodyScaledTf, false);
+                lr.transform.localPosition = Vector3.zero;
+                lr.transform.localRotation = Quaternion.identity;
+                lr.transform.localScale = Vector3.one;
+            }
+            lr.useWorldSpace = false;
+        }
+
+        private static Vector3 WorldToBodyLocalScaled(Transform bodyScaledTf, Vector3d worldPos)
+        {
+            return bodyScaledTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(worldPos));
+        }
+
         private static void UpdateRadialTick(
             LineRenderer lr,
+            Transform bodyScaledTf,
             Vector3d bodyPos,
             Vector3d rAnchor,
             Vector3d orbitNormal,
@@ -319,15 +363,15 @@ namespace MissionControllerEC
             float width)
         {
             Vector3d dir = PhaseAngleParameter.RotateAroundAxis(rAnchor, orbitNormal, angleDeg);
-            lr.SetPosition(0, ScaledSpace.LocalToScaledSpace(bodyPos + dir * 0.955));
-            lr.SetPosition(1, ScaledSpace.LocalToScaledSpace(bodyPos + dir * 1.045));
+            lr.SetPosition(0, WorldToBodyLocalScaled(bodyScaledTf, bodyPos + dir * 0.955));
+            lr.SetPosition(1, WorldToBodyLocalScaled(bodyScaledTf, bodyPos + dir * 1.045));
             ApplyLineStyle(lr, color, width);
         }
 
-        private static void UpdateSpoke(LineRenderer lr, Vector3 startScaled, Vector3 endScaled, Color color, float width)
+        private static void UpdateSpoke(LineRenderer lr, Vector3 startLocal, Vector3 endLocal, Color color, float width)
         {
-            lr.SetPosition(0, startScaled);
-            lr.SetPosition(1, endScaled);
+            lr.SetPosition(0, startLocal);
+            lr.SetPosition(1, endLocal);
             ApplyLineStyle(lr, color, width);
         }
 

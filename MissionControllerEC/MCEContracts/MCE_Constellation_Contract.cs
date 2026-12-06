@@ -40,6 +40,11 @@ namespace MissionControllerEC.MCEContracts
         // =====================================================================
         // Procedural Generation
         // =====================================================================
+        public override bool MeetRequirements()
+        {
+            return true;
+        }
+
         protected override bool Generate()
         {
             // Avoid churning procedural generation while in Flight.
@@ -112,6 +117,8 @@ namespace MissionControllerEC.MCEContracts
             SetReputation(12f, 20f, targetBody);
             SetFunds(6000f * payMult, 36000f * payMult, 30000f * payMult, targetBody);
 
+            Debug.Log(string.Format("[MCE Constellation] Generate() SUCCEEDED: body={0}, anchor={1} (id={2}), phase={3}",
+                targetBody.bodyName, anchorName, anchorPersistentId, targetPhaseDeg));
             return true;
         }
 
