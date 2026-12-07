@@ -1,4 +1,13 @@
 Changelog
+3.4.0.8RC4 (EVA Repair Kits, Paid Revert Interception & Custom Tech Tree Support)
+	Gameplay & Contract Upgrades:
+		- Stock EVA Repair Kit Integration: Satellite and Station Repair contracts now require at least 1 stock KSP EVA Repair Kit in your Engineer's inventory (1 kit is consumed upon completing the repair), with updated step-by-step contract briefings.
+		- Native In-Game Repair Panel Window: Replaced the old external asset-bundle Repair Panel popup with a native in-game diagnostics window matching all 3 MC3 UI themes (ready for future KSP/Unity updates).
+		- Klaw Capture, Docking & Relay Repair Hardening: Repair contracts now track the exact Repair Panel part even after grabbing a satellite with a Klaw or docking, and Relay satellites equipped with Repair Panels now qualify for repair missions.
+		- Paid Simulation Revert Interception: Clicking Revert Flight from KSP's pause menu or post-crash summary screen now routes directly into MC3's Paid Simulation Revert window in Career and Science modes (Sandbox mode leaves stock revert untouched).
+		- Custom Tech Tree Compatibility: Added automatic part-capability fallback for modded or overhaul tech trees that rename or remove stock tech nodes.
+		- Clear Body Names & Map-View Occlusion: All contract titles and objectives now display clean planet and moon names, and Map-View target markers now hide cleanly behind any planet or moon along the line of sight.
+
 3.4.0.8RC3 (New Guided Contracts, Debris Salvage & Stock Alarm Clock Support)
 	New Contracts & Guided Visuals:
 		- New Constellation Phasing Contracts & Map Guides: Added Constellation Phasing contracts (both as random contracts in Mission Control and in the Custom / Modular Mission Builder) to space out multi-satellite networks evenly (180, 120, or 90 degrees apart). Map View now displays a glowing target slot, tolerance wedge, and orbital clock hands to help line up each satellite's spacing and orbital period.

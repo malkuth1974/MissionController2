@@ -23,14 +23,14 @@
 ## Dependencies & Installation
 
 ### Required Dependencies
-- **Harmony 2 (`000_Harmony`)** — required by `000_ClickThroughBlocker`
+- **Harmony 2 (`000_Harmony`)** — required by Mission Controller 3 and `000_ClickThroughBlocker`
 - **ClickThroughBlocker (`000_ClickThroughBlocker`)**
 - **ToolbarControl (`001_ToolbarControl`)**
 - **SpaceTuxLibrary (`SpaceTuxLibrary`)**
 - **ModuleManager**
 
 ### Optional
-- **Kerbal Alarm Clock (KAC)** — automatically sets alarms for orbital research and timed countdown objectives when installed. When KAC is not installed, MCE automatically falls back to **Stock KSP 1.12 Alarm Clock** (`AlarmClockScenario`) with 1-day contract deadline warnings.
+- **Kerbal Alarm Clock (KAC)** — automatically sets alarms for orbital research and timed countdown objectives when installed. When KAC is not installed, MCE automatically falls back to **Stock KSP 1.12 Alarm Clock** with 1-day contract deadline warnings.
 
 ### Install / Upgrade Steps
 1. Delete any existing `GameData/Missioncontroller` (or older `MissionControllerEC`) folder first for a clean install.
@@ -129,12 +129,21 @@ Combine up to **4 objectives** in a single mission (incompatible combos are auto
 
 ---
 
-## NEW in v3.4.0.8RC3: Guided Map-View & Flight HUD Missions
+## NEW in v3.4.0.8RC3 / RC4: Guided Missions, EVA Repairs & Paid Revert
+
+### EVA Repair Kits, Native Repair Window & Klaw Support (RC4)
+![EVA Satellite Repair with Klaw](docs/images/satellite_repair_klaw.jpg)
+
+- **Stock EVA Repair Kit Integration:** Satellite and Station Repair contracts now use KSP 1.12's **EVA Repair Kit**—pack at least 1 kit in your Engineer's inventory before heading out on EVA.
+- **Native Repair Panel Window:** Replaced the legacy Repair Panel popup with a clean native in-game diagnostics window styled to match all 3 MC3 UI themes.
+- **Klaw & Relay Hardening:** Repair contracts reliably track the target Repair Panel even after grabbing a satellite with a Klaw or docking, and **Relay** satellites now qualify for repair missions too.
+- **Paid Revert Interception:** Clicking **Revert Flight** from KSP's pause menu or post-crash summary screen now routes straight into MC3's Paid Simulation Revert window in Career and Science modes.
+- **Custom Tech Tree Support:** Automatically recognizes unlocked capabilities (parachutes, landing legs, probes, rovers, solar panels, docking ports, and repair panels) when playing with overhaul tech trees that rename stock nodes.
 
 ### Constellation Phasing
 ![Constellation Phasing Map View](docs/images/constellation_phase_map.jpg)
 
-Build properly spaced multi-satellite networks (`180°`, `120°`, or `90°` angular separation) in circular orbits (`ecc <= 0.03`):
+Build properly spaced multi-satellite networks (`180°`, `120°`, or `90°` angular separation) in nearly circular orbits:
 - **Map-View Ghost Slot, Tolerance Wedge & Clock Hands:** Shows your target ghost slot, `±6°` Tolerance Wedge, and live orbital clock hands directly in Map View.
 - **Period Match & Stabilization Lock:** Match the anchor satellite's orbital period within `±0.5%` and hold position for a 15-minute stabilization lock. Available both as procedural contracts and inside the ComSat / Modular Mission builders.
 
@@ -143,8 +152,8 @@ Build properly spaced multi-satellite networks (`180°`, `120°`, or `90°` angu
 ### Kessler Orbital Debris Cleanup
 ![Kessler Debris Cleanup](docs/images/kessler_debris_cleanup.jpg)
 
-Clean up real orbital junk from your own Career save (`VesselType.Debris >= 0.5t` around Kerbin, Mun, or Minmus):
-- **Klaw-Safe Tracking:** Tracks immutable part flight IDs across Klaw grab-and-release maneuvers.
+Clean up real orbital junk from your own Career save (orbital debris weighing `0.5t` or more around Kerbin, Mun, or Minmus):
+- **Klaw-Safe Tracking:** Keeps tracking the debris reliably even after grabbing and releasing it with a Klaw.
 - **Flexible Disposal:** Complete contracts either by de-orbiting debris for burn-up/impact or by bringing it down intact with **Stage Recovery** salvage.
 
 ![Kessler Debris Approach](docs/images/kessler_debris_approach.jpg)
@@ -153,8 +162,8 @@ Clean up real orbital junk from your own Career save (`VesselType.Debris >= 0.5t
 ![Kessler Debris Flight Marker](docs/images/kessler_debris_flight_marker.jpg)
 
 Never lose track of a contract target in space or on EVA:
-- **Map-View Reticles & 3D Flight/EVA Markers:** Displays target reticles, ScaledSpace debris orbit rings, 3D diamonds, and **off-screen directional edge arrows** across target contracts.
-- **Active Target HUD (`ShowActiveTargetHUD`):** Optional cyan navigation pointer for any vessel or target you select in Flight.
+- **Map-View Reticles & 3D Flight/EVA Markers:** Displays target reticles, Map-View debris orbit rings, 3D diamonds, and **off-screen directional edge arrows** across target contracts.
+- **Active Target HUD:** Optional cyan navigation pointer for any vessel or target you select in Flight.
 
 ### Interactive Orbital & Surface Scan Zones
 ![Orbital Scan Zone Map View](docs/images/orbital_scan_zone_map.jpg)
@@ -251,17 +260,17 @@ Track how much money your reusable rockets are actually saving you across your C
 
 ## Repair, Research & Rover Contracts
 
-- **EVA Satellite & Station Repair:** Vessels built with a **Repair Panel** or **Small Repair Panel** can generate Repair Contracts. Rendezvous, EVA an **Engineer** over to the panel, right-click it, run **Test System**, and click **Repair**.
+- **EVA Satellite & Station Repair:** Vessels built with a **Repair Panel** or **Small Repair Panel** (including Relay satellites) can generate Repair Contracts. Rendezvous (or grab with a Klaw), EVA an **Engineer** carrying at least 1 **EVA Repair Kit**, right-click the panel, select **Open Door**, click **1. Test Systems (Engineer Check)**, slide the requested system to `100%`, and click **2. Complete Repair**.
 - **Orbital & Lander Research:** Attach the MCE **Ionization Scanner** or **Mass Spectrometry** part, reach the target orbit or surface body (inside the **Map-View Scan Zone** or **Surface Survey Zone**), and start the scan. Countdowns keep ticking even while you're in the **Space Center** or **Tracking Station**, and **Stock KSP 1.12 Alarm Clock** alarms are set automatically when KAC is not installed.
 - **Rover & Early Campaign Contracts:** Drive rovers to generated planetary waypoints, or complete early-career biome milestones.
 
 ---
 
-## Flight — Paid "Non-Cheat" Revert (`MCERevert`)
+## Flight — Paid "Non-Cheat" Revert
 
 ![Mission Controller Revert Simulation Window](docs/images/mce_revert.jpg)
 
-Click the **Revert (`$`)** toolbar button in Flight to see a simulation-rollback quote before reverting to your **VAB / SPH** or **Launchpad / Runway**:
+Click the **Revert (`$`)** toolbar button—or click **Revert Flight** in KSP's pause menu or post-crash summary—to see a simulation-rollback quote before reverting to your **VAB / SPH** or **Launchpad / Runway**:
 - Automatically detects whether you launched from the **VAB** or **SPH**.
 - **Prelaunch / Science Mode:** Free (`$0`).
 - **In Flight (Career):** Charges a small base % of your vessel's value, plus a small extra tier fee the higher you fly (Low Altitude, High Altitude above `10 km`, or Orbit), and shows your post-revert Funds balance before you confirm.
@@ -275,7 +284,7 @@ Open KSP **Settings -> Difficulty Options** and check the **MissionControllerEC*
 - Payout multipliers, orbital tolerances, and max simultaneous contracts
 - Non-Cheat Revert % fee
 - Stage Recovery toggle, range cleanup fees, and failure alerts
-- Target HUD pointer toggle (`ShowActiveTargetHUD`)
+- Active Target HUD pointer toggle
 - Dedicated **MCE UI Style** tab with 3 selectable themes (**AI Coded UI**, **Vanilla KSP UI**, and **Malkuths Old Crappy Style UI**)
 
 ---

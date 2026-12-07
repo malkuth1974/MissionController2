@@ -40,6 +40,11 @@
     <Reference Include="$(KSPDIR)\KSP_x64_Data\Managed\UnityEngine*.dll">
       <Private>False</Private>
     </Reference>
+    <Reference Include="0Harmony">
+      <HintPath Condition="Exists('$(KSPDIR)\GameData\000_Harmony\0Harmony.dll')">$(KSPDIR)\GameData\000_Harmony\0Harmony.dll</HintPath>
+      <HintPath Condition="!Exists('$(KSPDIR)\GameData\000_Harmony\0Harmony.dll')">C:\KSPFolder\Kerbal Space Program\GameData\000_Harmony\0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Kerbal Space Program\KSP_x64_Data\Managed\Assembly-CSharp.dll</HintPath>
       <Private>False</Private>
@@ -77,10 +82,6 @@
       <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Kerbal Space Program\KSP_x64_Data\Managed\UnityEngine.AnimationModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
-    <Reference Include="UnityEngine.AssetBundleModule">
-      <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Kerbal Space Program\KSP_x64_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Kerbal Space Program\KSP_x64_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
       <Private>False</Private>
@@ -115,6 +116,7 @@
     <Compile Include="BodySelection.cs" />
     <Compile Include="ConfigNodeStorage.cs" />
     <Compile Include="ConstellationMapRenderer.cs" />
+    <Compile Include="HarmonyRevertPatch.cs" />
     <Compile Include="MCETargetMarkerRenderer.cs" />
     <Compile Include="ScanZoneMapRenderer.cs" />
     <Compile Include="ScanZoneMath.cs" />
@@ -140,6 +142,7 @@
     <Compile Include="MCEContracts\SatelliteContracts.cs" />
     <Compile Include="Instructions.cs" />
     <Compile Include="MCEContracts\ResearchContracts.cs" />
+    <Compile Include="MCEParameters\CrewRotationParameters.cs" />
     <Compile Include="MCEParameters\CrewTypeParameters.cs" />
     <Compile Include="MCEParameters\DockingParameters.cs" />
     <Compile Include="MCEParameters\GroundStationPostion.cs" />
@@ -163,6 +166,7 @@
     <Compile Include="PopUpGUI\DevTestWindow.cs" />
     <Compile Include="PopUpGUI\MC3DevTestWindow.cs" />
     <Compile Include="PopUpGUI\RecoveryHistoryUI.cs" />
+    <Compile Include="PopUpGUI\RepairMiniGameWindow.cs" />
     <Compile Include="PopUpGUI\RevertWindow.cs" />
     <Compile Include="PopUpGUI\SatelliteCoreWindow.cs" />
     <Compile Include="PopUpGUI\StageRecoveryEditorWindow.cs" />

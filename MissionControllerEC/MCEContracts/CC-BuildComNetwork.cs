@@ -40,7 +40,7 @@ namespace MissionControllerEC.MCEContracts
         {
             totalContracts = GetCurrentInstanceCount();
             TotalFinished = GetCompletedInstanceCount();
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
+            bool parttechUnlock = Tools.IsTechUnlocked("advConstruction");
             targetBody = Tools.GetSafeBody(SaveInfo.comSatBodyName);
             if (targetBody == null)
             {
@@ -114,7 +114,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return ContractPlayerName + " " + targetBody.bodyName;
+            return Tools.AppendBodyIfMissing(ContractPlayerName, targetBody);
         }
         protected override string GetDescription()
         {

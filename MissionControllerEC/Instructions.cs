@@ -276,18 +276,18 @@ namespace MissionControllerEC
         public string vesselId;
         public int bodyidx;
         public double MaxApA;
+        public uint repairPanelFlightId;
         public RepairVesselsList()
         {
         }
-        public RepairVesselsList(string name, string id,double maxAP,int Vbody)
+        public RepairVesselsList(string name, string id, double maxAP, int Vbody, uint repairPanelFlightId = 0)
         {
             this.vesselName = name;
             this.vesselId = id;
             this.MaxApA = maxAP;
             this.bodyidx = Vbody;
+            this.repairPanelFlightId = repairPanelFlightId;
         }
-
-
     }
 
     public class SupplyVesselList

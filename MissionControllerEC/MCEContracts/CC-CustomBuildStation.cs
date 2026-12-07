@@ -81,7 +81,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return ContractPlayerName;
+            return Tools.AppendBodyIfMissing(ContractPlayerName, targetBody);
         }
         protected override string GetDescription()
         {

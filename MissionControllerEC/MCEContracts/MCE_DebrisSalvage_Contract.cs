@@ -193,7 +193,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetTitle()
         {
-            string bodyName = targetBody != null ? targetBody.bodyName : "Kerbin";
+            string bodyName = Tools.GetCleanBodyName(targetBody);
             return string.Format("Kessler Cleanup: De-Orbit {0} ({1})", debrisName, bodyName);
         }
 

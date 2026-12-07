@@ -50,6 +50,7 @@ namespace MissionControllerEC
             public string CategoryLabel;
             public Color AccentColor;
             public bool PreferRepairPanel;
+            public uint RepairPanelFlightId;
             public bool IsDebris;
             public bool IsContractTarget = true;
         }
@@ -279,6 +280,14 @@ namespace MissionControllerEC
                 if (screenPos.z <= 0f)
                     continue;
 
+                // Bug fix — Lesson learned: WorldToScreenPoint still returns positive z for vessels
+                // on the far side of a planet/moon, so we must explicitly test sphere occlusion in
+                // ScaledSpace across all celestial bodies before drawing the Map-View reticle and OnGUI label.
+                if (IsOccludedByAnyBody(PlanetariumCamera.Camera.transform.position, scaledPos, v))
+                {
+                    continue;
+                }
+
                 float guiX = screenPos.x;
                 float guiY = Screen.height - screenPos.y;
 
@@ -320,7 +329,7 @@ namespace MissionControllerEC
                     continue;
 
                 bool usingRepairPanel = false;
-                Vector3d targetWorldPos = ResolveFlightTargetWorldPos(v, target.PreferRepairPanel, out usingRepairPanel);
+                Vector3d targetWorldPos = ResolveFlightTargetWorldPos(v, target.PreferRepairPanel, target.RepairPanelFlightId, out usingRepairPanel);
 
                 // Don't draw a HUD marker on the player's own active vessel unless it's specifically
                 // pinpointing a RepairPanel part on that vessel.
@@ -471,21 +480,23 @@ namespace MissionControllerEC
                     continue;
                 }
 
-                // 2) Satellite Repair (by Guid string vesselID, highlights RepairPanel when loaded)
+                // 2) Satellite Repair (by Guid string vesselID, with immutable RepairPanel flightID fallback for docked/Klawed targets)
                 if (c is MCE_Repair_Goal repairGoal && HasAnyIncompleteParameter(repairGoal))
                 {
-                    Vessel v = FindVesselByGuidString(repairGoal.vesselID);
+                    uint panelFlightId = ResolveRepairPanelFlightId(repairGoal, repairGoal.repairPanelFlightId);
+                    Vessel v = FindRepairTargetVessel(repairGoal.vesselID, panelFlightId);
                     AddTargetIfValid(v, repairGoal.vesselName, "Satellite Repair",
-                        new Color(1.00f, 0.84f, 0.22f, 0.96f), true);
+                        new Color(1.00f, 0.84f, 0.22f, 0.96f), true, panelFlightId);
                     continue;
                 }
 
-                // 3) Station Repair (by Guid string vesselID, highlights RepairPanel when loaded)
+                // 3) Station Repair (by Guid string vesselID, with immutable RepairPanel flightID fallback for docked/Klawed targets)
                 if (c is MCE_Repair_Station repairStation && HasAnyIncompleteParameter(repairStation))
                 {
-                    Vessel v = FindVesselByGuidString(repairStation.vesselID);
+                    uint panelFlightId = ResolveRepairPanelFlightId(repairStation, repairStation.repairPanelFlightId);
+                    Vessel v = FindRepairTargetVessel(repairStation.vesselID, panelFlightId);
                     AddTargetIfValid(v, repairStation.vesselName, "Station Repair",
-                        new Color(1.00f, 0.84f, 0.22f, 0.96f), true);
+                        new Color(1.00f, 0.84f, 0.22f, 0.96f), true, panelFlightId);
                     continue;
                 }
 
@@ -534,7 +545,8 @@ namespace MissionControllerEC
             string fallbackName,
             string categoryLabel,
             Color accentColor,
-            bool preferRepairPanel)
+            bool preferRepairPanel,
+            uint repairPanelFlightId = 0)
         {
             if (v == null || v.persistentId == 0)
                 return;
@@ -554,6 +566,7 @@ namespace MissionControllerEC
                 CategoryLabel = categoryLabel,
                 AccentColor = accentColor,
                 PreferRepairPanel = preferRepairPanel,
+                RepairPanelFlightId = repairPanelFlightId,
                 IsDebris = v.vesselType == VesselType.Debris
             });
         }
@@ -561,26 +574,56 @@ namespace MissionControllerEC
         // =====================================================================
         // Vessel, Part & Geometry Helpers
         // =====================================================================
-        private static Vector3d ResolveFlightTargetWorldPos(Vessel v, bool preferRepairPanel, out bool foundRepairPanel)
+        private static uint ResolveRepairPanelFlightId(Contract c, uint contractFlightId)
+        {
+            if (contractFlightId != 0)
+                return contractFlightId;
+
+            foreach (ContractParameter p in c.AllParameters)
+            {
+                if (p is RepairPanelPartCheck rp && rp.RepairPanelFlightId != 0)
+                    return rp.RepairPanelFlightId;
+            }
+            return 0;
+        }
+
+        private static Vessel FindRepairTargetVessel(string guidStr, uint repairPanelFlightId)
+        {
+            Vessel v = FindVesselByGuidString(guidStr);
+            if (v != null)
+                return v;
+
+            // Bug fix — Lesson learned: If the target satellite/station was docked or Klaw-grabbed,
+            // its original Vessel.id is gone; fall back to finding the part by immutable flightID.
+            return RepairPanelPartCheck.FindVesselByPartFlightId(repairPanelFlightId);
+        }
+
+        private static Vector3d ResolveFlightTargetWorldPos(Vessel v, bool preferRepairPanel, uint repairPanelFlightId, out bool foundRepairPanel)
         {
             foundRepairPanel = false;
             if (preferRepairPanel && v.loaded && v.Parts != null)
             {
+                Part fallbackPanel = null;
                 for (int i = 0; i < v.Parts.Count; i++)
                 {
                     Part p = v.Parts[i];
                     if (p == null || p.Modules == null)
                         continue;
 
-                    for (int m = 0; m < p.Modules.Count; m++)
+                    if (repairPanelFlightId != 0 && p.flightID == repairPanelFlightId)
                     {
-                        PartModule pm = p.Modules[m];
-                        if (pm != null && pm.moduleName == "RepairPanel")
-                        {
-                            foundRepairPanel = true;
-                            return p.transform.position;
-                        }
+                        foundRepairPanel = true;
+                        return p.transform.position;
                     }
+
+                    if (fallbackPanel == null && p.Modules.Contains("RepairPanel"))
+                        fallbackPanel = p;
+                }
+
+                if (fallbackPanel != null)
+                {
+                    foundRepairPanel = true;
+                    return fallbackPanel.transform.position;
                 }
             }
             return v.GetWorldPos3D();
@@ -619,6 +662,34 @@ namespace MissionControllerEC
             {
                 if (p is T && p.State == ParameterState.Incomplete)
                     return true;
+            }
+            return false;
+        }
+
+        private static bool IsOccludedByAnyBody(Vector3 camPos, Vector3 targetScaledPos, Vessel targetVessel)
+        {
+            if (FlightGlobals.Bodies != null)
+            {
+                for (int i = 0; i < FlightGlobals.Bodies.Count; i++)
+                {
+                    CelestialBody body = FlightGlobals.Bodies[i];
+                    if (body == null)
+                        continue;
+
+                    Vector3 bodyScaled = ScaledSpace.LocalToScaledSpace(body.position);
+                    double bodyScaledRadius = body.Radius * ScaledSpace.InverseScaleFactor;
+                    if (ScanZoneMath.IsOccludedByBody(camPos, targetScaledPos, bodyScaled, bodyScaledRadius))
+                        return true;
+                }
+                return false;
+            }
+
+            CelestialBody fallbackBody = targetVessel.mainBody ?? (targetVessel.orbit != null ? targetVessel.orbit.referenceBody : null);
+            if (fallbackBody != null)
+            {
+                Vector3 bodyScaled = ScaledSpace.LocalToScaledSpace(fallbackBody.position);
+                double bodyScaledRadius = fallbackBody.Radius * ScaledSpace.InverseScaleFactor;
+                return ScanZoneMath.IsOccludedByBody(camPos, targetScaledPos, bodyScaled, bodyScaledRadius);
             }
             return false;
         }

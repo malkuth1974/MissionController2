@@ -549,7 +549,7 @@ namespace MissionControllerEC.MCEContracts
             return "Modular Mission " + (targetBody != null ? targetBody.bodyName : "Target") + " " + MissionSeed;
         }
 
-        protected override string GetTitle() => contractTitle;
+        protected override string GetTitle() => Tools.AppendBodyIfMissing(contractTitle, targetBody);
         protected override string GetDescription() => contractDesc;
 
         protected override string GetSynopsys()

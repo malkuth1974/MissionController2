@@ -10,8 +10,6 @@ using System.Linq;
 using System.Reflection;
 using ToolbarControl_NS;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
 using static MissionControllerEC.RegisterToolbar;
 
 
@@ -66,34 +64,11 @@ namespace MissionControllerEC
         #endregion
     }
 
-    [KSPAddon(KSPAddon.Startup.Instantly, true)]
-    public class MCEUILoader : MonoBehaviour
-    {
-        #region Prefab Loading and Handles
-        private static GameObject panelPrefab;
-
-        public static GameObject PanelPrefab
-        {
-            get { return panelPrefab; }
-        }
-
-        private void Awake()
-        {
-            AssetBundle prefabs = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "../PluginData/mceuipanels.dat"));
-            panelPrefab = prefabs.LoadAsset("MCERepairPanel") as GameObject;
-        }
-        #endregion
-    }
-
     // Instantiated per scene (SPACECENTER, FLIGHT, EDITOR) by MissionControllerData ScenarioModule.
-    public partial class MissionControllerEC : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    public partial class MissionControllerEC : MonoBehaviour
     {
         #region Types + variables
-        public static GameObject RepairUICanvas = null;
-        public static GameObject RepairText = null;
         public static List<RepairPanel> RepairUIParts = new List<RepairPanel>();
-        private static Vector2 Repairdragstart;
-        private static Vector2 Repairaltstart;
 
         internal static ToolbarControl toolbarControl_MCEButton;
         internal static ToolbarControl toolbarControl_MCERevert;
@@ -274,122 +249,32 @@ namespace MissionControllerEC
         //If we don't get rid of the UI, it'll stay where it is indefinitely.  So, every time the scene is changed, we need to get rid of it.
         void OnRepairSceneChange(GameEvents.FromToAction<GameScenes, GameScenes> fromToScenes)
         {
-            if (RepairUICanvas != null)
+            if (PopUpGUI.RepairMiniGameWindow.IsOpen)
             {
                 RepairUIDestroy();
             }
         }
 
-        //This actually destroys the UI.  But it also goes through the partmodule's toggle buttons and turns them all off.
         public static void RepairUIDestroy()
         {
-            RepairUICanvas.DestroyGameObject();
-            RepairUICanvas = null;
+            PopUpGUI.RepairMiniGameWindow.Close();
             foreach (RepairPanel thisPart in RepairUIParts)
             {
-                thisPart.openUI = false;
+                if (thisPart != null)
+                    thisPart.openUI = false;
             }
         }
 #endregion
 #region GuiShow Codes
-        public static void RepairShowGUI()
+        public static void RepairShowGUI(RepairPanel panel = null)
         {
-            if (RepairUICanvas != null)  //if the UI is already showing, don't show another one.
-                return;
-
-            //Load up the UI and show it
-            RepairUICanvas = (GameObject)Instantiate(MCEUILoader.PanelPrefab);
-            RepairUICanvas.transform.SetParent(MainCanvasUtil.MainCanvas.transform);
-            RepairUICanvas.AddComponent<MissionControllerEC>();
-
-            //Find the game objects that we gave cool names to in Unity
-            RepairText = (GameObject)GameObject.Find("RepairText");
-
-            //This is a button so we need to create a callback for when it gets clicked on
-            GameObject RepaircheckToggle = (GameObject)GameObject.Find("TestButton");
-            Button RepairtoggleButton = RepaircheckToggle.GetComponent<Button>();
-            RepairtoggleButton.onClick.AddListener(RepairOnToggleClicked);
-
-            GameObject RepairButton2 = (GameObject)GameObject.Find("EnterButton");
-            Button RepairToggleButton2 = RepairButton2.GetComponent<Button>();
-            RepairToggleButton2.onClick.AddListener(RepairButton2Clicked);
-
-            GameObject RepExitButton2 = (GameObject)GameObject.Find("SatExitButton");
-            Button RepExitToggleButton2 = RepExitButton2.GetComponent<Button>();
-            RepExitToggleButton2.onClick.AddListener(RepExitButton2Clicked);
-
-            ApplySavedUiPosition(RepairUICanvas, "../PluginData/MceGUILocation.dat", "RepairUI");
-        }
-#endregion
-#region Gui buttons
-        //this is the callback we created for when the toggle button is clicked.
-        static void RepairOnToggleClicked()
-        {
-            RepairPanel rp = new RepairPanel();
-            rp.CheckSystems();
-            ScreenMessages.PostScreenMessage("You Pressed The Test Button");
-        }
-        static void RepairButton2Clicked()
-        {
-            RepairPanel rp = new RepairPanel();
-            rp.EnableRepair();
-            ScreenMessages.PostScreenMessage("You Pressed The Enter Button");
-        }
-        static void RepExitButton2Clicked()
-        {
-            RepairUIDestroy();
+            PopUpGUI.RepairMiniGameWindow.Open(panel);
         }
 
-        //this function is where we update the text component on the UI.
         public static void RepairUpdateText(string message)
         {
-            RepairText.GetComponent<Text>().text = message;
+            PopUpGUI.RepairMiniGameWindow.UpdateStatus(message);
         }
-#endregion
-#region GUI Drag Values
-        //this event fires when a drag event begins
-        public void OnBeginDrag(PointerEventData data)
-        {
-            if (RepairUICanvas != null)
-            {
-                Repairdragstart = new Vector2(data.position.x - Screen.width / 2, data.position.y - Screen.height / 2);
-                Repairaltstart = RepairUICanvas.transform.position;
-            }
-        }
-
-        //this event fires while we're dragging. It's constantly moving the UI to a new position
-        public void OnDrag(PointerEventData data)
-        {
-            if (RepairUICanvas != null)
-            {
-                Vector2 dpos = new Vector2(data.position.x - Screen.width / 2, data.position.y - Screen.height / 2);
-                Vector2 dragdist = dpos - Repairdragstart;
-                RepairUICanvas.transform.position = Repairaltstart + dragdist;
-            }
-        }
-
-        //this event fires when we let go of the mouse and stop dragging
-        public void OnEndDrag(PointerEventData data)
-        {
-            if (RepairUICanvas != null)
-            {
-                RepSetConfig(RepairUICanvas.transform.position.x, RepairUICanvas.transform.position.y, "RepairUI");
-                Log.Info("Saving RepairUI Position");
-            }
-        }
-
-        //This function grabs the position of the UI slider
-        private static float GetSliderValue(string objectName)
-        {
-            GameObject slider = GameObject.Find(objectName);
-            if (slider == null) return 0f;
-            Slider thisSlider = slider.GetComponent<Slider>();
-            return thisSlider != null ? thisSlider.value : 0f;
-        }
-        public static float RepairSliderPosition() => GetSliderValue("YouMoveMe");
-        public static float RepairCoolSliderPosition2() => GetSliderValue("YouMoveMe2");
-        public static float RepairCoolSliderPosition3() => GetSliderValue("YouMoveMe3");
-
 #endregion
         void OnDestroy()
         {
@@ -421,53 +306,8 @@ namespace MissionControllerEC
             SatelliteCoreWindow.Close();
             StageRecoveryEditorWindow.Close();
             BodySelection.CloseIfOpen();
+            PopUpGUI.RepairMiniGameWindow.Close();
         }
-#region Gui Config Save/Load
-        private static string GetUiConfigPath(string relativePath)
-        {
-            return Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), relativePath);
-        }
-
-        private static void ApplySavedUiPosition(GameObject canvas, string relativePath, string nodeName)
-        {
-            if (canvas == null) return;
-            ConfigNode node = GetUiConfig(relativePath, nodeName);
-            if (node == null || !node.HasValue("x") || !node.HasValue("y")) return;
-
-            if (float.TryParse(node.GetValue("x"), NumberStyles.Float, CultureInfo.InvariantCulture, out float xpos) &&
-                float.TryParse(node.GetValue("y"), NumberStyles.Float, CultureInfo.InvariantCulture, out float ypos))
-            {
-                canvas.transform.position = new Vector3(xpos, ypos, canvas.transform.position.z);
-            }
-        }
-
-        private static ConfigNode GetUiConfig(string relativePath, string nodeText)
-        {
-            string filePath = GetUiConfigPath(relativePath);
-            if (!File.Exists(filePath))
-                return null;
-
-            ConfigNode root = ConfigNode.Load(filePath);
-            return root != null ? root.GetNode(nodeText) : null;
-        }
-
-        private static void SetUiConfig(string relativePath, float x, float y, string nodeText)
-        {
-            string filePath = GetUiConfigPath(relativePath);
-            string dir = Path.GetDirectoryName(filePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                Directory.CreateDirectory(dir);
-
-            ConfigNode thiscfg = new ConfigNode();
-            var thisnode = thiscfg.AddNode(nodeText);
-            thisnode.AddValue("x", x.ToString(CultureInfo.InvariantCulture));
-            thisnode.AddValue("y", y.ToString(CultureInfo.InvariantCulture));
-            thiscfg.Save(filePath);
-        }
-
-        static ConfigNode RepGetConfig(string NodeText) => GetUiConfig("../PluginData/MceGUILocation.dat", NodeText);
-        private static void RepSetConfig(float x, float y, string NodeText) => SetUiConfig("../PluginData/MceGUILocation.dat", x, y, NodeText);
-#endregion
     }
 
     public class RepairPanel : PartModule
@@ -488,12 +328,18 @@ namespace MissionControllerEC
         [KSPField(isPersistant = true)]
         public static string vesselName = "TestName";
 
+        // Bug fix — Lesson learned: Vessel.id changes when a tug docks or Klaw-grabs the target craft;
+        // tracking the repaired part's immutable flightID lets RepairPanelPartCheck match the exact panel.
+        public static uint repairedFlightId = 0;
+
         [KSPField(isPersistant = false)]
         public double repairRate = 1;
 
         public bool startrepair = false;
 
         public bool openUI = false;
+
+        private const string EvaRepairKitPartName = "evaRepairKit";
 
         private bool RepairGamewin = false, GameSlider1 = false, GameSlider2 = false, GameSlider3 = false;
         private int GameSwitchChange;
@@ -546,7 +392,7 @@ namespace MissionControllerEC
             {
                 Log.Info("Current kerbal is a Engineer you have passed");
                 readyRep = true;
-                Log.Error("Vessel Id For PartModule is " + vesselId + " Name is " + vesselName);
+                Log.Info("Vessel Id For PartModule is " + vesselId + " Name is " + vesselName);
                 ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000250"), 15f);          // #autoLOC_MissionController2_1000250 = Your engineer has Prepared the vessel for Repair Open the panel, Then conduct the repair
                 if (GameSlider2)
                     MissionControllerEC.RepairUpdateText("Purge Air System");
@@ -562,24 +408,94 @@ namespace MissionControllerEC
             }
         }
 
+        // =========================================================================
+        // EVA Repair Kit Inventory Helpers
+        // =========================================================================
+
+        /// <summary>
+        /// Returns how many stock EVA Repair Kits the active EVA Kerbal is carrying.
+        /// </summary>
+        internal int GetEvaRepairKitCount()
+        {
+            Vessel active = FlightGlobals.ActiveVessel;
+            if (active == null || !active.isEVA)
+                return 0;
+
+            List<ModuleInventoryPart> inventories = active.FindPartModulesImplementing<ModuleInventoryPart>();
+            if (inventories == null)
+                return 0;
+
+            int total = 0;
+            for (int i = 0; i < inventories.Count; i++)
+            {
+                if (inventories[i] != null)
+                    total += inventories[i].TotalAmountOfPartStored(EvaRepairKitPartName);
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// Attempts to consume 1 stock EVA Repair Kit from the active EVA Kerbal's inventory.
+        /// </summary>
+        private bool TryConsumeEvaRepairKit()
+        {
+            Vessel active = FlightGlobals.ActiveVessel;
+            if (active == null || !active.isEVA)
+                return false;
+
+            List<ModuleInventoryPart> inventories = active.FindPartModulesImplementing<ModuleInventoryPart>();
+            if (inventories == null)
+                return false;
+
+            for (int i = 0; i < inventories.Count; i++)
+            {
+                ModuleInventoryPart inv = inventories[i];
+                if (inv != null && inv.TotalAmountOfPartStored(EvaRepairKitPartName) >= 1)
+                {
+                    // KSP's RemoveNPartsFromInventory handles stack decrement and plays the inventory sound.
+                    return inv.RemoveNPartsFromInventory(EvaRepairKitPartName, 1, true);
+                }
+            }
+            return false;
+        }
+
         [KSPEvent(externalToEVAOnly = true, unfocusedRange = 4f, guiActiveUnfocused = true, guiName = "Start Repairs", active = false)]
         public void EnableRepair()
         {
-            if (readyRep && currentRepair > 0)
+            if (!readyRep || currentRepair <= 0)
             {
-                repair = true;
-                Log.Info("repairEnabled");
-                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000252"), 5f);		// #autoLOC_MissionController2_1000252 = Your engineer has repaired this vessel.  Good job!
-                readyRep = false;
-                MissionControllerEC.RepairUpdateText("Repair Complete!!");
+                ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000253"), 5f);		// #autoLOC_MissionController2_1000253 = You need an Engineer class kerbal to conduct this repair!
+                MissionControllerEC.RepairUpdateText("Run Test Systems (Engineer) first.");
+                return;
             }
-            else { ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000253"), 5f); }		// #autoLOC_MissionController2_1000253 = You need an Engineer class kerbal to conduct this repair!
+
+            if (!RepairGamewin)
+            {
+                ScreenMessages.PostScreenMessage("Complete the diagnostic slider (100%) before completing repairs.", 5f);
+                MissionControllerEC.RepairUpdateText("Slide the requested system to 100% first.");
+                return;
+            }
+
+            if (!TryConsumeEvaRepairKit())
+            {
+                ScreenMessages.PostScreenMessage("You need at least 1 EVA Repair Kit in your Engineer's EVA inventory!", 8f);
+                MissionControllerEC.RepairUpdateText("Missing EVA Repair Kit in EVA inventory!");
+                return;
+            }
+
+            repair = true;
+            repairedFlightId = this.part != null ? this.part.flightID : 0u;
+            Log.Info("repairEnabled (1 evaRepairKit consumed, flightID=" + repairedFlightId + ")");
+            ScreenMessages.PostScreenMessage(Localizer.Format("#autoLOC_MissionController2_1000252"), 5f);		// #autoLOC_MissionController2_1000252 = Your engineer has repaired this vessel.  Good job!
+            readyRep = false;
+            MissionControllerEC.RepairUpdateText("Repair Complete!!");
         }
 
         [KSPEvent(externalToEVAOnly = true, unfocusedRange = 4f, guiActiveUnfocused = true, guiName = "Open Door", active = true, guiActiveEditor = false)]
         public void OpenDoor()
         {
             vesselId = this.part.vessel.id.ToString();
+            repairedFlightId = 0;
             Log.Info(vesselId.ToString());
             vesselName = this.part.vessel.name;
             Log.Info(vesselName.ToString());
@@ -588,19 +504,19 @@ namespace MissionControllerEC
             Events["EnableRepair"].active = true;
             Events["closeDoor"].active = true;
             Events["CheckSystems"].active = true;
-            if (MissionControllerEC.RepairUICanvas == null)
+            if (!PopUpGUI.RepairMiniGameWindow.IsOpen)
             {
-                MissionControllerEC.RepairShowGUI();
+                MissionControllerEC.RepairShowGUI(this);
                 PlayOpenAnimation(1, 0);
                 openUI = true;
-                MissionControllerEC.RepairUpdateText("Press Test Button");
+                MissionControllerEC.RepairUpdateText("Press Test Systems");
             }
             else
             {
                 MissionControllerEC.RepairUIDestroy();
                 PlayOpenAnimation(-1, 1);
                 openUI = false;
-                MissionControllerEC.RepairUpdateText("Press Test Button");
+                MissionControllerEC.RepairUpdateText("Press Test Systems");
             }
         }
 
@@ -611,20 +527,20 @@ namespace MissionControllerEC
             Events["EnableRepair"].active = false;
             Events["closeDoor"].active = false;
             Events["CheckSystems"].active = false;
-            if (MissionControllerEC.RepairUICanvas == null && RepairGamewin)
+            if (!PopUpGUI.RepairMiniGameWindow.IsOpen && RepairGamewin)
             {
-                MissionControllerEC.RepairShowGUI();
+                MissionControllerEC.RepairShowGUI(this);
                 PlayOpenAnimation(1, 0);
                 openUI = true;
                 PartUICoolSlider2 = 0;
-                MissionControllerEC.RepairUpdateText("Press Test Button.");
+                MissionControllerEC.RepairUpdateText("Press Test Systems.");
             }
             else
             {
                 MissionControllerEC.RepairUIDestroy();
                 PlayOpenAnimation(-1, 1);
                 openUI = false;
-                MissionControllerEC.RepairUpdateText("Press Test Button..");
+                MissionControllerEC.RepairUpdateText("Press Test Systems..");
             }
         }
 
@@ -667,7 +583,7 @@ namespace MissionControllerEC
 
         public void FixedUpdate()
         {
-            if (MissionControllerEC.RepairUICanvas != null)
+            if (PopUpGUI.RepairMiniGameWindow.IsOpen)
             {
                 Events["OpenDoor"].active = false;
                 Events["closeDoor"].active = true;
@@ -679,26 +595,24 @@ namespace MissionControllerEC
                 return;
             }
 
-            PartUICoolSlider = MissionControllerEC.RepairSliderPosition();
-            PartUICoolSlider2 = MissionControllerEC.RepairCoolSliderPosition2();
-            PartUICoolSlider3 = MissionControllerEC.RepairCoolSliderPosition3();
+            // Bug fix — Lesson learned: Only announce "Ready! Click Complete Repair" on the transition
+            // into the ready state so FixedUpdate does not overwrite "Repair Complete!!" or error
+            // messages ("Missing EVA Repair Kit...", "Run Test Systems...") on every physics tick.
+            bool sliderReady =
+                (PartUICoolSlider >= 0.999f && GameSlider1) ||
+                (PartUICoolSlider2 >= 0.999f && GameSlider2) ||
+                (PartUICoolSlider3 >= 0.999f && GameSlider3);
 
-            if (PartUICoolSlider == 1f && GameSlider1)
-            {
-                MissionControllerEC.RepairUpdateText("Press Enter");
-                RepairGamewin = true;
-            }
-            if (PartUICoolSlider2 == 1f && GameSlider2)
-            {
-                MissionControllerEC.RepairUpdateText("Press Enter");
-                RepairGamewin = true;
-            }
-            if (PartUICoolSlider3 == 1f && GameSlider3)
-            {
-                MissionControllerEC.RepairUpdateText("Press Enter");
-                RepairGamewin = true;
-            }
-            else { RepairGamewin = false; }
+            if (sliderReady && !RepairGamewin)
+                MissionControllerEC.RepairUpdateText("Ready! Click Complete Repair");
+
+            RepairGamewin = sliderReady;
+        }
+
+        private void OnDestroy()
+        {
+            if (openUI)
+                PopUpGUI.RepairMiniGameWindow.Close();
         }
 #endregion
     }
@@ -930,6 +844,7 @@ namespace MissionControllerEC
         [Persistent] public bool crewCiviliansOn = false;
         [Persistent] public string transfercrewDesc = "Place Description Here";
         [Persistent] public int transferTouristAmount = 0;
+        [Persistent] public int crewtransferMode = 0;
 
         [Persistent] public bool noOrbitalContract = false;
         [Persistent] public bool noLandingContract = false;
@@ -989,6 +904,8 @@ namespace MissionControllerEC
             SaveInfo.TransferCrewDesc = transfercrewDesc;
             SaveInfo.transferTouristTrue = crewCiviliansOn;
             SaveInfo.transferTouristAmount = transferTouristAmount;
+            int clampedCrewMode = Math.Max(0, Math.Min(2, crewtransferMode));
+            SaveInfo.crewTransferMode = (SaveInfo.CrewTransferMode)clampedCrewMode;
 
             SaveInfo.SupplyVesName = supplyVesselName;
             SaveInfo.SupplyVesId = supplyVesselId;
@@ -1056,6 +973,7 @@ namespace MissionControllerEC
             crewCiviliansOn = SaveInfo.transferTouristTrue;
             transfercrewDesc = SaveInfo.TransferCrewDesc;
             transferTouristAmount = SaveInfo.transferTouristAmount;
+            crewtransferMode = (int)SaveInfo.crewTransferMode;
 
 
             supplyVesselName = SaveInfo.SupplyVesName;

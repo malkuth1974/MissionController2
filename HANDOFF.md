@@ -1,11 +1,11 @@
 # Mission Controller 3 (MC3) — Session Handoff
 
 **Last Updated:** Dec 6, 2026  
-**Target Version:** `3.4.0.8RC3` (ready for release)
+**Target Version:** `3.4.0.8RC4` (ready for release)
 
 ## Current Version & Release Status
 - `v3.4.0.8RC2` is live on GitHub and CKAN (PR #11973).
-- `v3.4.0.8RC3` implementation, release docs (`README.md`, `ChangeLog.txt`), and `WhatsNewWindow.cs` are complete and verified.
+- `v3.4.0.8RC4` implementation, pre-release audit fixes, release docs (`README.md`, `ChangeLog.txt`), `WhatsNewWindow.cs`, Debug/Release builds (0 errors), `SelfCheck` (9/9 passed), and `Missioncontroller-3.4.0.8RC4.zip` are complete and verified.
 
 ## Features Completed & Compiled (0 errors)
 1. **Stock KSP 1.12 Alarm Clock Fallback (`KACHelper.cs`):**
@@ -35,6 +35,70 @@
    - Wired `"What's New"` into `ContractBuilderWindow.cs` masthead and `"Preview What's New"` into `#if MC3_DEV` `MC3DevTestWindow.cs`.
    - Finalized `README.md` with all `docs/images/` screenshots and clickable badges (removed `PreReleaseReadme.md`), and updated `ChangeLog.txt` with `3.4.0.8RC3`.
 
+7. **v3.5 Prep — AssetBundle-Free Native IMGUI Repair Window (`RepairMiniGameWindow.cs`, `MissionControllerEC.cs`, `BodySelection.cs`):**
+   - Replaced legacy `mceuipanels.dat` Unity 2019 AssetBundle (`MCEUILoader` / `RepairUICanvas`) with native `ClickThruBlocker.GUILayoutWindow` `RepairMiniGameWindow.cs`, preserving the exact 3-slider EVA Repair mini-game and Engineer check.
+   - Replaced `FindObjectsOfType(typeof(CelestialBody))` in `BodySelection.cs` with `FlightGlobals.Bodies` for clean Unity 6 / KSP Retooled compatibility.
+   - Fixed `MC3DevTestWindow.cs` repair contract spawners (`MCE_Repair_Goal` & `MCE_Repair_Station`) and added `Preview Repair Mini-Game`.
+8. **Custom Tech Tree Resilience (`Tools.IsTechUnlocked`, `StageRecoveryEngine.cs`, Contract Tech Checks):**
+   - Added `Tools.IsTechUnlocked(techId, allowMissingNodeFallback)` so Stock/CTT/PBC trees behave identically, while total-overhaul trees that rename/remove stock node IDs fall back to checking unlocked representative capability parts (`ModuleParachute`, `ModuleLandingLeg`, probe `ModuleCommand`, `ModuleWheelBase`, `ModuleDeployableSolarPanel`, `RepairPanel`).
+   - Optional Stage Recovery TPS & reliability bonus nodes keep `allowMissingNodeFallback = false`.
+   - Added `TechTreeFallbackTests` to `tests/SelfCheck`.
+9. **Paid Simulation Revert Interception (`HarmonyRevertPatch.cs`, `RevertWindow.cs`, `MissionControllerEC.csproj`):**
+   - Added `000_Harmony` (`0Harmony.dll`) reference and one-time `[KSPAddon(KSPAddon.Startup.MainMenu, true)]` `HarmonyRevertBootstrap` (`Harmony.PatchAll`).
+   - Intercepts `PauseMenu.drawRevertOptions`, `FlightDriver.RevertToLaunch`, and `FlightDriver.RevertToPrelaunch` in Career and Science modes when `MCERevertAllow` is enabled, cleanly closing `PauseMenu` and `FlightResultsDialog` (post-crash summary) before opening `RevertWindow`.
+   - Leaves Stock Revert untouched in Sandbox mode or when `MCERevertAllow` is disabled, and guards `RevertWindow` approved reverts with `IsExecutingApprovedRevert`.
+   - Built `MissionControllerEC.sln` (Debug) with 0 errors.
+
+10. **Stock EVA Repair Kit Integration (`MissionControllerEC.cs`, `RepairMiniGameWindow.cs`, `RepairContracts.cs`, `refactor.cfg`):**
+   - Wired stock KSP 1.12 EVA Repair Kit (`evaRepairKit`) checks into `RepairPanel` (`GetEvaRepairKitCount`, `TryConsumeEvaRepairKit` via `ModuleInventoryPart.TotalAmountOfPartStored` and `RemoveNPartsFromInventory`).
+   - `EnableRepair()` now requires an Engineer (`readyRep`), completed diagnostic slider (`RepairGamewin`), and at least 1 `evaRepairKit` in the active EVA Kerbal's inventory (consuming 1 kit on completion, or showing a clear status/screen message if missing).
+   - Updated `RepairMiniGameWindow.cs` to display live EVA Repair Kit count and updated both **Repair Satellite** (`refactor.cfg` `#autoLOC_MissionController2_1000188`/`189`) and **Repair Station** (`RepairContracts.cs`) briefings/notes with the full EVA Repair Kit + Repair Panel steps.
+   - Built `MissionControllerEC.sln` (Debug) with 0 errors.
+
+11. **Target Celestial Body in All Contract Titles & Parameter Text (`Tools.cs`, `MCEContracts/*.cs`, `PartParameters.cs`):**
+   - Added `Tools.GetCleanBodyName(CelestialBody)` (strips KSP's `^N` suffix) and `Tools.AppendBodyIfMissing(string, CelestialBody)`.
+   - Updated all contract `GetTitle()` methods (`MCE_Repair_Goal`, `MCE_Repair_Station`, `RoverContractsDrive`, `MCE_Rover_Contracts`, `CustomBuildStation`, `CustomCrewTransfer`, `CustomSupply`, `CustomLandingOrbit`, `CustomModularMission`, `CustomSampleReturn`, `BuildComNetwork`, `MCE_Constellation_Contract`, `MCE_DebrisSalvage_Contract`, `MCE_orbital_Scan_Contract`, `MCE_Lander_Research_Scan`, `MCE_Satellite_Contracts`, `EarlyContracts`) and `RepairPanelPartCheck` / `OrbialResearchPartCheck` / `LanderResearchPartCheck` parameter titles to include clean, null-safe target body names.
+   - Built `MissionControllerEC.sln` (Debug) with 0 errors and deployed to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+12. **Repair Contract Klaw & Docking Hardening (`Instructions.cs`, `MissionControllerEC.cs`, `RepairContracts.cs`, `PartParameters.cs`, `MCETargetMarkerRenderer.cs`):**
+   - Captured immutable `RepairPanel` `Part.flightID` (`repairPanelFlightId`) in `RepairVesselsList`, `MCE_Repair_Goal`, `MCE_Repair_Station`, and `RepairPanelPartCheck` (saved/loaded as `repairpanelflightid` with `0` fallback + lazy backfill for legacy saves).
+   - Recorded `RepairPanel.repairedFlightId` in `RepairPanel.EnableRepair()` (cleared on `OpenDoor()` and `MessageCompleted()`).
+   - Subscribed `RepairPanelPartCheck` to `GameEvents.onVesselWasModified` and matched completion by `repairPanelFlightId` (with `ShipVesselID`/`SavedOriginalID` and combined-vessel ownership fallbacks), while guarding `flightReady()`/`vesselChange()` from resetting an already-completed parameter.
+   - Updated `MCETargetMarkerRenderer` (`FindRepairTargetVessel`, `ResolveFlightTargetWorldPos`) to fall back to `RepairPanelPartCheck.FindVesselByPartFlightId` across `FlightGlobals.Vessels` and pinpoint the exact `RepairPanel` part by `flightID` when docked or Klaw-grabbed.
+   - Built `MissionControllerEC.sln` (Debug) with 0 errors and deployed to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+13. **Playtest Log Cleanup & Map-View All-Body Occlusion (`MissionControllerEC.cs`, `RepairContracts.cs`, `MCETargetMarkerRenderer.cs`):**
+   - Changed the Engineer-check trace in `MissionControllerEC.cs` from `Log.Error` to `Log.Info` so normal repair checks do not log as `[ERR]`.
+   - Deduplicated the vessel-name fallback log in `RepairContracts.cs` (`NameBackOriginal`, `changeNameRepairVes`) to log at most once after the `FlightGlobals.Vessels` loop.
+   - Extended `MCETargetMarkerRenderer.DrawMapViewMarkers()` (`IsOccludedByAnyBody`) to test `ScanZoneMath.IsOccludedByBody` across all `FlightGlobals.Bodies` so `[MCE Target]` Map-View diamonds and labels hide behind any planet or moon, leaving Flight/EVA markers untouched.
+   - Built `MissionControllerEC.sln` (Debug) with 0 errors and deployed to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+14. **v3.4.0.8RC4 Pre-Release Audit Fixes, Cleanups & Packaging (`MissionControllerEC.cs`, `RepairMiniGameWindow.cs`, `WhatsNewWindow.cs`, `Tools.cs`, `HarmonyRevertPatch.cs`, `PartParameters.cs`, `CrewTypeParameters.cs`, `BodySelection.cs`, `MissionControllerEC.csproj`, `buildRelease.bat`, `ChangeLog.txt`, `README.md`):**
+   - Fixed `RepairPanel.FixedUpdate()` to only update status text on the transition to ready so completion/error messages are not overwritten every physics tick.
+   - Assigned `GUI.skin` every `OnGUI()` pass in `RepairMiniGameWindow` and `WhatsNewWindow`, and closed `RepairMiniGameWindow` cleanly if its live target panel is destroyed/unloaded.
+   - Added `"spaceExploration"` (`ModuleDockingNode`) capability fallback in `Tools.HasFallbackCapabilityUnlocked()` + unit test in `TechTreeFallbackTests.cs`.
+   - Added `ref DialogGUIBase[] __result` initialization in `PauseMenuDrawRevertOptionsPatch.Prefix()`, plus null guards in `RepairPanelPartCheck.onPartCouple`, `EvaGoal.OnSave()`, and `BodySelection` (`celestialBodies.Clear()`, `Tools.GetCleanBodyName`).
+   - Removed unused `mcesatelliteui.dat`, `UnityEngine.AssetBundleModule` reference, and 4 root `.jpg` screenshots; scrubbed programmer jargon from `README.md`; bumped release suffix and `WhatsNewWindow` to `3.4.0.8RC4`.
+   - Built `MissionControllerEC.sln` (Debug & Release, 0 errors), ran `SelfCheck` (9/9 passed), and packaged `MissionControllerEC\bin\release\Missioncontroller-3.4.0.8RC4.zip`.
+15. **3-Mode Custom Crew Transfer: Round-Trip Visit, One-Way Delivery & Crew Rotation (`CrewRotationParameters.cs`, `CC-CustomCrewTransfer.cs`, `SaveInfo.cs`, `MissionControllerEC.cs`, `ContractBuilderWindow.cs`, `CustomContractRegistry.cs`):**
+   - Added `SaveInfo.CrewTransferMode` (`RoundTrip = 0`, `OneWayDelivery = 1`, `CrewRotation = 2`), persisted across `MissionControllerEC` settings and `CustomCrewTransfer` (`transfermode`, defaulting to `0` for full backward compatibility).
+   - Created modular `CrewRotationParameters.cs` (`CrewTransferVesselHelper`, `CrewStationDeliveryParameter`, `CrewRotationReturnParameter`) tracking individual non-tourist Kerbal names and immutable station anchor/root `Part.flightID` across docking/undocking and loaded/unloaded scenes.
+   - **One-Way Delivery:** Launches fresh crew (`launchTime > DateAccepted`), docks at target station/base, runs optional arrival timer (`crewTime > 0`), and completes right on station with scaled ~75% funds/rep.
+   - **Crew Rotation (Station Handover):** Snapshots original station crew (`outgoingCrewNames`) and station anchor ID at acceptance, delivers `N` fresh relief crew, runs optional handover overlap timer, keeps `N` relief crew aboard the station, and verifies `Math.Min(N, S)` outgoing crew return safely to Kerbin (on either the new ship or a previously docked return craft, via Flight landing/splashdown or `onVesselRecovered`).
+   - Updated `ContractBuilderWindow` with a 3-way mode selector, quick presets (`7-Day Visit`, `Staff Station`, `ISS Handover (3)`, `VIP Visit (+2)`), live handover/seat advisories, and `CustomContractRegistry` mode-aware previews & validation.
+   - Added `tests/SelfCheck/CrewTransferSaveLoadTests.cs` (wired into `Program.cs`) verifying legacy `ConfigNode` backward compatibility (`transfermode` defaults to `0`, all legacy keys preserved, out-of-range clamping) and full `CustomCrewTransfer` / `CrewStationDeliveryParameter` / `CrewRotationReturnParameter` save/load round-trips.
+   - Built `MissionControllerEC.sln` (Debug, 0 errors) and `SelfCheck.csproj` (0 errors); deployed to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`; ran `SelfCheck.exe` (11/11 passed).
+
+16. **MCE Timer Banner Removal, One-Way Delivery & EVA Boarding Fixes (`TimedParameters.cs`, `CC-CustomCrewTransfer.cs`, `ContractBuilderWindow.cs`, `CustomContractRegistry.cs`, `CrewRotationParameters.cs`):**
+    - Removed the repeating yellow `"MCE Timer (...)"` `ScreenMessages` banner from `ContractTimerUI.Update` in `TimedParameters.cs`, keeping `GameEvents.Contract.onParameterChange.Fire(...)`, Stock Alarm Clock integration, and one-shot start/complete messages intact.
+    - Updated `CC-CustomCrewTransfer.cs`, `ContractBuilderWindow.cs`, and `CustomContractRegistry.cs` so **One-Way Delivery** never attaches `TimeCountdownDocking` and hides the stay-duration timer controls, and switching to **Crew Rotation** resets `SaveInfo.crewTime = 0` so a Round-Trip stay timer doesn't carry over.
+    - Added `GameEvents.onCrewOnEva` + `GameEvents.onCrewBoardVessel` tracking (`freshevacrew` persisted in `OnSave`/`OnLoad`) to `CrewStationDeliveryParameter` so fresh crew who EVA from the arriving ship and board the station directly before docking still count toward delivered crew once the ship docks.
+    - Added `freshevacrew` persistence/deduplication assertions to `tests/SelfCheck/CrewTransferSaveLoadTests.cs`; built `MissionControllerEC.sln` (Debug, 0 errors) and `SelfCheck.csproj` (0 errors), deployed DLL, and ran `SelfCheck.exe` (11/11 passed).
+
+17. **Short, Truncated Stock Alarm Clock Titles (`KACHelper.cs`, `TimedParameters.cs`, `PartParameters.cs`, `tests/SelfCheck/StockAlarmTitleTests.cs`):**
+    - Added standardized short Stock Alarm Clock titles (`MCE: Docked Stay`, `MCE: Orbit Stay`, `MCE: Surface Stay`, `MCE: Orbital Scan`, `MCE: Ground Scan`, `MCE: Deadline`, `MCE: Mission Timer`) and `KACHelper.TruncateAlarmTitle(..., 26)` enforced in `ApplyStockAlarmNow`, `EnsureStockParameterAlarm`, and `CreateAlarmMC2`.
+    - Kept full contract title, station/vessel name, and target body details in `AlarmTypeRaw.description` while preserving `[MCE:<ContractGuid>:<Key>]` tag matching.
+    - Updated `CreateStockContractDeadlineAlarm` (`KACHelper.cs`), `TimedParameters.cs` (`TimeCountdown`, `TimeCountdownLanding`, `TimeCountdownDocking`), and `PartParameters.cs` (`OrbialResearchPartCheck`, `LanderResearchPartCheck`).
+    - Added `tests/SelfCheck/StockAlarmTitleTests.cs` (wired into `Program.cs`); built `MissionControllerEC.sln` (Debug, 0 errors) and `SelfCheck.csproj` (0 errors), deployed DLL, and ran `SelfCheck.exe` (12/12 passed).
+
 ## Next Steps / Backlog
-- Package `MissionControllerEC\bin\release\Missioncontroller-3.4.0.8RC3.zip` via `buildRelease.bat` and tag/push `v3.4.0.8RC3`.
-- **Future idea queued:** Stock KSP 1.12 EVA Repair Kit (`evaRepairKit`) integration & Station Repair tiers (`RepairPanel`).
+- In-game playtest of One-Way Delivery and Crew Rotation (including returning outgoing crew in a previously docked return pod).
+- Commit, tag, and push `v3.4.0.8RC4` (with `MissionControllerEC\bin\release\Missioncontroller-3.4.0.8RC4.zip` ready for GitHub Releases).
+- **Future idea queued:** Station Repair tiers (`RepairPanel`).

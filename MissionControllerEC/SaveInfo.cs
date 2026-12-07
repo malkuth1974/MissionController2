@@ -29,10 +29,18 @@ namespace MissionControllerEC
         public static string SupplyContractName = "Station Resupply Mission";
         public static double supplyAmount = 500;
 
+        public enum CrewTransferMode
+        {
+            RoundTrip = 0,
+            OneWayDelivery = 1,
+            CrewRotation = 2
+        }
+
         public static string crewVesName = "none";
         public static string crewVesid = "none";
         public static int crewBodyIDX = 1;
         public static bool crewContractOn = false;
+        public static CrewTransferMode crewTransferMode = CrewTransferMode.RoundTrip;
         public static int crewAmount = 1;
         public static double crewTime = 21600;
         public static double sattime = 0;
@@ -221,11 +229,15 @@ namespace MissionControllerEC
         {
             get
             {
+                bool hasCrew = crewTransferMode == CrewTransferMode.RoundTrip
+                    ? (crewAmount > 0 || (transferTouristTrue && transferTouristAmount > 0))
+                    : crewAmount >= 1;
+
                 return !string.IsNullOrWhiteSpace(crewTransferName)
                     && !string.IsNullOrWhiteSpace(TransferCrewDesc)
                     && !string.IsNullOrWhiteSpace(crewVesid)
                     && crewVesid != "none"
-                    && (crewAmount > 0 || (transferTouristTrue && transferTouristAmount > 0));
+                    && hasCrew;
             }
         }
 
@@ -313,10 +325,14 @@ namespace MissionControllerEC
 
         public static void EnsureCrewTransferDefaults()
         {
+            int modeInt = (int)crewTransferMode;
+            if (modeInt < 0 || modeInt > 2)
+                crewTransferMode = CrewTransferMode.RoundTrip;
+
             crewBodyIDX = Tools.GetSafeBodyIndex(crewBodyIDX);
             crewTime = Math.Max(0, crewTime);
             transferTouristAmount = Math.Max(0, Math.Min(6, transferTouristAmount));
-            crewAmount = transferTouristTrue && transferTouristAmount > 0
+            crewAmount = (crewTransferMode == CrewTransferMode.RoundTrip && transferTouristTrue && transferTouristAmount > 0)
                 ? Math.Max(0, crewAmount)
                 : Math.Max(1, crewAmount);
 
@@ -329,6 +345,7 @@ namespace MissionControllerEC
         public static void ResetCrewTransferDefaults()
         {
             crewContractOn = false;
+            crewTransferMode = CrewTransferMode.RoundTrip;
             crewAmount = 1;
             crewTime = 21600;
             transferTouristTrue = false;

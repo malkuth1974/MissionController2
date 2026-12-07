@@ -839,8 +839,8 @@ namespace MissionControllerEC
             prog.OrbitalDeorbitUnlocked = trackingFinal && unmannedTechOk && anyTouchdownUnlocked;
 
             // Thermal Protection Systems (reduces re-entry scorch/heat damage from 40% to 10% orbital, 20% to 5% hot suborbital)
-            bool compositesOk = IsTechAvailable("composites", isSandbox);
-            bool heavyAeroOk = IsTechAvailable("heavyAerodynamics", isSandbox);
+            bool compositesOk = IsTechAvailable("composites", isSandbox, false);
+            bool heavyAeroOk = IsTechAvailable("heavyAerodynamics", isSandbox, false);
             prog.ThermalProtectionUnlocked = compositesOk || heavyAeroOk;
             prog.ThermalRequirements.Add(new RequirementItem
             {
@@ -853,7 +853,7 @@ namespace MissionControllerEC
             prog.MaxTechScore = BonusTechNodes.Length;
             foreach (string techId in BonusTechNodes)
             {
-                bool unlocked = IsTechAvailable(techId, isSandbox);
+                bool unlocked = IsTechAvailable(techId, isSandbox, false);
                 if (unlocked) prog.RecoveryTechScore++;
                 prog.BonusTechItems.Add(new RequirementItem
                 {
@@ -913,12 +913,12 @@ namespace MissionControllerEC
             return Math.Max(1, Math.Min(maxLevel, level));
         }
 
-        private static bool IsTechAvailable(string techId, bool isSandbox)
+        private static bool IsTechAvailable(string techId, bool isSandbox, bool allowMissingNodeFallback = true)
         {
             if (isSandbox || ResearchAndDevelopment.Instance == null)
                 return true;
 
-            return ResearchAndDevelopment.GetTechnologyState(techId) == RDTech.State.Available;
+            return Tools.IsTechUnlocked(techId, allowMissingNodeFallback);
         }
 
         private static string GetTechDisplayTitle(string techId)

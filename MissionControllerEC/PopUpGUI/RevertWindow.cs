@@ -88,6 +88,7 @@ namespace MissionControllerEC
         private GUIStyle dividerStyle;
 
         internal static bool IsOpen => instance != null;
+        internal static bool IsExecutingApprovedRevert { get; private set; }
 
         internal static void Open(ToolbarControl toolbarBtn)
         {
@@ -118,6 +119,7 @@ namespace MissionControllerEC
             if (closing.toolbarButton != null)
                 closing.toolbarButton.SetFalse();
 
+            HarmonyRevertPatch.ClearRevertingDialogsAndMessages();
             Destroy(closing.gameObject);
         }
 
@@ -800,7 +802,15 @@ namespace MissionControllerEC
             hasPendingCharge = true;
 
             Close();
-            FlightDriver.RevertToPrelaunch(facility);
+            try
+            {
+                IsExecutingApprovedRevert = true;
+                FlightDriver.RevertToPrelaunch(facility);
+            }
+            finally
+            {
+                IsExecutingApprovedRevert = false;
+            }
         }
 
         private void ExecuteRevertToLaunch()
@@ -813,7 +823,15 @@ namespace MissionControllerEC
             hasPendingCharge = true;
 
             Close();
-            FlightDriver.RevertToLaunch();
+            try
+            {
+                IsExecutingApprovedRevert = true;
+                FlightDriver.RevertToLaunch();
+            }
+            finally
+            {
+                IsExecutingApprovedRevert = false;
+            }
         }
     }
 }

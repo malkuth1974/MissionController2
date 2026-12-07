@@ -36,6 +36,9 @@ namespace MC3.SelfCheck
             StageRecoveryMathTests.Register(Run);
             AgencyBiddingTests.Register(Run);
             ScanZoneMathTests.Register(Run);
+            TechTreeFallbackTests.Register(Run);
+            CrewTransferSaveLoadTests.Register(Run);
+            StockAlarmTitleTests.Register(Run);
 
             sw.Stop();
             Console.WriteLine();

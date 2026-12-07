@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Contracts;
+using MissionControllerEC.MCEParameters;
 
 namespace MissionControllerEC.MCEContracts
 {
@@ -59,7 +60,7 @@ namespace MissionControllerEC.MCEContracts
             if (string.IsNullOrEmpty(RequiredTechId) || ResearchAndDevelopment.Instance == null)
                 return true;
 
-            return ResearchAndDevelopment.GetTechnologyState(RequiredTechId) == RDTech.State.Available;
+            return Tools.IsTechUnlocked(RequiredTechId);
         }
     }
 
@@ -310,10 +311,75 @@ namespace MissionControllerEC.MCEContracts
                 BuildPreview = () =>
                 {
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.crewBodyIDX);
-                    int tourists = SaveInfo.transferTouristTrue ? SaveInfo.transferTouristAmount : 0;
+                    string bodyName = body != null ? Tools.GetCleanBodyName(body) : "Target";
+                    int tourists = (SaveInfo.crewTransferMode != SaveInfo.CrewTransferMode.OneWayDelivery && SaveInfo.transferTouristTrue)
+                        ? SaveInfo.transferTouristAmount
+                        : 0;
                     string vesselSummary = string.IsNullOrEmpty(SaveInfo.crewVesName) || SaveInfo.crewVesName == "None Loaded"
                         ? "No station/base selected"
                         : SaveInfo.crewVesName;
+                    string touristText = tourists > 0 ? string.Format(" + {0} tourist(s)", tourists) : string.Empty;
+
+                    if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                    {
+                        string arrivalStep = "Keep delivered crew aboard the station or base (no return trip required)";
+
+                        return new CustomContractPreview
+                        {
+                            PlayerTitle = SaveInfo.crewTransferName,
+                            TargetBody = body,
+                            BaseAdvance = 6000,
+                            BaseCompletion = 38000,
+                            BaseFailure = 38000,
+                            BaseScience = 0f,
+                            RepRange = "12 - 24",
+                            Summary = string.Format(
+                                "• Launch {0} fresh crew and dock at {1} around {2}\n• {3}",
+                                SaveInfo.crewAmount,
+                                vesselSummary,
+                                bodyName,
+                                arrivalStep),
+                            IsValid = ContractBuilderWindow.HasTrackedVessels && SaveInfo.CrewTransferValid,
+                            InvalidReason = !ContractBuilderWindow.HasTrackedVessels
+                                ? "No stations or bases found in flight."
+                                : "Enter a title, description, and at least 1 crew member to deliver."
+                        };
+                    }
+
+                    if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation)
+                    {
+                        int stationCrew = CrewTransferVesselHelper.CountNonTouristCrewByVesselId(SaveInfo.crewVesid);
+                        int returnCount = Math.Min(SaveInfo.crewAmount, Math.Max(0, stationCrew));
+                        string overlapStep = SaveInfo.crewTime > 0
+                            ? string.Format("Complete {0} handover overlap, then swap crews\n• ", Tools.formatTime(SaveInfo.crewTime))
+                            : string.Empty;
+
+                        return new CustomContractPreview
+                        {
+                            PlayerTitle = SaveInfo.crewTransferName,
+                            TargetBody = body,
+                            BaseAdvance = 10000,
+                            BaseCompletion = 62000,
+                            BaseFailure = 62000,
+                            BaseScience = 0f,
+                            RepRange = "18 - 36",
+                            Summary = string.Format(
+                                "• Launch {0} relief crew{1} and dock at {2} around {3}\n• {4}Keep {0} relief aboard and land {5} outgoing crew on Kerbin",
+                                SaveInfo.crewAmount,
+                                touristText,
+                                vesselSummary,
+                                bodyName,
+                                overlapStep,
+                                returnCount),
+                            IsValid = ContractBuilderWindow.HasTrackedVessels && SaveInfo.CrewTransferValid && stationCrew > 0,
+                            InvalidReason = !ContractBuilderWindow.HasTrackedVessels
+                                ? "No stations or bases found in flight."
+                                : (stationCrew <= 0
+                                    ? "Selected station or base has no crew aboard to rotate. Choose a crewed target or switch to One-Way Delivery."
+                                    : "Enter a title, description, and at least 1 relief crew member.")
+                        };
+                    }
+
                     return new CustomContractPreview
                     {
                         PlayerTitle = SaveInfo.crewTransferName,
@@ -327,9 +393,9 @@ namespace MissionControllerEC.MCEContracts
                             "• Dock with {0} around {1} ({2} crew{3})\n" +
                             "• Stay docked for {4}, then land safely back on Kerbin",
                             vesselSummary,
-                            body != null ? body.bodyName : "Target",
+                            bodyName,
                             SaveInfo.crewAmount,
-                            tourists > 0 ? string.Format(" + {0} tourist(s)", tourists) : "",
+                            touristText,
                             Tools.formatTime(SaveInfo.crewTime)),
                         IsValid = ContractBuilderWindow.HasTrackedVessels && SaveInfo.CrewTransferValid,
                         InvalidReason = !ContractBuilderWindow.HasTrackedVessels

@@ -30,6 +30,7 @@ namespace MissionControllerEC
         {
             public string SituationText = "In Flight";
             public int CrewCount;
+            public int NonTouristCrewCount;
             public int CrewCapacity;
             public readonly Dictionary<string, double> ResourceAmount = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             public readonly Dictionary<string, double> ResourceMax = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -288,7 +289,16 @@ namespace MissionControllerEC
                 foreach (ProtoPartSnapshot part in v.protoVessel.protoPartSnapshots)
                 {
                     if (part == null) continue;
-                    tel.CrewCount += part.protoModuleCrew != null ? part.protoModuleCrew.Count : 0;
+                    if (part.protoModuleCrew != null)
+                    {
+                        tel.CrewCount += part.protoModuleCrew.Count;
+                        for (int c = 0; c < part.protoModuleCrew.Count; c++)
+                        {
+                            ProtoCrewMember pcm = part.protoModuleCrew[c];
+                            if (pcm != null && pcm.type == ProtoCrewMember.KerbalType.Crew)
+                                tel.NonTouristCrewCount++;
+                        }
+                    }
                     if (part.partInfo != null && part.partInfo.partPrefab != null)
                         tel.CrewCapacity += part.partInfo.partPrefab.CrewCapacity;
 
@@ -310,6 +320,16 @@ namespace MissionControllerEC
             {
                 tel.CrewCount = v.GetCrewCount();
                 tel.CrewCapacity = v.GetCrewCapacity();
+                List<ProtoCrewMember> liveCrew = v.GetVesselCrew();
+                if (liveCrew != null)
+                {
+                    for (int c = 0; c < liveCrew.Count; c++)
+                    {
+                        ProtoCrewMember pcm = liveCrew[c];
+                        if (pcm != null && pcm.type == ProtoCrewMember.KerbalType.Crew)
+                            tel.NonTouristCrewCount++;
+                    }
+                }
             }
 
             return tel;
@@ -1207,22 +1227,33 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("7-Day Rotation"))
+                    if (GUILayout.Button("7-Day Visit"))
                     {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
                         SaveInfo.crewAmount = 2;
                         SaveInfo.crewTime = SecondsPerKerbinDay * 7.0;
                         SaveInfo.transferTouristTrue = false;
                         SaveInfo.transferTouristAmount = 0;
                     }
-                    if (GUILayout.Button("30-Day Stay"))
+                    if (GUILayout.Button("Staff Station"))
                     {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.OneWayDelivery);
                         SaveInfo.crewAmount = 3;
-                        SaveInfo.crewTime = SecondsPerKerbinMonth;
+                        SaveInfo.crewTime = 0;
                         SaveInfo.transferTouristTrue = false;
                         SaveInfo.transferTouristAmount = 0;
                     }
-                    if (GUILayout.Button("VIP Station Visit (+2)"))
+                    if (GUILayout.Button("ISS Handover (3)"))
                     {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.CrewRotation);
+                        SaveInfo.crewAmount = 3;
+                        SaveInfo.crewTime = SecondsPerKerbinDay;
+                        SaveInfo.transferTouristTrue = false;
+                        SaveInfo.transferTouristAmount = 0;
+                    }
+                    if (GUILayout.Button("VIP Visit (+2)"))
+                    {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
                         SaveInfo.crewAmount = 1;
                         SaveInfo.crewTime = SecondsPerKerbinDay * 5.0;
                         SaveInfo.transferTouristTrue = true;
@@ -1233,14 +1264,85 @@ namespace MissionControllerEC
 
             using (new GUILayout.VerticalScope(boxStyle))
             {
-                GUILayout.Label("Target Vessel & Rotation Details", sectionTitleStyle);
-                DrawVesselSelectorCard(showResourceFill: false);
+                GUILayout.Label("Mission Type & Target Station", sectionTitleStyle);
 
-                GUILayout.Space(6f);
-                int minCrew = (SaveInfo.transferTouristTrue && SaveInfo.transferTouristAmount > 0) ? 0 : 1;
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(145f));
+                    GUILayout.Label("Mission Type:", mutedLabelStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("Round-Trip Visit",
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.RoundTrip ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
+                    }
+                    if (GUILayout.Button("One-Way Delivery",
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.OneWayDelivery);
+                    }
+                    if (GUILayout.Button("Crew Rotation",
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation ? activeToggleBtnStyle : GUI.skin.button))
+                    {
+                        SetCrewTransferMode(SaveInfo.CrewTransferMode.CrewRotation);
+                    }
+                }
+
+                string modeSummary;
+                if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                    modeSummary = "Launch fresh crew to staff the station or base—completes on arrival with no return trip.";
+                else if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation)
+                    modeSummary = "Deliver fresh relief crew and return the current station crew to Kerbin (on your new ship or a docked return craft).";
+                else
+                    modeSummary = "Launch crew, dock for the stay timer, and return that same crew safely to Kerbin.";
+                GUILayout.Label(modeSummary, smallMutedStyle);
+
+                GUILayout.Space(4f);
+                DrawVesselSelectorCard(showResourceFill: false);
+
+                if (vessels.Count > 0 && vesselTelemetry.TryGetValue(SaveInfo.crewVesid, out VesselTelemetry selectedTel))
+                {
+                    if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation)
+                    {
+                        if (selectedTel.NonTouristCrewCount > 0)
+                        {
+                            int returnCount = Math.Min(SaveInfo.crewAmount, selectedTel.NonTouristCrewCount);
+                            GUILayout.Label(
+                                string.Format(
+                                    "Handover Plan: {0} relief crew stay aboard; {1} of {2} current crew return to Kerbin.",
+                                    SaveInfo.crewAmount, returnCount, selectedTel.NonTouristCrewCount),
+                                statusDraftStyle);
+                        }
+                        else
+                        {
+                            GUILayout.Label(
+                                "This station or base has no crew aboard to rotate. Choose a crewed target or switch to One-Way Delivery.",
+                                warningStyle);
+                        }
+                    }
+                    else if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                    {
+                        int openSeats = Math.Max(0, selectedTel.CrewCapacity - selectedTel.CrewCount);
+                        if (openSeats < SaveInfo.crewAmount)
+                        {
+                            GUILayout.Label(
+                                string.Format(
+                                    "Heads up: Target currently has {0} open seat(s) for {1} incoming crew (add living space or leave a ship docked).",
+                                    openSeats, SaveInfo.crewAmount),
+                                smallMutedStyle);
+                        }
+                    }
+                }
+
+                GUILayout.Space(6f);
+                int minCrew = (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.RoundTrip &&
+                    SaveInfo.transferTouristTrue && SaveInfo.transferTouristAmount > 0) ? 0 : 1;
+                SaveInfo.crewAmount = Math.Max(minCrew, SaveInfo.crewAmount);
+
+                string crewLabel = SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery
+                    ? "Crew to Deliver:"
+                    : (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation ? "Relief Crew to Send:" : "KSC Crew Required:");
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(crewLabel, mutedLabelStyle, GUILayout.Width(145f));
                     if (GUILayout.Button("-", GUILayout.Width(36f)))
                         SaveInfo.crewAmount = Math.Max(minCrew, SaveInfo.crewAmount - 1);
                     GUILayout.Label(SaveInfo.crewAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
@@ -1249,47 +1351,63 @@ namespace MissionControllerEC
                     GUILayout.FlexibleSpace();
                 }
 
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
+                if (SaveInfo.crewTransferMode != SaveInfo.CrewTransferMode.OneWayDelivery)
                 {
-                    GUILayout.Label("Stay Duration:", mutedLabelStyle, GUILayout.Width(145f));
-                    GUILayout.Label(Tools.formatTime(SaveInfo.crewTime), valueLabelStyle);
-                }
-                using (new GUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("- Month")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinMonth);
-                    if (GUILayout.Button("- Day")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinDay);
-                    if (GUILayout.Button("+ Day")) SaveInfo.crewTime += SecondsPerKerbinDay;
-                    if (GUILayout.Button("+ Month")) SaveInfo.crewTime += SecondsPerKerbinMonth;
-                }
-
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    bool allowTourists = GUILayout.Toggle(SaveInfo.transferTouristTrue, " Include Tourists (returned safely to Kerbin)");
-                    if (allowTourists != SaveInfo.transferTouristTrue)
+                    GUILayout.Space(4f);
+                    string durationLabel = SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation
+                        ? "Handover Overlap:"
+                        : "Stay Duration:";
+                    string durationValue = (SaveInfo.crewTime <= 0 && SaveInfo.crewTransferMode != SaveInfo.CrewTransferMode.RoundTrip)
+                        ? "Immediate (no wait)"
+                        : Tools.formatTime(SaveInfo.crewTime);
+                    using (new GUILayout.HorizontalScope())
                     {
-                        SaveInfo.transferTouristTrue = allowTourists;
-                        if (!allowTourists)
-                            SaveInfo.crewAmount = Math.Max(1, SaveInfo.crewAmount);
+                        GUILayout.Label(durationLabel, mutedLabelStyle, GUILayout.Width(145f));
+                        GUILayout.Label(durationValue, valueLabelStyle);
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        if (GUILayout.Button("- Month")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinMonth);
+                        if (GUILayout.Button("- Day")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinDay);
+                        if (GUILayout.Button("+ Day")) SaveInfo.crewTime += SecondsPerKerbinDay;
+                        if (GUILayout.Button("+ Month")) SaveInfo.crewTime += SecondsPerKerbinMonth;
                     }
                 }
 
-                if (SaveInfo.transferTouristTrue)
+                GUILayout.Space(4f);
+                if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                {
+                    GUILayout.Label("Tourists are disabled in One-Way Delivery mode (tourists require a return landing on Kerbin).", smallMutedStyle);
+                }
+                else
                 {
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
-                        if (GUILayout.Button("-", GUILayout.Width(36f)))
+                        bool allowTourists = GUILayout.Toggle(SaveInfo.transferTouristTrue, " Include Tourists (returned safely to Kerbin)");
+                        if (allowTourists != SaveInfo.transferTouristTrue)
                         {
-                            SaveInfo.transferTouristAmount = Math.Max(0, SaveInfo.transferTouristAmount - 1);
-                            if (SaveInfo.transferTouristAmount == 0)
+                            SaveInfo.transferTouristTrue = allowTourists;
+                            if (!allowTourists)
                                 SaveInfo.crewAmount = Math.Max(1, SaveInfo.crewAmount);
                         }
-                        GUILayout.Label(SaveInfo.transferTouristAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                        if (GUILayout.Button("+", GUILayout.Width(36f)))
-                            SaveInfo.transferTouristAmount = Math.Min(MaxTourists, SaveInfo.transferTouristAmount + 1);
-                        GUILayout.FlexibleSpace();
+                    }
+
+                    if (SaveInfo.transferTouristTrue)
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
+                            if (GUILayout.Button("-", GUILayout.Width(36f)))
+                            {
+                                SaveInfo.transferTouristAmount = Math.Max(0, SaveInfo.transferTouristAmount - 1);
+                                if (SaveInfo.transferTouristAmount == 0)
+                                    SaveInfo.crewAmount = Math.Max(1, SaveInfo.crewAmount);
+                            }
+                            GUILayout.Label(SaveInfo.transferTouristAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
+                            if (GUILayout.Button("+", GUILayout.Width(36f)))
+                                SaveInfo.transferTouristAmount = Math.Min(MaxTourists, SaveInfo.transferTouristAmount + 1);
+                            GUILayout.FlexibleSpace();
+                        }
                     }
                 }
             }
@@ -1297,6 +1415,48 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.crewTransferName,
                 ref SaveInfo.TransferCrewDesc);
+        }
+
+        private static void SetCrewTransferMode(SaveInfo.CrewTransferMode newMode)
+        {
+            if (SaveInfo.crewTransferMode == newMode)
+                return;
+
+            SaveInfo.crewTransferMode = newMode;
+            if (newMode != SaveInfo.CrewTransferMode.RoundTrip)
+            {
+                SaveInfo.crewAmount = Math.Max(1, SaveInfo.crewAmount);
+                SaveInfo.crewTime = 0;
+            }
+
+            bool hasDefaultTitle = string.IsNullOrWhiteSpace(SaveInfo.crewTransferName)
+                || string.Equals(SaveInfo.crewTransferName, "Station Crew Rotation", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SaveInfo.crewTransferName, "Station Crew Visit", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SaveInfo.crewTransferName, "Station Crew Delivery", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(SaveInfo.crewTransferName, "Station Crew Handover", StringComparison.OrdinalIgnoreCase);
+            if (hasDefaultTitle)
+            {
+                if (newMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                    SaveInfo.crewTransferName = "Station Crew Delivery";
+                else if (newMode == SaveInfo.CrewTransferMode.CrewRotation)
+                    SaveInfo.crewTransferName = "Station Crew Handover";
+                else
+                    SaveInfo.crewTransferName = "Station Crew Rotation";
+            }
+
+            bool hasDefaultDesc = string.IsNullOrWhiteSpace(SaveInfo.TransferCrewDesc)
+                || SaveInfo.TransferCrewDesc.StartsWith("Launch a crew", StringComparison.OrdinalIgnoreCase)
+                || SaveInfo.TransferCrewDesc.StartsWith("Deliver fresh", StringComparison.OrdinalIgnoreCase)
+                || SaveInfo.TransferCrewDesc.StartsWith("Conduct a full", StringComparison.OrdinalIgnoreCase);
+            if (hasDefaultDesc)
+            {
+                if (newMode == SaveInfo.CrewTransferMode.OneWayDelivery)
+                    SaveInfo.TransferCrewDesc = "Deliver fresh crew to the selected station or base and leave them aboard for ongoing operations.";
+                else if (newMode == SaveInfo.CrewTransferMode.CrewRotation)
+                    SaveInfo.TransferCrewDesc = "Conduct a full station crew handover: deliver relief crew aboard and return the outgoing crew safely to Kerbin.";
+                else
+                    SaveInfo.TransferCrewDesc = "Launch a crew transfer mission to dock with the selected station or base.";
+            }
         }
 
         internal void DrawResourceSupplyFields()

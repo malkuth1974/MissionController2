@@ -84,7 +84,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            string bodyName = Tools.GetCleanBodyName(targetBody);
             return Localizer.Format("#autoLOC_MissionController2_1000181") + " " + bodyName + " " + Localizer.Format("#autoLOC_MissionController2_1000182");		// #autoLOC_MissionController2_1000181 = Launch Rover To 		// #autoLOC_MissionController2_1000182 =  And Land
         }
         protected override string GetDescription()
@@ -132,8 +132,8 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("fieldScience") == RDTech.State.Available;
-            bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("electrics") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("fieldScience");
+            bool techUnlock2 = Tools.IsTechUnlocked("electrics");
             return techUnlock && techUnlock2;
         }
     }
@@ -277,7 +277,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return "Drive Rover " + RoverName + " to Waypoint and Conduct Science";
+            string safeRover = string.IsNullOrEmpty(RoverName) ? "Rover" : RoverName;
+            string bodyName = Tools.GetCleanBodyName(targetBody);
+            return "Drive Rover " + safeRover + " on " + bodyName + " to Waypoint";
         }
         protected override string GetDescription()
         {
@@ -322,8 +324,8 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("fieldScience") == RDTech.State.Available;
-            bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("electrics") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("fieldScience");
+            bool techUnlock2 = Tools.IsTechUnlocked("electrics");
             return techUnlock && techUnlock2 && FindEligibleLandedRovers().Count > 0;
         }
     }

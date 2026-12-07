@@ -81,7 +81,8 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return ContractPlayerName + " (" + vesselName + ")";
+            string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Vessel" : vesselName;
+            return Tools.AppendBodyIfMissing(ContractPlayerName + " (" + safeVessel + ")", targetBody);
         }
         protected override string GetDescription()
         {

@@ -137,7 +137,7 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override void OnSave(ConfigNode node)
         {
-            int bodyID = targetBody.flightGlobalsIndex;
+            int bodyID = targetBody != null ? targetBody.flightGlobalsIndex : 1;
             node.AddValue("targetBody", bodyID);
         }
 

@@ -105,7 +105,7 @@ namespace MissionControllerEC
 
         private List<CelestialBody> GetAllowableBodies(BodyTypeFilter bodyFilter = BodyTypeFilter.ALL)
         {
-            var allRegisteredBodies = FindObjectsOfType(typeof(CelestialBody)).OfType<CelestialBody>();
+            var allRegisteredBodies = FlightGlobals.Bodies ?? new List<CelestialBody>();
             List<CelestialBody> allowableBodies = allRegisteredBodies.Where(body =>
             {
                 CelestialBody parent = body.orbit != null && body.orbit.referenceBody != null ? body.orbit.referenceBody : null;
@@ -153,6 +153,7 @@ namespace MissionControllerEC
         private void OnDestroy()
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
+            celestialBodies.Clear();
             if (instance == this)
                 instance = null;
             if (MissionControllerEC.bodySelWin == this)
@@ -199,7 +200,7 @@ namespace MissionControllerEC
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.Label("Selected body:");
-                GUILayout.Label(selectedBody != null ? selectedBody.bodyName : "None");
+                GUILayout.Label(selectedBody != null ? Tools.GetCleanBodyName(selectedBody) : "None");
             }
 
             using (new GUILayout.VerticalScope())
@@ -215,12 +216,13 @@ namespace MissionControllerEC
                     }
                     using (new GUILayout.HorizontalScope())
                     {
-                        string label = indent + b.bodyName;
+                        string cleanBodyName = Tools.GetCleanBodyName(b);
+                        string label = indent + cleanBodyName;
                         if (filter == BodyTypeFilter.ALL)
                         {
                             CelestialBody parent = b.orbit != null && b.orbit.referenceBody != null ? b.orbit.referenceBody : null;
                             if (parent == null || !parent.isStar)
-                                label = indent + "   |--> " + b.bodyName;
+                                label = indent + "   |--> " + cleanBodyName;
                         }
 
                         if (GUILayout.Button(label, RegisterToolbar.buttonLeft))

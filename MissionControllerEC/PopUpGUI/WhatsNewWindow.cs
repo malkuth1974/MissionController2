@@ -15,7 +15,7 @@ namespace MissionControllerEC.PopUpGUI
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     public class WhatsNewWindow : MonoBehaviour
     {
-        internal const string CurrentVersion = "3.4.0.8RC3";
+        internal const string CurrentVersion = "3.4.0.8RC4";
 
         private static WhatsNewWindow instance;
         private static readonly int WindowId = 849302;
@@ -132,6 +132,9 @@ namespace MissionControllerEC.PopUpGUI
             // Guard against null camera or IVA overlay states where KSP UI is inactive.
             if (Camera.main == null) return;
 
+            // Bug fix — Lesson learned: Unity resets GUI.skin every OnGUI pass, so assign the
+            // active theme skin each frame instead of only inside InitStyles().
+            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
             InitStyles();
 
             if (!centeredOnce)
@@ -169,7 +172,7 @@ namespace MissionControllerEC.PopUpGUI
                     using (new GUILayout.VerticalScope())
                     {
                         GUILayout.Label("WHAT'S NEW IN MISSION CONTROLLER 3 — v" + CurrentVersion, titleStyle);
-                        GUILayout.Label("New Guided Contracts, Debris Salvage & Stock Alarm Clock Support", subtitleStyle);
+                        GUILayout.Label("EVA Repair Kits, Paid Revert Interception & Guided Missions", subtitleStyle);
                     }
                 }
             }
@@ -177,6 +180,16 @@ namespace MissionControllerEC.PopUpGUI
             GUILayout.Space(6f);
 
             scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.ExpandHeight(true));
+
+            DrawHighlightSection(
+                "New in RC4: Stock EVA Repair Kits & Native Repair Panel",
+                "• Satellite & Station Repair contracts now use stock KSP EVA Repair Kits—pack at least 1 kit in your Engineer's inventory before heading out on EVA.\n" +
+                "• Replaced the old Repair Panel popup with a native in-game diagnostics window matching all 3 MC3 UI themes, and hardened Klaw-grab and docking tracking (including Relay satellites).");
+
+            DrawHighlightSection(
+                "New in RC4: Paid Revert Interception & Custom Tech Tree Support",
+                "• Clicking Revert Flight from KSP's pause menu or post-crash summary now routes straight into MC3's Paid Simulation Revert window in Career and Science modes.\n" +
+                "• Added automatic capability fallback for modded/overhaul tech trees, planet/moon names on all contract titles, and all-body Map-View target occlusion.");
 
             DrawHighlightSection(
                 "New Constellation Phasing Contracts & Map Guides",

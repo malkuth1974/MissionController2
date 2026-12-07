@@ -39,6 +39,7 @@ namespace MissionControllerEC
 
         // State updated in LateUpdate and consumed in OnGUI.
         private bool hasRenderableTarget;
+        private bool ghostVisibleOnScreen;
         private Vector3 ghostScaledPos;
         private PhaseAngleParameter activeParam;
 
@@ -101,6 +102,7 @@ namespace MissionControllerEC
                 return;
 
             hasRenderableTarget = false;
+            ghostVisibleOnScreen = false;
             activeParam = null;
 
             // Only render when in Flight with Map View open and PlanetariumCamera active.
@@ -200,6 +202,16 @@ namespace MissionControllerEC
                 vesselSpokeLine.enabled = false;
             }
 
+            // Bug fix — Lesson learned: Ghost-slot OnGUI reticles/labels must also be occluded
+            // against TargetBody in ScaledSpace so they hide cleanly behind the planet.
+            Vector3 bodyScaled = ScaledSpace.LocalToScaledSpace(body.position);
+            double bodyScaledRadius = body.Radius * ScaledSpace.InverseScaleFactor;
+            ghostVisibleOnScreen = !ScanZoneMath.IsOccludedByBody(
+                PlanetariumCamera.Camera.transform.position,
+                ghostScaledPos,
+                bodyScaled,
+                bodyScaledRadius);
+
             SetLinesVisible(true, includeVesselSpoke: sameBodyAsTarget);
             activeParam = param;
             hasRenderableTarget = true;
@@ -210,7 +222,7 @@ namespace MissionControllerEC
         // =====================================================================
         private void OnGUI()
         {
-            if (!hasRenderableTarget || activeParam == null || PlanetariumCamera.Camera == null)
+            if (!hasRenderableTarget || !ghostVisibleOnScreen || activeParam == null || PlanetariumCamera.Camera == null)
                 return;
 
             // Project the 3D ScaledSpace Ghost Slot onto 2D screen coordinates.

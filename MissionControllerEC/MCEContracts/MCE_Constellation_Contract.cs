@@ -163,7 +163,7 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetTitle()
         {
-            string bodyName = targetBody != null ? targetBody.bodyName : "Target";
+            string bodyName = Tools.GetCleanBodyName(targetBody);
             return string.Format(
                 "Expand {0} Relay Constellation: Phase {1} from {2}",
                 bodyName,

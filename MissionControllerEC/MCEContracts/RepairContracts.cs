@@ -20,6 +20,7 @@ namespace MissionControllerEC.MCEContracts
         CelestialBody targetBody = null;
         public int planetIDX = 1;
         public string vesselID, vesselName;
+        public uint repairPanelFlightId = 0;
         public bool NoVessel = false;
         public string titleName = "Repair Vessel ";
         public double maxApA;
@@ -43,10 +44,11 @@ namespace MissionControllerEC.MCEContracts
                     {
                         if (m != null && m.moduleName.Equals("RepairPanel"))
                         {
-                            if (vs.vesselType == VesselType.Probe)
+                            // Include both Probes and Relays so ComSat/relay networks with Repair Panels qualify.
+                            if (vs.vesselType == VesselType.Probe || vs.vesselType == VesselType.Relay)
                             {
                                 double apA = vs.orbit != null ? vs.orbit.ApA : 0.0;
-                                repairvesselList.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex));
+                                repairvesselList.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex, p.flightID));
                                 Log.Info("Added Vessel " + vs.name + " To repair list for selection.");
                             }
                             else
@@ -62,6 +64,7 @@ namespace MissionControllerEC.MCEContracts
         public void changeNameRepairVes()
         {
             string originalName;
+            bool found = false;
             foreach (Vessel vs in FlightGlobals.Vessels)
             {
                 if (vs.id.ToString() == vesselID)
@@ -69,23 +72,26 @@ namespace MissionControllerEC.MCEContracts
                     originalName = vs.vesselName;
                     vs.vesselName = vs.vesselName.Replace(originalName, originalName + "(Repair)");
                     Log.Info("vessel original name is " + originalName + "new name " + vs.vesselName);
+                    found = true;
                 }
-                else
-                    Log.Info("Vessel ID does not match for repair contract");
             }
+            if (!found)
+                Log.Info("Vessel ID does not match for repair contract");
         }
 
         public void NameBackOriginal()
         {
+            bool found = false;
             foreach (Vessel vs in FlightGlobals.Vessels)
             {
                 if (vs.id.ToString() == vesselID)
                 {
                     vs.vesselName = vs.vesselName.Replace("(Repair)", "");
+                    found = true;
                 }
-                else
-                    Log.Info("could not find vessel name to change back.  Have to manually change it back.  Possible when docked name can't be changed since vessel doesn't exist while docked");
             }
+            if (!found)
+                Log.Info("could not find vessel name to change back.  Have to manually change it back.  Possible when docked name can't be changed since vessel doesn't exist while docked");
         }
 
         public void chooseVesselRepairFromList()
@@ -97,6 +103,7 @@ namespace MissionControllerEC.MCEContracts
                 vesselName = random.vesselName.Replace("(unloaded)", "");
                 maxApA = random.MaxApA;
                 planetIDX = random.bodyidx;
+                repairPanelFlightId = random.repairPanelFlightId;
                 Debug.LogWarning("(repair)bodyIDX is: " + "   " + random.bodyidx);
                 Debug.LogWarning("Random Repair Vessel Selected " + random.vesselName + "  " + random.vesselId + "  " + random.MaxApA);
                 NoVessel = true;
@@ -188,7 +195,10 @@ namespace MissionControllerEC.MCEContracts
                 base.SetReputation(18f, 22f, targetBody);
             }
 
-            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName), null);
+            string bodyName = Tools.GetCleanBodyName(targetBody);
+            string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Satellite" : vesselName;
+            titleName = "Repair " + safeVessel + " around " + bodyName + " (Engineer + EVA Repair Kit)";
+            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName, repairPanelFlightId), null);
             repairgoal2.SetFunds(4000f * payMult, targetBody);
             repairgoal2.SetReputation(5, targetBody);
             base.SetExpiry(1f, 3f);
@@ -227,7 +237,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return "Repair Contract for Satellite: " + " " + vesselName;
+            string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Satellite" : vesselName;
+            string bodyName = Tools.GetCleanBodyName(targetBody ?? Tools.GetSafeBody(planetIDX));
+            return "Repair Satellite: " + safeVessel + " (" + bodyName + ")";
         }
         protected override string GetDescription()
         {
@@ -246,6 +258,7 @@ namespace MissionControllerEC.MCEContracts
         {
             NoVessel = false;
             RepairPanel.repair = false;
+            RepairPanel.repairedFlightId = 0;
             return Localizer.Format("#autoLOC_MissionController2_1000190") + " " + vesselName + " " + Localizer.Format("#autoLOC_MissionController2_1000191");		// #autoLOC_MissionController2_1000190 = You have successfully repaired our satellite 		// #autoLOC_MissionController2_1000191 = .  Thank you very much!
         }
 
@@ -260,7 +273,9 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref repairSynopsysText, "Synopsys Not Loaded", repairSynopsysText, "repairsynop");
-            targetBody = Tools.GetSafeBody(planetIDX);
+            if (!uint.TryParse(node.GetValue("repairpanelflightid"), out repairPanelFlightId))
+                repairPanelFlightId = 0;
+            targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -273,12 +288,13 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("novessel", NoVessel);
             node.AddValue("randomstring", randomString);
             node.AddValue("repairsynop", repairSynopsysText);
+            node.AddValue("repairpanelflightid", repairPanelFlightId);
         }
 
         //for testing purposes
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("advConstruction");
             if (techUnlock)
             {
                 //Debug.LogWarning("Attempting To generate Repair Contract");
@@ -296,6 +312,7 @@ namespace MissionControllerEC.MCEContracts
         public int planetIDX = 1;
         public string vesselID;
         public string vesselName;
+        public uint repairPanelFlightId = 0;
         public bool NoVessel = false;
         public string titleName = "Test";
         public string stationRepSynopse = "None";
@@ -322,7 +339,7 @@ namespace MissionControllerEC.MCEContracts
                             if (vs.vesselType == VesselType.Station)
                             {
                                 double apA = vs.orbit != null ? vs.orbit.ApA : 0.0;
-                                repairvesselListStations.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex));
+                                repairvesselListStations.Add(new RepairVesselsList(vs.vesselName, vs.id.ToString(), apA, vs.mainBody.flightGlobalsIndex, p.flightID));
 
                             }
                             else
@@ -348,6 +365,7 @@ namespace MissionControllerEC.MCEContracts
                 vesselID = random.vesselId.ToString();
                 vesselName = random.vesselName.Replace("(unloaded)", "");
                 planetIDX = random.bodyidx;
+                repairPanelFlightId = random.repairPanelFlightId;
                 //Debug.LogWarning("(repair station)bodyIDX is: " + random.bodyidx);
                 //Debug.LogWarning("Random Repair Orbital Station Selected " + random.vesselName + "  " + random.vesselId + "  " + random.MaxApA);
                 NoVessel = true;
@@ -404,7 +422,6 @@ namespace MissionControllerEC.MCEContracts
             //    Debug.LogWarning("(Repair Station) contract random is false, contract not generated");
             //    return false;
             //}
-            titleName = "Find the Repair Panel on " + vesselName + " And start conducting repairs.";
             findVeselWithRepairPartAndStation();
             chooseVesselRepairStationFromList();
             randomString = Tools.RandomNumber(0, 7);
@@ -417,6 +434,9 @@ namespace MissionControllerEC.MCEContracts
             {
                 return false;
             }
+            string bodyName = Tools.GetCleanBodyName(targetBody);
+            string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Station" : vesselName;
+            titleName = "Repair " + safeVessel + " around " + bodyName + " (Engineer + EVA Repair Kit)";
             int randomChance = Tools.RandomNumber(1, 100);
             if (randomChance < HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEReapairPercent)
             { return false; }
@@ -424,7 +444,7 @@ namespace MissionControllerEC.MCEContracts
 
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.AddParameter(new EvaGoal(targetBody), null);
-            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName), null);
+            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName, repairPanelFlightId), null);
             repairgoal2.SetFunds(3000f * payMult, targetBody);
             repairgoal2.SetReputation(5, targetBody);
             //this.AddParameter(new ResourceSupplyGoal(repairParts, RPamount, Ctitle), null);
@@ -452,23 +472,25 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return "Repair Contract for Space Station: " + " " + vesselName;
+            string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Station" : vesselName;
+            string bodyName = Tools.GetCleanBodyName(targetBody ?? Tools.GetSafeBody(planetIDX));
+            return "Repair Space Station: " + safeVessel + " (" + bodyName + ")";
         }
         protected override string GetDescription()
         {
             return "Space Station " + vesselName + " is experiencing system issues and needs an on-site EVA repair.\n\n" +
                 "How to conduct repairs:\n" +
-                "1. Send an Engineer Kerbal.\n" +
+                "1. Send an Engineer Kerbal carrying at least 1 EVA Repair Kit in their inventory.\n" +
                 "2. Conduct an EVA and move close to the Repair Panel.\n" +
-                "3. Open the Repair Panel door and run Engineer CheckSystems.\n" +
-                "4. Complete the diagnostic test, then click Start Repairs.";
+                "3. Select Open Door, then click 1. Test Systems (Engineer Check).\n" +
+                "4. Slide the requested system to 100%, then click 2. Complete Repair (consumes 1 EVA Repair Kit).";
         }
         protected override string GetNotes()
         {
             return "How to conduct repairs:\n" +
-                "1. Send an Engineer Kerbal.\n" +
-                "2. EVA to the Repair Panel and click Open Door.\n" +
-                "3. Run Engineer CheckSystems, complete the test, then click Start Repairs.";
+                "1. Bring an Engineer Kerbal with at least 1 EVA Repair Kit in their EVA inventory.\n" +
+                "2. EVA to the Repair Panel and select Open Door.\n" +
+                "3. Click 1. Test Systems (Engineer Check), slide the requested system to 100%, then click 2. Complete Repair.";
         }
         protected override string GetSynopsys()
         {
@@ -478,6 +500,7 @@ namespace MissionControllerEC.MCEContracts
         {
             NoVessel = false;
             RepairPanel.repair = false;
+            RepairPanel.repairedFlightId = 0;
             return "You have successfully repaired the Space Station " + vesselName + ".  Hopefully that will be the last of these issues!";
         }
 
@@ -491,7 +514,9 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref stationRepSynopse, "Synopse Not loaded", stationRepSynopse, "stationsynop");
-            targetBody = Tools.GetSafeBody(planetIDX);
+            if (!uint.TryParse(node.GetValue("repairpanelflightid"), out repairPanelFlightId))
+                repairPanelFlightId = 0;
+            targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -503,11 +528,12 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("randomstring", randomString);
             node.AddValue("novessel", NoVessel);
             node.AddValue("stationsynop", stationRepSynopse);
+            node.AddValue("repairpanelflightid", repairPanelFlightId);
         }
 
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("advConstruction");
             if (techUnlock)
                 return true;
             else

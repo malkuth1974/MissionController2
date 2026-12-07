@@ -110,7 +110,7 @@ namespace MissionControllerEC.MCEContracts
             if (string.IsNullOrEmpty(techId) || ResearchAndDevelopment.Instance == null)
                 return true;
 
-            return ResearchAndDevelopment.GetTechnologyState(techId) == RDTech.State.Available;
+            return Tools.IsTechUnlocked(techId);
         }
 
         protected override void OnOffered()

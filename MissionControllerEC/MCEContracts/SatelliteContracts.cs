@@ -185,7 +185,7 @@ namespace MissionControllerEC.MCEContracts
             MissionControllerEC.CheckRandomSatelliteContractTypes();
             
             //Just checking to make sure the player has the Tech to do these contracts.
-            bool parttechUnlock = ResearchAndDevelopment.GetTechnologyState("advConstruction") == RDTech.State.Available;
+            bool parttechUnlock = Tools.IsTechUnlocked("advConstruction");
             
             // Setting up the Satellite types/Freq
             SatTypeValue();
@@ -443,7 +443,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000145") + " " + satType + " " + Localizer.Format("#autoLOC_MissionController2_1000146") + " " + targetBody.bodyName;		// #autoLOC_MissionController2_1000145 = Launch new 		// #autoLOC_MissionController2_1000146 =  Satellite 
+            return Localizer.Format("#autoLOC_MissionController2_1000145") + " " + satType + " " + Localizer.Format("#autoLOC_MissionController2_1000146") + " " + Tools.GetCleanBodyName(targetBody);		// #autoLOC_MissionController2_1000145 = Launch new 		// #autoLOC_MissionController2_1000146 =  Satellite 
         }
         protected override string GetDescription()
         {
@@ -526,8 +526,8 @@ namespace MissionControllerEC.MCEContracts
         //for testing purposes
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("basicScience") == RDTech.State.Available;
-            bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("electrics") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("basicScience");
+            bool techUnlock2 = Tools.IsTechUnlocked("electrics");
             if (techUnlock && techUnlock2)
                 return true;
             else
@@ -655,7 +655,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000150") + " " + targetBody.bodyName + Localizer.Format("#autoLOC_MissionController2_1000151");		// #autoLOC_MissionController2_1000150 = Land on specific Biome on 		// #autoLOC_MissionController2_1000151 = , Then collect science
+            return Localizer.Format("#autoLOC_MissionController2_1000150") + " " + Tools.GetCleanBodyName(targetBody) + Localizer.Format("#autoLOC_MissionController2_1000151");		// #autoLOC_MissionController2_1000150 = Land on specific Biome on 		// #autoLOC_MissionController2_1000151 = , Then collect science
         }
         protected override string GetDescription()
         {
@@ -689,9 +689,9 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("heavyRocketry") == RDTech.State.Available;
-            bool techUnlock2 = ResearchAndDevelopment.GetTechnologyState("basicScience") == RDTech.State.Available;
-            bool techUnlock3 = ResearchAndDevelopment.GetTechnologyState("basicRocketry") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("heavyRocketry");
+            bool techUnlock2 = Tools.IsTechUnlocked("basicScience");
+            bool techUnlock3 = Tools.IsTechUnlocked("basicRocketry");
             if (techUnlock && techUnlock2)
             {
                 return false;

@@ -62,8 +62,10 @@ namespace MissionControllerEC.PopUpGUI
                     SpawnContract("MCE_Constellation_Contract");
                 if (GUILayout.Button("Spawn & Accept: Kessler Debris Cleanup"))
                     SpawnContract("MCE_DebrisSalvage_Contract");
-                if (GUILayout.Button("Spawn & Accept: Satellite/Station Repair"))
-                    SpawnContract("MCE_Repair_Contract");
+                if (GUILayout.Button("Spawn & Accept: Satellite Repair"))
+                    SpawnContract("MCE_Repair_Goal");
+                if (GUILayout.Button("Spawn & Accept: Station Repair"))
+                    SpawnContract("MCE_Repair_Station");
                 if (GUILayout.Button("Spawn & Accept: Rover Expedition"))
                     SpawnContract("MCE_Rover_Contract");
                 if (GUILayout.Button("Spawn & Accept: Orbital Ionization Scan"))
@@ -90,6 +92,8 @@ namespace MissionControllerEC.PopUpGUI
             GUILayout.Label("<b>UI & Release Helpers</b>");
             if (GUILayout.Button("Preview What's New"))
                 WhatsNewWindow.Open();
+            if (GUILayout.Button("Preview Repair Mini-Game"))
+                RepairMiniGameWindow.Open(null);
 
             GUILayout.Space(8);
             GUILayout.Label("Status: " + status);

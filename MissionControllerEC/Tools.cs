@@ -16,6 +16,167 @@ namespace MissionControllerEC
             return Planetarium.fetch != null ? Planetarium.fetch.Home : null;
         }
 
+        /// <summary>
+        /// Returns a clean, player-friendly body name with KSP's ^N localization suffix stripped.
+        /// </summary>
+        public static string GetCleanBodyName(CelestialBody body)
+        {
+            if (body == null)
+                return "Unknown Body";
+            string raw = !string.IsNullOrEmpty(body.displayName) ? body.displayName : body.name;
+            if (string.IsNullOrEmpty(raw))
+                return "Unknown Body";
+            int caretIdx = raw.IndexOf('^');
+            return caretIdx >= 0 ? raw.Substring(0, caretIdx) : raw;
+        }
+
+        /// <summary>
+        /// Appends " (BodyName)" to a contract title unless the body name is already present.
+        /// </summary>
+        public static string AppendBodyIfMissing(string title, CelestialBody body)
+        {
+            string safeTitle = string.IsNullOrEmpty(title) ? "Mission" : title.Trim();
+            if (body == null)
+                return safeTitle;
+            string bodyName = GetCleanBodyName(body);
+            if (safeTitle.IndexOf(bodyName, StringComparison.OrdinalIgnoreCase) >= 0)
+                return safeTitle;
+            if (!string.IsNullOrEmpty(body.name) && safeTitle.IndexOf(body.name, StringComparison.OrdinalIgnoreCase) >= 0)
+                return safeTitle;
+            return safeTitle + " (" + bodyName + ")";
+        }
+
+        // =========================================================================
+        // Custom Tech Tree Resilience (Fallback When Stock Node IDs Are Renamed)
+        // =========================================================================
+
+        private static HashSet<string> cachedTreeNodeIds;
+
+        /// <summary>
+        /// Checks whether a stock tech node is unlocked, with an automatic fallback for
+        /// custom tech trees (e.g. RP-1 / Tetrix) that rename or remove stock node IDs.
+        /// If the node exists in the active TechTree, standard Career locking applies.
+        /// </summary>
+        internal static bool IsTechUnlocked(string techId, bool allowMissingNodeFallback = true)
+        {
+            if (string.IsNullOrEmpty(techId) || ResearchAndDevelopment.Instance == null)
+                return true;
+
+            if (ResearchAndDevelopment.GetTechnologyState(techId) == RDTech.State.Available)
+                return true;
+
+            if (!allowMissingNodeFallback)
+                return false;
+
+            if (DoesTechNodeExistInActiveTree(techId))
+                return false;
+
+            return HasFallbackCapabilityUnlocked(techId);
+        }
+
+        private static bool DoesTechNodeExistInActiveTree(string techId)
+        {
+            if (cachedTreeNodeIds == null || cachedTreeNodeIds.Count == 0)
+            {
+                var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (GameDatabase.Instance != null)
+                {
+                    ConfigNode[] trees = GameDatabase.Instance.GetConfigNodes("TechTree");
+                    if (trees != null)
+                    {
+                        foreach (ConfigNode tree in trees)
+                        {
+                            ConfigNode[] nodes = tree?.GetNodes("RDNode");
+                            if (nodes == null) continue;
+                            foreach (ConfigNode node in nodes)
+                            {
+                                string id = node?.GetValue("id");
+                                if (!string.IsNullOrEmpty(id))
+                                    ids.Add(id);
+                            }
+                        }
+                    }
+                }
+
+                if (PartLoader.LoadedPartsList != null)
+                {
+                    foreach (AvailablePart ap in PartLoader.LoadedPartsList)
+                    {
+                        if (ap != null && !string.IsNullOrEmpty(ap.TechRequired))
+                            ids.Add(ap.TechRequired);
+                    }
+                }
+
+                if (ids.Count == 0)
+                    return true; // Fail safe: don't auto-unlock if tech tree hasn't loaded yet.
+
+                cachedTreeNodeIds = ids;
+            }
+
+            return cachedTreeNodeIds.Contains(techId);
+        }
+
+        private static bool HasFallbackCapabilityUnlocked(string techId)
+        {
+            switch (techId)
+            {
+                case "survivability":
+                    return IsAnyPartWithModuleUnlocked("ModuleParachute", false);
+                case "landing":
+                    return IsAnyPartWithModuleUnlocked("ModuleLandingLeg", false);
+                case "unmannedTech":
+                    return IsAnyPartWithModuleUnlocked("ModuleCommand", true);
+                case "fieldScience":
+                    return IsAnyPartWithModuleUnlocked("ModuleWheelBase", false);
+                case "electrics":
+                    return IsAnyPartWithModuleUnlocked("ModuleDeployableSolarPanel", false);
+                case "advConstruction":
+                    return IsAnyPartWithModuleUnlocked("RepairPanel", false);
+                // Bug fix — Lesson learned: CustomBuildStation requires "spaceExploration"; fall back to
+                // unlocked docking ports on custom/overhaul tech trees that rename stock node IDs.
+                case "spaceExploration":
+                    return IsAnyPartWithModuleUnlocked("ModuleDockingNode", false);
+                case "start":
+                case "basicScience":
+                case "basicRocketry":
+                case "heavyRocketry":
+                case "advFlightControl":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsAnyPartWithModuleUnlocked(string moduleName, bool requireZeroMinCrew)
+        {
+            if (PartLoader.LoadedPartsList == null)
+                return false;
+
+            foreach (AvailablePart ap in PartLoader.LoadedPartsList)
+            {
+                if (ap == null || ap.partPrefab == null || ap.partPrefab.Modules == null)
+                    continue;
+
+                if (!ResearchAndDevelopment.PartTechAvailable(ap))
+                    continue;
+
+                if (!ap.partPrefab.Modules.Contains(moduleName))
+                    continue;
+
+                if (requireZeroMinCrew)
+                {
+                    ModuleCommand cmd = ap.partPrefab.Modules.GetModule<ModuleCommand>();
+                    if (cmd == null || cmd.minimumCrew > 0)
+                        continue;
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
         internal static Contracts.Agents.Agent GetMalkuthAgent()
         {
             if (Contracts.Agents.AgentList.Instance == null)
@@ -31,7 +192,7 @@ namespace MissionControllerEC
             if (contract == null || targetBody == null)
                 return;
 
-            if (ResearchAndDevelopment.GetTechnologyState("advConstruction") != RDTech.State.Available)
+            if (!IsTechUnlocked("advConstruction"))
                 return;
 
             MCE_IntergratedSettings s1 = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings>();

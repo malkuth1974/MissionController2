@@ -172,6 +172,8 @@ namespace MissionControllerEC.MCEParameters
         private string ShipVesselID;
         private string ShipName;
         private string SavedOriginalID = "NONE";
+        private uint repairPanelFlightId = 0;
+        internal uint RepairPanelFlightId => repairPanelFlightId;
         private bool updated = false;
         //bool must be static and global for check.
 
@@ -179,20 +181,30 @@ namespace MissionControllerEC.MCEParameters
         {
         }
 
-        public RepairPanelPartCheck(string title, string vesselId, string vesselName)
+        public RepairPanelPartCheck(string title, string vesselId, string vesselName, uint repairPanelFlightId = 0)
         {
             this.TitleName = title;
             this.ShipVesselID = vesselId;
             this.ShipName = vesselName;
+            this.repairPanelFlightId = repairPanelFlightId;
         }
 
         protected override string GetHashString()
         {
-            return TitleName + " " + ShipName + this.Root.MissionSeed.ToString();
+            string title = TitleName ?? string.Empty;
+            string ship = ShipName ?? string.Empty;
+            string seed = this.Root != null ? this.Root.MissionSeed.ToString() : "0";
+            return title + " " + ship + seed;
         }
         protected override string GetTitle()
         {
-            return TitleName + " " + ShipName;
+            string title = TitleName ?? string.Empty;
+            string ship = ShipName ?? string.Empty;
+            if (string.IsNullOrEmpty(title))
+                return string.IsNullOrEmpty(ship) ? "Repair Target Vessel" : "Repair " + ship;
+            if (string.IsNullOrEmpty(ship) || title.IndexOf(ship, StringComparison.OrdinalIgnoreCase) >= 0)
+                return title;
+            return title + " " + ship;
         }
 
         protected override void OnUpdate()
@@ -210,6 +222,7 @@ namespace MissionControllerEC.MCEParameters
                 GameEvents.onFlightReady.Add(flightReady);
                 GameEvents.onVesselChange.Add(vesselChange);
                 GameEvents.onPartCouple.Add(onPartCouple);
+                GameEvents.onVesselWasModified.Add(onVesselWasModified);
                 updated = true;
             }
             else { }
@@ -221,6 +234,7 @@ namespace MissionControllerEC.MCEParameters
                 GameEvents.onFlightReady.Remove(flightReady);
                 GameEvents.onVesselChange.Remove(vesselChange);
                 GameEvents.onPartCouple.Remove(onPartCouple);
+                GameEvents.onVesselWasModified.Remove(onVesselWasModified);
             }
             else { }
         }
@@ -230,7 +244,9 @@ namespace MissionControllerEC.MCEParameters
             Tools.ContractLoadCheck(node, ref TitleName, "Error Defaults Loaded",TitleName, "titlename");
             Tools.ContractLoadCheck(node, ref ShipVesselID, "Defaults Loaded", ShipVesselID, "vesselid");
             Tools.ContractLoadCheck(node, ref ShipName, "Error Defaults Loaded", ShipName, "shipname");
-            Tools.ContractLoadCheck(node, ref SavedOriginalID, "Error Defaults Loaded", SavedOriginalID, "savedid");          
+            Tools.ContractLoadCheck(node, ref SavedOriginalID, "Error Defaults Loaded", SavedOriginalID, "savedid");
+            if (!uint.TryParse(node.GetValue("repairpanelflightid"), out repairPanelFlightId))
+                repairPanelFlightId = 0;
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -238,6 +254,112 @@ namespace MissionControllerEC.MCEParameters
             node.AddValue("vesselid", ShipVesselID);
             node.AddValue("shipname", ShipName);
             node.AddValue("savedid", SavedOriginalID);
+            node.AddValue("repairpanelflightid", repairPanelFlightId);
+        }
+
+        /// <summary>
+        /// Finds the Vessel (loaded or unloaded) that currently contains a part with the given immutable flightID.
+        /// </summary>
+        internal static Vessel FindVesselByPartFlightId(uint flightId)
+        {
+            if (flightId == 0 || FlightGlobals.Vessels == null)
+                return null;
+
+            for (int i = 0; i < FlightGlobals.Vessels.Count; i++)
+            {
+                Vessel v = FlightGlobals.Vessels[i];
+                if (v == null)
+                    continue;
+
+                if (v.loaded && v.Parts != null)
+                {
+                    for (int p = 0; p < v.Parts.Count; p++)
+                    {
+                        if (v.Parts[p] != null && v.Parts[p].flightID == flightId)
+                            return v;
+                    }
+                }
+                else if (v.protoVessel != null && v.protoVessel.protoPartSnapshots != null)
+                {
+                    for (int p = 0; p < v.protoVessel.protoPartSnapshots.Count; p++)
+                    {
+                        if (v.protoVessel.protoPartSnapshots[p] != null && v.protoVessel.protoPartSnapshots[p].flightID == flightId)
+                            return v;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Finds the first RepairPanel part's flightID on a given vessel (used to backfill legacy contracts).
+        /// </summary>
+        internal static uint FindFirstRepairPanelFlightId(Vessel v)
+        {
+            if (v == null)
+                return 0;
+
+            if (v.loaded && v.Parts != null)
+            {
+                for (int i = 0; i < v.Parts.Count; i++)
+                {
+                    Part p = v.Parts[i];
+                    if (p != null && p.Modules != null && p.Modules.Contains("RepairPanel"))
+                        return p.flightID;
+                }
+            }
+            else if (v.protoVessel != null && v.protoVessel.protoPartSnapshots != null)
+            {
+                for (int i = 0; i < v.protoVessel.protoPartSnapshots.Count; i++)
+                {
+                    ProtoPartSnapshot ps = v.protoVessel.protoPartSnapshots[i];
+                    if (ps == null || ps.modules == null)
+                        continue;
+                    for (int m = 0; m < ps.modules.Count; m++)
+                    {
+                        if (ps.modules[m] != null && ps.modules[m].moduleName == "RepairPanel")
+                            return ps.flightID;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        private void EnsureFlightIdCached()
+        {
+            if (repairPanelFlightId != 0 || FlightGlobals.Vessels == null)
+                return;
+
+            for (int i = 0; i < FlightGlobals.Vessels.Count; i++)
+            {
+                Vessel v = FlightGlobals.Vessels[i];
+                if (v == null)
+                    continue;
+                string vid = v.id.ToString();
+                if (vid == ShipVesselID || vid == SavedOriginalID)
+                {
+                    uint found = FindFirstRepairPanelFlightId(v);
+                    if (found != 0)
+                    {
+                        repairPanelFlightId = found;
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void RefreshOwnerVesselFromFlightId()
+        {
+            if (repairPanelFlightId == 0)
+                return;
+
+            Vessel owner = FindVesselByPartFlightId(repairPanelFlightId);
+            if (owner != null)
+            {
+                if (SavedOriginalID == "NONE")
+                    SavedOriginalID = ShipVesselID;
+                ShipVesselID = owner.id.ToString();
+            }
         }
 
         private void CheckIfRepaired(Vessel name)
@@ -246,20 +368,45 @@ namespace MissionControllerEC.MCEParameters
             {
                 SavedOriginalID = ShipVesselID;
             }
-            //Log.Error("Does ID's Match? " + ShipVesselID+ " and " + RepairPanel.vesselId + " Backup " + SavedOriginalID);
-            if (ShipVesselID == RepairPanel.vesselId || SavedOriginalID == RepairPanel.vesselId)
+
+            EnsureFlightIdCached();
+
+            if (!RepairPanel.repair)
+                return;
+
+            // Bug fix — Lesson learned: Docking or Klaw-grabbing merges the target satellite into
+            // the tug's Vessel.id, so matching by immutable Part.flightID (with vesselId fallback
+            // for legacy saves) guarantees completion even on combined vessels.
+            bool partMatches = repairPanelFlightId != 0 && RepairPanel.repairedFlightId == repairPanelFlightId;
+            bool vesselIdMatches = ShipVesselID == RepairPanel.vesselId || SavedOriginalID == RepairPanel.vesselId;
+            bool combinedVesselOwnsPart = false;
+            if (!partMatches && !vesselIdMatches && repairPanelFlightId != 0)
             {
-                if (RepairPanel.repair)
-                {
-                    base.SetComplete();
-                }
-                else { }
+                Vessel owner = FindVesselByPartFlightId(repairPanelFlightId);
+                if (owner != null && owner.id.ToString() == RepairPanel.vesselId)
+                    combinedVesselOwnsPart = true;
             }
-            else { }
+
+            if (partMatches || vesselIdMatches || combinedVesselOwnsPart)
+            {
+                base.SetComplete();
+            }
+        }
+
+        private void onVesselWasModified(Vessel v)
+        {
+            if (!HighLogic.LoadedSceneIsFlight)
+                return;
+
+            EnsureFlightIdCached();
+            RefreshOwnerVesselFromFlightId();
         }
 
         private void onPartCouple(GameEvents.FromToAction<Part, Part> action)
         {
+            if (action.from == null || action.from.vessel == null || action.to == null || action.to.vessel == null)
+                return;
+
             if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel)
             {
                 Log.Info("Docked FROM: " + action.from.vessel.vesselName);
@@ -277,16 +424,25 @@ namespace MissionControllerEC.MCEParameters
                     SavedOriginalID = action.to.vessel.id.ToString();
                 }
                 else Log.Info("Docked to vessel was not repair vessel, no ID change needed");
+
+                EnsureFlightIdCached();
+                RefreshOwnerVesselFromFlightId();
             }
             else { }
         }
         public void flightReady()
         {
-            base.SetIncomplete();
+            EnsureFlightIdCached();
+            RefreshOwnerVesselFromFlightId();
+            if (this.State != ParameterState.Complete)
+                base.SetIncomplete();
         }
         public void vesselChange(Vessel v)
         {
-            base.SetIncomplete();
+            EnsureFlightIdCached();
+            RefreshOwnerVesselFromFlightId();
+            if (this.State != ParameterState.Complete)
+                base.SetIncomplete();
         }
     }
     #endregion
@@ -576,15 +732,16 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
+            string baseTitle = Tools.AppendBodyIfMissing(Localizer.Format("#autoLOC_MissionController2_1000221"), targetBody);
             if (isPausedOutsideZone && this.State != ParameterState.Complete)
             {
                 double remaining = Math.Max(0.0, missionTime - diff);
                 return string.Format("{0} (Paused — Re-enter Scan Zone, {1} left)",
-                    Localizer.Format("#autoLOC_MissionController2_1000221"),
+                    baseTitle,
                     KSPUtil.PrintTimeCompact(remaining, false));
             }
             return ContractTimerUI.FormatTitleWithRemaining(
-                Localizer.Format("#autoLOC_MissionController2_1000221") + " ",
+                baseTitle + " ",
                 missionTime,
                 !setTime && !KACWrapper.APIReady,
                 diff,
@@ -701,9 +858,10 @@ namespace MissionControllerEC.MCEParameters
                                 double remaining = missionTime - diff;
                                 KACHelper.EnsureStockParameterAlarm(
                                     this,
-                                    string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
+                                    KACHelper.TitleOrbitalScan,
                                     now + remaining,
-                                    vessel);
+                                    vessel,
+                                    detailLabel: Tools.GetCleanBodyName(targetBody));
                                 ContractTimerUI.Update(this, "Ionization Scan", remaining, true);
                             }
                         }
@@ -757,9 +915,10 @@ namespace MissionControllerEC.MCEParameters
                 {
                     KACHelper.EnsureStockParameterAlarm(
                         this,
-                        string.Format("MCE Ionization Scan ({0})", targetBody != null ? targetBody.bodyName : "Orbit"),
+                        KACHelper.TitleOrbitalScan,
                         savedTime + missionTime,
-                        null);
+                        null,
+                        detailLabel: Tools.GetCleanBodyName(targetBody));
                     ContractTimerUI.Update(this, "Ionization Scan", missionTime - diff, false);
                 }
             }
@@ -824,8 +983,9 @@ namespace MissionControllerEC.MCEParameters
         }
         protected override string GetTitle()
         {
+            string baseTitle = Tools.AppendBodyIfMissing(Localizer.Format("#autoLOC_MissionController2_1000218"), targetBody);
             return ContractTimerUI.FormatTitleWithRemaining(
-                Localizer.Format("#autoLOC_MissionController2_1000218") + " ",
+                baseTitle + " ",
                 missionTime,
                 !setTime && !KACWrapper.APIReady,
                 diff,
@@ -893,10 +1053,11 @@ namespace MissionControllerEC.MCEParameters
                             contractSetTime();
                             KACHelper.EnsureStockParameterAlarm(
                                 this,
-                                string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                                KACHelper.TitleGroundScan,
                                 savedTime + missionTime,
                                 vessel,
-                                forceRefresh: true);
+                                forceRefresh: true,
+                                detailLabel: Tools.GetCleanBodyName(targetBody));
                         }
                         if (!setTime)
                         {
@@ -912,9 +1073,10 @@ namespace MissionControllerEC.MCEParameters
                             {
                                 KACHelper.EnsureStockParameterAlarm(
                                     this,
-                                    string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                                    KACHelper.TitleGroundScan,
                                     savedTime + missionTime,
-                                    vessel);
+                                    vessel,
+                                    detailLabel: Tools.GetCleanBodyName(targetBody));
                                 ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, true);
                             }
                         }
@@ -943,9 +1105,10 @@ namespace MissionControllerEC.MCEParameters
                 {
                     KACHelper.EnsureStockParameterAlarm(
                         this,
-                        string.Format("MCE Surface Scan ({0})", targetBody != null ? targetBody.bodyName : "Surface"),
+                        KACHelper.TitleGroundScan,
                         savedTime + missionTime,
-                        null);
+                        null,
+                        detailLabel: Tools.GetCleanBodyName(targetBody));
                     ContractTimerUI.Update(this, "Mass Spec Scan", missionTime - diff, false);
                 }
             }

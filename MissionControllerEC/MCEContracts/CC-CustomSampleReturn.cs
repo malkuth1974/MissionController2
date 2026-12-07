@@ -90,9 +90,9 @@ namespace MissionControllerEC.MCEContracts
 
         protected override string GetTitle()
         {
-            return !string.IsNullOrEmpty(contractPlayerName)
-                ? contractPlayerName
-                : ((targetBody != null ? targetBody.bodyName : "Target") + " Sample Return");
+            if (!string.IsNullOrEmpty(contractPlayerName))
+                return Tools.AppendBodyIfMissing(contractPlayerName, targetBody);
+            return Tools.GetCleanBodyName(targetBody) + " Sample Return";
         }
 
         protected override string GetDescription()

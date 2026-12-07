@@ -100,7 +100,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000167") + " " + targetBody.bodyName;		// #autoLOC_MissionController2_1000167 = Ionization Scan of  
+            return Localizer.Format("#autoLOC_MissionController2_1000167") + " " + Tools.GetCleanBodyName(targetBody);		// #autoLOC_MissionController2_1000167 = Ionization Scan of  
         }
         protected override string GetDescription()
         {
@@ -148,7 +148,7 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {           
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("basicScience") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("basicScience");
             if (techUnlock)
             {
                 //Debug.LogWarning("Attempting To generate Orbital Research Contract");
@@ -241,7 +241,7 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
-            return Localizer.Format("#autoLOC_MissionController2_1000169") + " " +  targetBody.bodyName;		// #autoLOC_MissionController2_1000169 = Land And Conduct Mass Spectrometry Analysis Of 
+            return Localizer.Format("#autoLOC_MissionController2_1000169") + " " + Tools.GetCleanBodyName(targetBody);		// #autoLOC_MissionController2_1000169 = Land And Conduct Mass Spectrometry Analysis Of 
         }
         protected override string GetDescription()
         {
@@ -285,7 +285,7 @@ namespace MissionControllerEC.MCEContracts
 
         public override bool MeetRequirements()
         {           
-            bool techUnlock = ResearchAndDevelopment.GetTechnologyState("landing") == RDTech.State.Available;
+            bool techUnlock = Tools.IsTechUnlocked("landing");
             if (techUnlock)
                 return true;
             else

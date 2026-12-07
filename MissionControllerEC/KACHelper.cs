@@ -21,6 +21,31 @@ namespace MissionControllerEC
         private const double MaxFiniteDeadlineSpanSeconds = 20.0 * 426.0 * 6.0 * 3600.0; // ~20 Kerbin years (skips 700-yr pseudo-infinite deadlines)
         private const double DeadlineWarningLeadSeconds = 6.0 * 3600.0; // 1 Kerbin day warning prior to contract deadline
 
+        internal const int MaxStockAlarmTitleLength = 26;
+        internal const string TitleDefault = "MCE: Mission Timer";
+        internal const string TitleDeadline = "MCE: Deadline";
+        internal const string TitleDockedStay = "MCE: Docked Stay";
+        internal const string TitleOrbitStay = "MCE: Orbit Stay";
+        internal const string TitleSurfaceStay = "MCE: Surface Stay";
+        internal const string TitleOrbitalScan = "MCE: Orbital Scan";
+        internal const string TitleGroundScan = "MCE: Ground Scan";
+
+        // Bug fix — Lesson learned: Stock Alarm Clock titles longer than ~26 characters overflow into the
+        // right-hand countdown timer in KSP's Alarm Clock UI; enforce a strict cap while keeping details in description.
+        internal static string TruncateAlarmTitle(string title, int maxLength = MaxStockAlarmTitleLength)
+        {
+            string clean = string.IsNullOrWhiteSpace(title) ? TitleDefault : title.Trim();
+            if (maxLength <= 0)
+                return string.Empty;
+            if (clean.Length <= maxLength)
+                return clean;
+            if (maxLength <= 3)
+                return clean.Substring(0, maxLength);
+
+            string head = clean.Substring(0, maxLength - 3).TrimEnd();
+            return head + "...";
+        }
+
         private struct PendingStockAlarm
         {
             public string TagKey;
@@ -57,7 +82,7 @@ namespace MissionControllerEC
                 return;
             }
 
-            string cleanTitle = string.IsNullOrWhiteSpace(title) ? "MCE Mission Timer" : title.Trim();
+            string cleanTitle = TruncateAlarmTitle(title, MaxStockAlarmTitleLength);
             string tagKey = "Raw:" + cleanTitle;
             string desc = string.Format("Mission Controller Alarm For Missions\n{0}{1}]", MceTagPrefix, tagKey);
             EnqueueOrApplyStockAlarm(tagKey, cleanTitle, desc, duration, 0u, string.Empty, forceRefresh: true);
@@ -79,7 +104,7 @@ namespace MissionControllerEC
             pendingOrphanSweep = true;
         }
 
-        internal static void EnsureStockParameterAlarm(ContractParameter param, string title, double targetUT, Vessel vessel = null, bool forceRefresh = false)
+        internal static void EnsureStockParameterAlarm(ContractParameter param, string title, double targetUT, Vessel vessel = null, bool forceRefresh = false, string detailLabel = null)
         {
             if (KACWrapper.APIReady || param == null || param.Root == null)
                 return;
@@ -92,9 +117,12 @@ namespace MissionControllerEC
             if (targetUT <= now + 1.0)
                 return;
 
-            string cleanTitle = string.IsNullOrWhiteSpace(title) ? "MCE Mission Timer" : title.Trim();
+            string cleanTitle = TruncateAlarmTitle(title, MaxStockAlarmTitleLength);
             string contractTitle = !string.IsNullOrEmpty(param.Root.Title) ? param.Root.Title : "MCE Mission";
-            string desc = string.Format("Mission Controller timer for \"{0}\"\n{1}{2}]", contractTitle, MceTagPrefix, tagKey);
+            string contextNote = !string.IsNullOrWhiteSpace(detailLabel)
+                ? string.Format(" ({0})", detailLabel.Trim())
+                : string.Empty;
+            string desc = string.Format("Mission Controller timer for \"{0}\"{1}\n{2}{3}]", contractTitle, contextNote, MceTagPrefix, tagKey);
             uint vId = vessel != null ? vessel.persistentId : 0u;
             string vName = vessel != null ? vessel.GetDisplayName() : string.Empty;
 
@@ -130,7 +158,7 @@ namespace MissionControllerEC
             double alarmUT = Math.Max(now + 30.0, contract.DateDeadline - lead);
             string tagKey = string.Format("{0}:Deadline", contract.ContractGuid);
             string contractTitle = !string.IsNullOrEmpty(contract.Title) ? contract.Title : "MCE Contract";
-            string title = "MCE Deadline: " + contractTitle;
+            string title = TruncateAlarmTitle(TitleDeadline, MaxStockAlarmTitleLength);
             string desc = lead > 0.0
                 ? string.Format("Mission Controller contract deadline warning (1 day remaining): \"{0}\"\n{1}{2}]", contractTitle, MceTagPrefix, tagKey)
                 : string.Format("Mission Controller contract deadline: \"{0}\"\n{1}{2}]", contractTitle, MceTagPrefix, tagKey);
@@ -269,9 +297,10 @@ namespace MissionControllerEC
                 return;
             }
 
+            string safeTitle = TruncateAlarmTitle(title, MaxStockAlarmTitleLength);
             AlarmTypeRaw raw = new AlarmTypeRaw
             {
-                title = title,
+                title = safeTitle,
                 description = description,
                 ut = targetUT,
                 timeEntry = Math.Max(1.0, targetUT - now)
@@ -291,7 +320,7 @@ namespace MissionControllerEC
             {
                 TrackedStockAlarmIds[tagKey] = raw.Id;
                 SessionSyncedTags.Add(tagKey);
-                Log.Info(string.Format("[MCE StockAlarm] Added '{0}' (id={1}, ut={2:F1})", title, raw.Id, targetUT));
+                Log.Info(string.Format("[MCE StockAlarm] Added '{0}' (id={1}, ut={2:F1})", safeTitle, raw.Id, targetUT));
             }
         }
 
