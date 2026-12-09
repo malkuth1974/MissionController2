@@ -279,3 +279,6 @@ Contract repairContract = MC3Api.RequestRepairContract(new MC3RepairContractRequ
 if (repairContract == null)
     Debug.LogWarning("[MyMod] Could not create repair contract: " + error);
 ```
+
+- When `CustomTitle` is provided, it overrides both the outer contract `Title` in Mission Control and the repair parameter title (persisted across save/load).
+- When `CustomSynopsis` is provided, it overrides both the contract `Synopsys` and Mission Control `Description` briefing text, while `Notes` retains the EVA Repair Kit instructions.

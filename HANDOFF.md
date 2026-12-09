@@ -126,6 +126,11 @@
       - Added UI overflow protection (`RecoveryHistoryUI.cs`, `ContractBuilderWindow.cs`, `StageRecoveryEditorWindow.cs`, `MC3Api.cs`, `MC3LedgerService.cs`): flow-wrapping pill/button rows against `availableWidth` with a 3-row scroll cap, responsive `DrawCustomLedgerList` columns (`ExpandWidth` description + compact mode `< 700f` hiding `ModId`), and one-time `Debug.LogWarning` when >20 external tabs or menu buttons register.
       - Built `MissionControllerEC.sln` in Release & Debug (`0 errors`) and deployed Debug DLL to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
 
+21. **Targeted Repair Contract Outer Title/Briefing Overrides & `MC3ApiModels` Audit (`RepairContracts.cs`, `MC3ApiModels.cs`):**
+    - Updated `MCE_Repair_Goal` and `MCE_Repair_Station` (`GenerateTargeted`, `GenerateTargetedStation`, `GetTitle`, `GetDescription`, `GetSynopsys`, `OnLoad`, `OnSave`) to store and persist `customContractTitle` (`customtitle`) and `customContractSynopsis` (`customsynopsis`), overriding the outer contract's `Title`, `Synopsys`, and `Description` when `request.CustomTitle` / `request.CustomSynopsis` are provided (instead of only the inner `RepairPanelPartCheck` parameter title).
+    - Audited `MC3MenuButton`, `MC3ModularModule`, `MC3ResourceTarget`, `MC3TargetMarker`, and `MC3LedgerTab` across `ContractBuilderWindow.cs`, `CC-CustomModularMission.cs`, `MCETargetMarkerRenderer.cs`, `ResourceHotspotMapController.cs`, `RecoveryHistoryUI.cs`, and `MC3Api.cs` — confirmed all active fields/callbacks are wired to their intended consumers.
+    - Verified `MissionControllerEC.sln` Debug & Release builds (`0 errors`) and `SelfCheck` (`22/22` passed).
+
 ## Next Steps / Backlog
 - Live in-game playtest: Minmus Klaw + `RepairMiniGameWindow` + `evaRepairKit` + One-Way Delivery / Crew Rotation + Map-View Resource Hotspot ring (`Mark Resource Spot` / `Clear Resource Spot` in Map View & Tracking Station, plus Flight 3D beacon).
 - Update `MissionController3.version`, `WhatsNewWindow.cs`, `ChangeLog.txt`, and `README.md` to `v3.4.5`, then run `buildRelease.bat` for final `v3.4.5` packaging.
