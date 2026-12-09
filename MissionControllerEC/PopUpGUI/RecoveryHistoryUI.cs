@@ -19,11 +19,21 @@ namespace MissionControllerEC
         }
 
         private FilterMode filter = FilterMode.Launches;
+        private string activeCustomTabId;
         private int expandedIndex = -1;
         private int expandedLaunchIndex = -1;
         private bool confirmClear;
         private float confirmClearExpire;
         private Vector2 scrollPos;
+        private Vector2 customPillScrollPos;
+
+        private struct PillDescriptor
+        {
+            public string Label;
+            public float Width;
+            public bool Selected;
+            public Action OnClick;
+        }
 
         private bool stylesInit;
         private GUIStyle boxStyle, rowStyle, launchRowStyle, headerStyle, mutedStyle, okStyle, warnStyle, redStyle, goldStyle, cyanStyle;
@@ -75,12 +85,20 @@ namespace MissionControllerEC
             stylesInit = false;
         }
 
-        internal void Draw(float listHeight)
+        internal void Draw(float listHeight, float availableWidth = 790f)
         {
             EnsureStyles();
+            if (availableWidth < 400f)
+                availableWidth = 400f;
 
             IReadOnlyList<LaunchHistoryEntry> launches = StageRecoveryEngine.Launches;
             IReadOnlyList<RecoveryHistoryEntry> all = StageRecoveryEngine.History;
+            IReadOnlyList<MC3LedgerTab> customTabs = MC3Api.GetRegisteredLedgerTabs();
+            IReadOnlyList<MC3LedgerEntry> allExternal = GetExternalOnlyEntries();
+
+            MC3LedgerTab activeCustomTab = ResolveActiveCustomTab(customTabs, allExternal);
+            bool viewingExternalAll = activeCustomTabId == "__external_all__" && allExternal.Count > 0;
+            bool viewingCustom = activeCustomTab != null || viewingExternalAll;
 
             double grossLaunchSpend = 0.0;
             for (int i = 0; i < launches.Count; i++)
@@ -97,20 +115,38 @@ namespace MissionControllerEC
             }
             double savingsPct = grossLaunchSpend > 1.0 ? Math.Max(0.0, (totalNet / grossLaunchSpend) * 100.0) : 0.0;
 
+            IReadOnlyList<MC3LedgerEntry> activeCustomEntries = null;
+            if (viewingCustom)
+            {
+                activeCustomEntries = viewingExternalAll
+                    ? allExternal
+                    : MC3Api.GetLedgerEntries(activeCustomTab.CategoryOrModFilter);
+            }
+
             // Top Summary Strip
             using (new GUILayout.VerticalScope(boxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label(string.Format("Launches: {0}", launches.Count), cyanStyle, GUILayout.Width(100f));
-                    GUILayout.Label(string.Format("Gross Spend: ${0:N0}", grossLaunchSpend), headerStyle, GUILayout.Width(185f));
-                    GUILayout.Label(
-                        string.Format("Recovered: {0}${1:N0}", totalNet >= 0 ? "+" : "-", Math.Abs(totalNet)),
-                        totalNet >= 0 ? okStyle : redStyle,
-                        GUILayout.Width(165f));
-                    GUILayout.Label(
-                        string.Format("Savings: {0:0.#}% ({1} ok / {2} lost)", savingsPct, totalRecovered, totalLost),
-                        savingsPct > 0 ? okStyle : mutedStyle);
+                    if (viewingCustom)
+                    {
+                        DrawCustomSummaryStrip(
+                            viewingExternalAll ? "All Add-On Transactions" : activeCustomTab.TabTitle,
+                            activeCustomEntries,
+                            availableWidth);
+                    }
+                    else
+                    {
+                        GUILayout.Label(string.Format("Launches: {0}", launches.Count), cyanStyle, GUILayout.Width(100f));
+                        GUILayout.Label(string.Format("Gross Spend: ${0:N0}", grossLaunchSpend), headerStyle, GUILayout.Width(185f));
+                        GUILayout.Label(
+                            string.Format("Recovered: {0}${1:N0}", totalNet >= 0 ? "+" : "-", Math.Abs(totalNet)),
+                            totalNet >= 0 ? okStyle : redStyle,
+                            GUILayout.Width(165f));
+                        GUILayout.Label(
+                            string.Format("Savings: {0:0.#}% ({1} ok / {2} lost)", savingsPct, totalRecovered, totalLost),
+                            savingsPct > 0 ? okStyle : mutedStyle);
+                    }
                     GUILayout.FlexibleSpace();
 
                     if (confirmClear && Time.unscaledTime > confirmClearExpire)
@@ -126,7 +162,10 @@ namespace MissionControllerEC
                         }
                         else
                         {
-                            StageRecoveryEngine.ClearHistory();
+                            if (viewingCustom)
+                                MC3LedgerService.ClearExternalEntries();
+                            else
+                                StageRecoveryEngine.ClearHistory();
                             expandedIndex = -1;
                             expandedLaunchIndex = -1;
                             confirmClear = false;
@@ -136,7 +175,7 @@ namespace MissionControllerEC
 
                 GUILayout.Space(4f);
 
-                // Filter Pills
+                // Core Stage Recovery Filter Pills
                 using (new GUILayout.HorizontalScope())
                 {
                     DrawPill("Launches", FilterMode.Launches, 84f);
@@ -146,7 +185,18 @@ namespace MissionControllerEC
                     DrawPill("Parachute", FilterMode.Parachute, 88f);
                     DrawPill("Lost", FilterMode.Lost, 60f);
                     GUILayout.FlexibleSpace();
-                    GUILayout.Label(string.Format("{0}/150 stages", all.Count), mutedStyle);
+                    GUILayout.Label(
+                        viewingCustom
+                            ? string.Format("{0} entries", activeCustomEntries.Count)
+                            : string.Format("{0}/150 stages", all.Count),
+                        mutedStyle);
+                }
+
+                // Dynamic Expansion / Mod P&L Tabs (flow-wrapped by availableWidth, scrolling cleanly past 3 rows)
+                if (customTabs.Count > 0 || allExternal.Count > 0)
+                {
+                    GUILayout.Space(4f);
+                    DrawWrappedCustomTabPills(customTabs, activeCustomTab, allExternal, viewingExternalAll, availableWidth);
                 }
             }
 
@@ -154,7 +204,9 @@ namespace MissionControllerEC
 
             // Scrollable Ledger
             scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(listHeight));
-            if (filter == FilterMode.Launches)
+            if (viewingCustom)
+                DrawCustomLedgerList(activeCustomEntries, availableWidth);
+            else if (filter == FilterMode.Launches)
                 DrawLaunchesList(launches, all);
             else
                 DrawStagesList(all);
@@ -265,11 +317,212 @@ namespace MissionControllerEC
 
         private void DrawPill(string label, FilterMode mode, float width)
         {
-            if (GUILayout.Button(label, filter == mode ? pillActiveStyle : pillIdleStyle, GUILayout.Width(width), GUILayout.Height(22f)))
+            bool active = string.IsNullOrEmpty(activeCustomTabId) && filter == mode;
+            if (GUILayout.Button(label, active ? pillActiveStyle : pillIdleStyle, GUILayout.Width(width), GUILayout.Height(22f)))
             {
+                activeCustomTabId = null;
                 filter = mode;
                 expandedIndex = -1;
                 expandedLaunchIndex = -1;
+            }
+        }
+
+        private static IReadOnlyList<MC3LedgerEntry> GetExternalOnlyEntries()
+        {
+            IReadOnlyList<MC3LedgerEntry> all = MC3Api.GetLedgerEntries(null);
+            List<MC3LedgerEntry> ext = new List<MC3LedgerEntry>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i] != null && !all[i].IsStageRecovery)
+                    ext.Add(all[i]);
+            }
+            return ext;
+        }
+
+        private MC3LedgerTab ResolveActiveCustomTab(IReadOnlyList<MC3LedgerTab> tabs, IReadOnlyList<MC3LedgerEntry> allExternal)
+        {
+            if (string.IsNullOrEmpty(activeCustomTabId))
+                return null;
+
+            if (activeCustomTabId == "__external_all__")
+            {
+                if (allExternal.Count == 0)
+                    activeCustomTabId = null;
+                return null;
+            }
+
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                MC3LedgerTab t = tabs[i];
+                if (t != null && string.Equals(t.TabId, activeCustomTabId, StringComparison.OrdinalIgnoreCase))
+                    return t;
+            }
+
+            activeCustomTabId = null;
+            return null;
+        }
+
+        private void DrawWrappedCustomTabPills(
+            IReadOnlyList<MC3LedgerTab> customTabs,
+            MC3LedgerTab activeCustomTab,
+            IReadOnlyList<MC3LedgerEntry> allExternal,
+            bool viewingExternalAll,
+            float availableWidth)
+        {
+            List<PillDescriptor> pills = new List<PillDescriptor>(customTabs.Count + 1);
+            for (int i = 0; i < customTabs.Count; i++)
+            {
+                MC3LedgerTab tab = customTabs[i];
+                if (tab == null) continue;
+                string capturedId = tab.TabId;
+                bool isSelected = activeCustomTab != null && string.Equals(activeCustomTab.TabId, capturedId, StringComparison.OrdinalIgnoreCase);
+                float pillW = Math.Max(88f, Math.Min(170f, 18f + tab.TabTitle.Length * 7.2f));
+                pills.Add(new PillDescriptor
+                {
+                    Label = tab.TabTitle,
+                    Width = pillW,
+                    Selected = isSelected,
+                    OnClick = () =>
+                    {
+                        activeCustomTabId = capturedId;
+                        expandedIndex = -1;
+                        expandedLaunchIndex = -1;
+                    }
+                });
+            }
+
+            if (allExternal.Count > 0)
+            {
+                pills.Add(new PillDescriptor
+                {
+                    Label = "All Add-Ons",
+                    Width = 96f,
+                    Selected = viewingExternalAll,
+                    OnClick = () =>
+                    {
+                        activeCustomTabId = "__external_all__";
+                        expandedIndex = -1;
+                        expandedLaunchIndex = -1;
+                    }
+                });
+            }
+
+            // Build flow-wrapped rows so pills never overflow narrow containers (like the 582px Dossier tab).
+            const float prefixLabelW = 76f;
+            float rowBudget = Math.Max(220f, availableWidth - 20f);
+            List<List<PillDescriptor>> rows = new List<List<PillDescriptor>>();
+            List<PillDescriptor> currentRow = new List<PillDescriptor>();
+            float usedW = prefixLabelW + 4f;
+
+            for (int i = 0; i < pills.Count; i++)
+            {
+                PillDescriptor p = pills[i];
+                float needed = p.Width + 4f;
+                if (currentRow.Count > 0 && usedW + needed > rowBudget)
+                {
+                    rows.Add(currentRow);
+                    currentRow = new List<PillDescriptor>();
+                    usedW = 0f;
+                }
+                currentRow.Add(p);
+                usedW += needed;
+            }
+            if (currentRow.Count > 0)
+                rows.Add(currentRow);
+
+            bool useScroll = rows.Count > 3;
+            if (useScroll)
+                customPillScrollPos = GUILayout.BeginScrollView(customPillScrollPos, GUILayout.Height(80f));
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    if (r == 0)
+                        GUILayout.Label("Add-On P&L:", mutedStyle, GUILayout.Width(prefixLabelW));
+
+                    List<PillDescriptor> row = rows[r];
+                    for (int c = 0; c < row.Count; c++)
+                    {
+                        PillDescriptor p = row[c];
+                        if (GUILayout.Button(p.Label, p.Selected ? pillActiveStyle : pillIdleStyle, GUILayout.Width(p.Width), GUILayout.Height(22f)))
+                            p.OnClick?.Invoke();
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+                if (r < rows.Count - 1)
+                    GUILayout.Space(2f);
+            }
+
+            if (useScroll)
+                GUILayout.EndScrollView();
+        }
+
+        private void DrawCustomSummaryStrip(string title, IReadOnlyList<MC3LedgerEntry> entries, float availableWidth)
+        {
+            double income = 0.0;
+            double expense = 0.0;
+            if (entries != null)
+            {
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    MC3LedgerEntry e = entries[i];
+                    if (e == null) continue;
+                    if (e.DeltaFunds >= 0.0) income += e.DeltaFunds;
+                    else expense += -e.DeltaFunds;
+                }
+            }
+
+            double net = income - expense;
+            bool compact = availableWidth < 700f;
+            GUILayout.Label(title, cyanStyle, GUILayout.Width(compact ? 120f : 175f));
+            GUILayout.Label(string.Format("In: +${0:N0}", income), okStyle, GUILayout.Width(compact ? 105f : 150f));
+            GUILayout.Label(string.Format("Out: -${0:N0}", expense), expense > 0 ? warnStyle : mutedStyle, GUILayout.Width(compact ? 105f : 150f));
+            GUILayout.Label(
+                string.Format("Net: {0}${1:N0}", net >= 0 ? "+" : "-", Math.Abs(net)),
+                net >= 0 ? okStyle : redStyle);
+        }
+
+        private void DrawCustomLedgerList(IReadOnlyList<MC3LedgerEntry> entries, float availableWidth)
+        {
+            if (entries == null || entries.Count == 0)
+            {
+                using (new GUILayout.VerticalScope(rowStyle))
+                {
+                    GUILayout.Label("No transactions recorded in this category yet.", mutedStyle);
+                }
+                return;
+            }
+
+            bool compact = availableWidth < 700f;
+            float catWidth = compact ? 96f : 120f;
+            float dateWidth = compact ? 68f : 82f;
+            float deltaWidth = compact ? 92f : 110f;
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                MC3LedgerEntry e = entries[i];
+                if (e == null) continue;
+
+                bool positive = e.DeltaFunds >= 0.0;
+                string catLabel = string.IsNullOrEmpty(e.Category) ? "GENERAL" : e.Category.ToUpperInvariant();
+                string dateText = FormatKspDate(e.UT);
+                string deltaText = string.Format("{0}${1:N0}", positive ? "+" : "-", Math.Abs(e.DeltaFunds));
+
+                using (new GUILayout.VerticalScope(rowStyle))
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label(catLabel, positive ? cyanStyle : warnStyle, GUILayout.Width(catWidth));
+                        GUILayout.Label(e.Description ?? string.Empty, headerStyle, GUILayout.ExpandWidth(true));
+                        if (!compact)
+                            GUILayout.Label(e.ModId ?? string.Empty, mutedStyle, GUILayout.Width(145f));
+                        GUILayout.Label(dateText, mutedStyle, GUILayout.Width(dateWidth));
+                        GUILayout.Label(deltaText, positive ? okStyle : redStyle, GUILayout.Width(deltaWidth));
+                    }
+                }
+
+                GUILayout.Space(4f);
             }
         }
 

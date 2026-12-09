@@ -39,6 +39,8 @@ namespace MissionControllerEC
         public double TotalFees;
         public double NetRefund;
         public string Reason = string.Empty;
+        public string ModId = MC3LedgerService.DefaultCoreModId;
+        public string Category = MC3LedgerService.DefaultStageRecoveryCategory;
     }
 
     internal enum RecoveryMethod
@@ -317,6 +319,8 @@ namespace MissionControllerEC
                 n.AddValue("totalFees", e.TotalFees);
                 n.AddValue("net", e.NetRefund);
                 n.AddValue("reason", e.Reason ?? string.Empty);
+                n.AddValue("modId", string.IsNullOrEmpty(e.ModId) ? MC3LedgerService.DefaultCoreModId : e.ModId);
+                n.AddValue("category", string.IsNullOrEmpty(e.Category) ? MC3LedgerService.DefaultStageRecoveryCategory : e.Category);
             }
         }
 
@@ -369,6 +373,10 @@ namespace MissionControllerEC
                 if (n.HasValue("totalFees") && double.TryParse(n.GetValue("totalFees"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.TotalFees = d;
                 if (n.HasValue("net") && double.TryParse(n.GetValue("net"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.NetRefund = d;
                 if (n.HasValue("reason")) e.Reason = n.GetValue("reason");
+                string modId = n.HasValue("modId") ? n.GetValue("modId") : null;
+                string category = n.HasValue("category") ? n.GetValue("category") : null;
+                e.ModId = string.IsNullOrWhiteSpace(modId) ? MC3LedgerService.DefaultCoreModId : modId;
+                e.Category = string.IsNullOrWhiteSpace(category) ? MC3LedgerService.DefaultStageRecoveryCategory : category;
                 HistoryEntries.Add(e);
             }
         }
@@ -1556,7 +1564,10 @@ namespace MissionControllerEC
                 bool isCareer = HighLogic.CurrentGame.Mode == Game.Modes.CAREER && Funding.Instance != null;
                 double netDelta = eval.EstimatedNetRecovery;
                 if (isCareer && netDelta > 0)
+                {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, "CrewedEmergency", netDelta);
+                }
 
                 RecordHistory(eval, vessel.launchTime, true, isCareer ? netDelta : 0.0, false);
                 SendRecoveryMail(eval, true, isCareer ? netDelta : 0.0, false);
@@ -1684,6 +1695,7 @@ namespace MissionControllerEC
                 if (isCareer && netDelta > 0)
                 {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Powered" : "Parachute", netDelta);
                     ScreenMessages.PostScreenMessage(
                         string.Format("Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
                         6f,
@@ -1901,6 +1913,7 @@ namespace MissionControllerEC
                 if (isCareer && netDelta > 0)
                 {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Powered" : "Parachute", netDelta);
                     ScreenMessages.PostScreenMessage(
                         string.Format("Orbital Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
                         6f,
@@ -1920,6 +1933,33 @@ namespace MissionControllerEC
             RecordHistory(eval, vessel.launchTime, succeeded, netDelta, false);
             SendRecoveryMail(eval, succeeded, netDelta, false);
             vessel.Die();
+        }
+
+        private static void NotifyApiStageRecovered(StageRecoveryAssessment eval, Vessel vessel, string method, double recoveredFunds)
+        {
+            if (eval == null || eval.Snapshot == null || recoveredFunds <= 0.0)
+                return;
+
+            StageSnapshot snap = eval.Snapshot;
+            string craftName = (FlightGlobals.ActiveVessel != null && !string.IsNullOrEmpty(FlightGlobals.ActiveVessel.vesselName))
+                ? FlightGlobals.ActiveVessel.vesselName
+                : (vessel != null && !string.IsNullOrEmpty(vessel.vesselName) ? vessel.vesselName : snap.StageLabel);
+
+            double gross = snap.GrossValue;
+            double pct = gross > 0.0 ? Math.Max(0.0, Math.Min(100.0, (recoveredFunds / gross) * 100.0)) : 0.0;
+
+            MC3Api.NotifyStageRecovered(new StageRecoveryRefundInfo
+            {
+                VesselName = craftName ?? string.Empty,
+                StageName = snap.StageLabel ?? string.Empty,
+                RecoveredFunds = recoveredFunds,
+                GrossValue = gross,
+                RecoveryPercent = pct,
+                RecoveryMethod = method ?? string.Empty,
+                IsStockRecovery = false,
+                UT = Planetarium.fetch != null ? Planetarium.GetUniversalTime() : 0.0,
+                DistanceKm = snap.DistanceFromKscKm
+            });
         }
 
         private static bool IsVesselArmedForOrbitalRecovery(Vessel vessel)

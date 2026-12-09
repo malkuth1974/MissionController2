@@ -23,8 +23,15 @@ namespace MissionControllerEC
         // used TacLife Support by Taranis Elsu way of loading Components for the MissionControllerEC Component 
         private readonly List<Component> mcechildren = new List<Component>();
 
+        private bool stockRecoverySubscribed;
+
         public override void OnAwake()
         {
+            if (!stockRecoverySubscribed)
+            {
+                GameEvents.onVesselRecoveryProcessingComplete.Add(OnStockVesselRecoveryComplete);
+                stockRecoverySubscribed = true;
+            }
 
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER || HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.EDITOR)
             {
@@ -42,6 +49,8 @@ namespace MissionControllerEC
             MCE_DataStorage mceData = new MCE_DataStorage();
             node.AddNode(mceData.AsConfigNode());
             StageRecoveryEngine.SaveHistory(node);
+            MC3Api.SaveLedgerAndRefunds(node);
+            MC3Api.SaveResourceTarget(node);
         }
         public override void OnLoad(ConfigNode node)
         {
@@ -51,15 +60,52 @@ namespace MissionControllerEC
             if (CN != null)
                 ConfigNode.LoadObjectFromConfig(mceData, CN);
             StageRecoveryEngine.LoadHistory(node);
+            MC3Api.LoadLedgerAndRefunds(node);
+            MC3Api.LoadResourceTarget(node);
         }
 
         void OnDestroy()
         {
+            if (stockRecoverySubscribed)
+            {
+                GameEvents.onVesselRecoveryProcessingComplete.Remove(OnStockVesselRecoveryComplete);
+                stockRecoverySubscribed = false;
+            }
             foreach (Component c in mcechildren)
             {
                 Destroy(c);
             }
             mcechildren.Clear();
+        }
+
+        private void OnStockVesselRecoveryComplete(ProtoVessel pv, KSP.UI.Screens.MissionRecoveryDialog dialog, float recoveryFactor)
+        {
+            if (HighLogic.CurrentGame == null || HighLogic.CurrentGame.Mode != Game.Modes.CAREER)
+                return;
+            if (dialog == null || double.IsNaN(dialog.fundsEarned) || double.IsInfinity(dialog.fundsEarned) || dialog.fundsEarned <= 0.0)
+                return;
+
+            double ut = Planetarium.fetch != null ? Planetarium.GetUniversalTime() : 0.0;
+            string vesselKey = pv != null ? pv.vesselID.ToString() : (dialog.GetInstanceID().ToString());
+            if (!MC3LedgerService.TryClaimStockRecovery(vesselKey, ut))
+                return;
+
+            string name = pv != null && !string.IsNullOrEmpty(pv.vesselName) ? pv.vesselName : "Recovered Vessel";
+            double pct = Math.Max(0.0, Math.Min(100.0, recoveryFactor * 100.0));
+            double gross = recoveryFactor > 0.0001f ? dialog.fundsEarned / recoveryFactor : dialog.fundsEarned;
+
+            MC3Api.NotifyStageRecovered(new StageRecoveryRefundInfo
+            {
+                VesselName = name,
+                StageName = name,
+                RecoveredFunds = dialog.fundsEarned,
+                GrossValue = gross,
+                RecoveryPercent = pct,
+                RecoveryMethod = "StockRecovery",
+                IsStockRecovery = true,
+                UT = ut,
+                DistanceKm = 0.0
+            });
         }
         #endregion
     }
@@ -155,7 +201,7 @@ namespace MissionControllerEC
             GameEvents.Contract.onContractsLoaded.Add(this.onContractLoaded);
             GameEvents.Contract.onAccepted.Add(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Add(this.OnContractFilterRefresh);
-            GameEvents.Contract.onCompleted.Add(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Add(this.OnContractCompleted);
             GameEvents.Contract.onCancelled.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Add(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Add(this.OnGameSettingsApplied);
@@ -201,6 +247,12 @@ namespace MissionControllerEC
             ContractFilterManager.ApplyFilters();
         }
 
+        private void OnContractCompleted(Contracts.Contract contract)
+        {
+            MC3TelemetryTracker.OnContractCompleted(contract);
+            OnContractFilterRefresh(contract);
+        }
+
         private void OnVesselRecovered(ProtoVessel pv, bool quick)
         {
             if (pv != null && pv.vesselRef != null)
@@ -227,6 +279,7 @@ namespace MissionControllerEC
         {
             Vessel v = FlightGlobals.ActiveVessel ?? (report != null && report.origin != null ? report.origin.vessel : null);
             StageRecoveryEngine.RecordLaunch(v);
+            MC3TelemetryTracker.RecordVesselLaunch(v);
         }
 
         private void OnVesselWillDestroy(Vessel vessel)
@@ -286,7 +339,7 @@ namespace MissionControllerEC
             GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
             GameEvents.Contract.onAccepted.Remove(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Remove(this.OnContractFilterRefresh);
-            GameEvents.Contract.onCompleted.Remove(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Remove(this.OnContractCompleted);
             GameEvents.Contract.onCancelled.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Remove(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Remove(this.OnGameSettingsApplied);

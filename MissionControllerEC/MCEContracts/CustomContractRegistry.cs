@@ -577,8 +577,14 @@ namespace MissionControllerEC.MCEContracts
                     else if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample &&
                              (SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn || (body != null && body.isHomeWorld)))
                         invalid = "Surface Sample requires Landing + Kerbin Return on a non-home body.";
-                    else if (!SaveInfo.ModularMissionValid)
-                        invalid = "Enter a valid mission title and description.";
+                    else
+                    {
+                        string extInvalid = MC3Api.ValidateEnabledModularModules(body, SaveInfo.ModularMode);
+                        if (!string.IsNullOrEmpty(extInvalid))
+                            invalid = extInvalid;
+                        else if (!SaveInfo.ModularMissionValid)
+                            invalid = "Enter a valid mission title and description.";
+                    }
 
                     List<string> lines = new List<string>();
                     string bodyName = body != null ? body.bodyName : "Target";
@@ -638,6 +644,10 @@ namespace MissionControllerEC.MCEContracts
 
                     if (SaveInfo.ModularRepairBonus)
                         lines.Add("• Optional: Include Repair Panel (+bonus)");
+
+                    List<string> extSummaryLines = MC3Api.GetModularSummaryLines(body, SaveInfo.ModularMode);
+                    for (int i = 0; i < extSummaryLines.Count; i++)
+                        lines.Add(extSummaryLines[i]);
 
                     return new CustomContractPreview
                     {

@@ -108,6 +108,12 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="API\MC3Api.cs" />
+    <Compile Include="API\MC3ApiModels.cs" />
+    <Compile Include="API\MC3LedgerService.cs" />
+    <Compile Include="API\MC3ResourceCatalog.cs" />
+    <Compile Include="API\MC3ResourceMapBridge.cs" />
+    <Compile Include="API\MC3TelemetryTracker.cs" />
     <Compile Include="AssemblyVersion.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>
@@ -118,8 +124,10 @@
     <Compile Include="ConstellationMapRenderer.cs" />
     <Compile Include="HarmonyRevertPatch.cs" />
     <Compile Include="MCETargetMarkerRenderer.cs" />
+    <Compile Include="ResourceHotspotMapController.cs" />
     <Compile Include="ScanZoneMapRenderer.cs" />
     <Compile Include="ScanZoneMath.cs" />
+    <Compile Include="SurfaceRingDrawHelper.cs" />
     <Compile Include="ContractFilterManager.cs" />
     <Compile Include="KACHelper.cs" />
     <Compile Include="KACWrapper.cs" />
@@ -164,6 +172,7 @@
     <Compile Include="PopUpGUI\ContractBuilderVisuals.cs" />
     <Compile Include="PopUpGUI\ContractBuilderWindow.cs" />
     <Compile Include="PopUpGUI\DevTestWindow.cs" />
+    <Compile Include="PopUpGUI\MC3DevFlightHelpers.cs" />
     <Compile Include="PopUpGUI\MC3DevTestWindow.cs" />
     <Compile Include="PopUpGUI\RecoveryHistoryUI.cs" />
     <Compile Include="PopUpGUI\RepairMiniGameWindow.cs" />

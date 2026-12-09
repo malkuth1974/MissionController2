@@ -15,7 +15,7 @@ namespace MissionControllerEC.PopUpGUI
     internal class MC3DevTestWindow : MonoBehaviour
     {
         private static MC3DevTestWindow instance;
-        private static Rect windowRect = new Rect(500, 80, 360, 380);
+        private static Rect windowRect = new Rect(500, 80, 420, 380);
         private string status = "Ready.";
 
         internal static void Open()
@@ -84,9 +84,33 @@ namespace MissionControllerEC.PopUpGUI
             {
                 if (GUILayout.Button("Spawn Test Debris (100 km LKO)"))
                     SpawnTestDebrisLKO();
+                if (GUILayout.Button("Spawn Test Station (100 km LKO, 2 Crew)"))
+                    MC3DevFlightHelpers.SpawnTestStationLKO(out status);
                 if (GUILayout.Button("Nudge Near Constellation Wedge (~10 deg)"))
                     NudgeNearConstellationWedge();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Fast-Forward Timers (-10m)"))
+                    MC3DevFlightHelpers.FastForwardActiveTimers(600.0, out status);
+                if (GUILayout.Button("Fast-Forward Timers (-1d)"))
+                    MC3DevFlightHelpers.FastForwardActiveTimers(MC3DevFlightHelpers.GetDaySeconds(), out status);
+                GUILayout.EndHorizontal();
+                if (GUILayout.Button("Ease Active Vessel to Ground"))
+                {
+                    Vessel active = FlightGlobals.ActiveVessel;
+                    MC3DevFlightHelpers.EaseVesselToSurface(active, active.mainBody, active.latitude, active.longitude, 0.0, 0.25, out status);
+                }
+                if (MC3Api.GetActiveResourceTarget() != null && GUILayout.Button("Ground-Warp to Marked Resource Spot"))
+                    MC3DevFlightHelpers.EaseToActiveResourceSpot(out status);
             }
+
+            GUILayout.Space(8);
+            GUILayout.Label("<b>Resource & Minmus QA Helpers</b>");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Spawn M700 Polar Scanner (Minmus)"))
+                MC3DevFlightHelpers.SpawnMinmusM700Scanner(out status);
+            if (GUILayout.Button("Instant Scan Minmus", GUILayout.Width(145f)))
+                MC3DevFlightHelpers.InstantScanMinmus(out status);
+            GUILayout.EndHorizontal();
 
             GUILayout.Space(8);
             GUILayout.Label("<b>UI & Release Helpers</b>");
@@ -94,6 +118,33 @@ namespace MissionControllerEC.PopUpGUI
                 WhatsNewWindow.Open();
             if (GUILayout.Button("Preview Repair Mini-Game"))
                 RepairMiniGameWindow.Open(null);
+
+            GUILayout.Space(8);
+            GUILayout.Label("<b>MC3Api Diagnostics</b>");
+            MC3ResourceTarget spot = MC3Api.GetActiveResourceTarget();
+            if (spot != null && spot.IsValid)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(string.Format("Spot: {0} {1} ({2:F1}°, {3:F1}°, {4:F1}%)",
+                    spot.BodyName, spot.ResourceName, spot.Latitude, spot.Longitude, spot.AbundancePercent));
+                if (GUILayout.Button("Clear", GUILayout.Width(54f)))
+                {
+                    MC3Api.ClearResourceTarget();
+                    status = "Cleared active resource spot.";
+                }
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                GUILayout.Label("Active Resource Spot: None");
+            }
+            IReadOnlyList<IMC3Extension> exts = MC3Api.GetRegisteredExtensions();
+            string extNames = exts.Count == 0 ? "None" : string.Join(", ", System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(exts, e => e.DisplayName + " v" + e.Version)));
+            GUILayout.Label(string.Format("Extensions ({0}): {1}", exts.Count, extNames));
+            GUILayout.Label(string.Format("Hooks: {0} buttons | {1} modules | {2} markers",
+                MC3Api.GetRegisteredMenuButtons().Count,
+                MC3Api.GetRegisteredModularModules().Count,
+                MC3Api.GetRegisteredTargetMarkers().Count));
 
             GUILayout.Space(8);
             GUILayout.Label("Status: " + status);

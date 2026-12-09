@@ -39,6 +39,9 @@ namespace MC3.SelfCheck
             TechTreeFallbackTests.Register(Run);
             CrewTransferSaveLoadTests.Register(Run);
             StockAlarmTitleTests.Register(Run);
+            ResourceApiTests.Register(Run);
+            LedgerAndRecoveryApiTests.Register(Run);
+            UiStressTests.Register(Run);
 
             sw.Stop();
             Console.WriteLine();

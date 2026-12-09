@@ -58,6 +58,8 @@ namespace MissionControllerEC.MCEContracts
         private int awardedExtraSeats = 0;
         private double awardedBonusFunds = 0;
         private float awardedBonusRep = 0f;
+        private readonly List<string> activeExtensionModuleIds = new List<string>();
+        private readonly Dictionary<string, ConfigNode> extensionModuleStates = new Dictionary<string, ConfigNode>(StringComparer.Ordinal);
 
         // Read-only accessors used by MCETargetMarkerRenderer to highlight active docking/EVA targets.
         internal string DockVesselId => dockVesselId;
@@ -365,6 +367,48 @@ namespace MissionControllerEC.MCEContracts
             if (repairBonus)
                 Tools.TryAddOptionalRepairPanel(this, targetBody);
 
+            // External Add-On Modular Objectives (registered via MC3Api)
+            activeExtensionModuleIds.Clear();
+            extensionModuleStates.Clear();
+            IReadOnlyList<MC3ModularModule> extModules = MC3Api.GetRegisteredModularModules();
+            for (int i = 0; i < extModules.Count; i++)
+            {
+                MC3ModularModule mod = extModules[i];
+                if (!MC3Api.SafeIsAvailable(mod, targetBody, missionMode) || !MC3Api.SafeIsEnabled(mod))
+                    continue;
+
+                if (mod.CreateParameters != null)
+                {
+                    try
+                    {
+                        IEnumerable<ContractParameter> created = mod.CreateParameters(this, targetBody, payMult);
+                        if (created != null)
+                        {
+                            foreach (ContractParameter cp in created)
+                            {
+                                if (cp != null)
+                                    AddParameter(cp, null);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning("[MCE Modular] Extension CreateParameters error (" + mod.Id + "): " + ex.Message);
+                        continue;
+                    }
+                }
+
+                activeExtensionModuleIds.Add(mod.Id);
+                if (mod.SaveState != null)
+                {
+                    ConfigNode stateNode = new ConfigNode("MC3_EXT_MODULE");
+                    stateNode.AddValue("id", mod.Id);
+                    try { mod.SaveState(stateNode); }
+                    catch (Exception ex) { Debug.LogWarning("[MCE Modular] Extension SaveState error (" + mod.Id + "): " + ex.Message); }
+                    extensionModuleStates[mod.Id] = stateNode;
+                }
+            }
+
             // 3. Base Rewards & Challenge Modifiers
             ComputeBaseEconomy(
                 targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
@@ -436,6 +480,14 @@ namespace MissionControllerEC.MCEContracts
             if (crew == SaveInfo.ModularCrewMode.Crewed) { baseComp += 6000.0 * crewCnt; baseRep += 2f * crewCnt; }
             else if (crew == SaveInfo.ModularCrewMode.UncrewedProbe) { baseComp += 3500.0; }
             if (isTourists) { baseComp += 9000.0 * touristCnt; baseRep += 3f * touristCnt; }
+
+            MC3ModularModuleReward extDelta = MC3Api.ComputeModularRewardDelta(body, mode);
+            if (extDelta != null)
+            {
+                baseComp += extDelta.CompletionFundsDelta;
+                baseSci += extDelta.ScienceDelta;
+                baseRep += extDelta.ReputationDelta;
+            }
 
             double modMult = 1.0;
             float repMult = 1.0f;
@@ -634,6 +686,34 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
             Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
 
+            activeExtensionModuleIds.Clear();
+            extensionModuleStates.Clear();
+            ConfigNode[] extNodes = node.GetNodes("MC3_EXT_MODULE");
+            if (extNodes != null && extNodes.Length > 0)
+            {
+                IReadOnlyList<MC3ModularModule> registered = MC3Api.GetRegisteredModularModules();
+                for (int i = 0; i < extNodes.Length; i++)
+                {
+                    ConfigNode extNode = extNodes[i];
+                    string extId = extNode.GetValue("id");
+                    if (string.IsNullOrEmpty(extId))
+                        continue;
+
+                    activeExtensionModuleIds.Add(extId);
+                    extensionModuleStates[extId] = extNode;
+
+                    for (int m = 0; m < registered.Count; m++)
+                    {
+                        MC3ModularModule mod = registered[m];
+                        if (mod != null && string.Equals(mod.Id, extId, StringComparison.OrdinalIgnoreCase) && mod.LoadState != null)
+                        {
+                            try { mod.LoadState(extNode); }
+                            catch (Exception ex) { Debug.LogWarning("[MCE Modular] Extension LoadState error (" + extId + "): " + ex.Message); }
+                        }
+                    }
+                }
+            }
+
             Debug.Log(string.Format(
                 "[MCE Modular] OnLoad '{0}' | body={1} mode={2} hold={3} sat={4} sci={5} crew={6}({7})",
                 contractTitle, targetBody != null ? targetBody.bodyName : "null", missionMode,
@@ -679,6 +759,18 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("rushDeadline", rushDeadline);
             node.AddValue("overCapacityBonus", overCapacityBonus);
             node.AddValue("overCapacityAwarded", overCapacityAwarded);
+
+            for (int i = 0; i < activeExtensionModuleIds.Count; i++)
+            {
+                string extId = activeExtensionModuleIds[i];
+                ConfigNode extNode;
+                if (!extensionModuleStates.TryGetValue(extId, out extNode) || extNode == null)
+                {
+                    extNode = new ConfigNode("MC3_EXT_MODULE");
+                    extNode.AddValue("id", extId);
+                }
+                node.AddNode(extNode);
+            }
         }
     }
 

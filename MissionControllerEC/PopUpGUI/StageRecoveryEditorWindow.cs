@@ -991,7 +991,7 @@ namespace MissionControllerEC
                 }
 
                 GUILayout.Space(6f);
-                historyUI.Draw(455f);
+                historyUI.Draw(455f, MainWindowWidth - 40f);
             }
 
             GUI.DragWindow();

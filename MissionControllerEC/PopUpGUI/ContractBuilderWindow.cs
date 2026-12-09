@@ -105,6 +105,7 @@ namespace MissionControllerEC
         private FilterGroupScope filterScope = FilterGroupScope.All;
         private Vector2 sidebarScrollPos;
         private Vector2 bodyScrollPos;
+        private Vector2 addonBtnScrollPos;
 
         private bool stylesInitialized;
         private MceUiTheme lastStyleTheme;
@@ -124,6 +125,7 @@ namespace MissionControllerEC
         private GUIStyle statusDraftStyle;
         private GUIStyle warningStyle;
         private GUIStyle activeToggleBtnStyle;
+        private GUIStyle disabledMastheadBtnStyle;
 
         internal static bool IsOpen => instance != null;
         internal static bool HasTrackedVessels => instance != null && instance.vessels.Count > 0;
@@ -515,6 +517,14 @@ namespace MissionControllerEC
                 normal = { textColor = new Color(0.45f, 0.95f, 0.6f) },
                 hover = { textColor = new Color(0.45f, 0.95f, 0.6f) }
             };
+
+            Color mutedBtnText = new Color(0.60f, 0.65f, 0.72f, 0.85f);
+            disabledMastheadBtnStyle = new GUIStyle(GUI.skin.button)
+            {
+                normal = { textColor = mutedBtnText },
+                hover = { textColor = new Color(0.75f, 0.80f, 0.86f, 0.95f) },
+                active = { textColor = mutedBtnText }
+            };
         }
 
         private static Texture2D MakeTex(Texture2D existing, Color col)
@@ -588,7 +598,7 @@ namespace MissionControllerEC
                 }
 
                 GUILayout.Space(6f);
-                historyUI.Draw(540f);
+                historyUI.Draw(540f, 940f);
             }
 
             GUI.DragWindow();
@@ -641,7 +651,7 @@ namespace MissionControllerEC
                     {
                         if (activeTabIndex == historyTabIndex)
                         {
-                            historyUI.Draw(490f);
+                            historyUI.Draw(490f, 582f);
                         }
                         else
                         {
@@ -723,6 +733,124 @@ namespace MissionControllerEC
                             ContractBidWindow.Close();
                             PopUpGUI.WhatsNewWindow.Open();
                         });
+
+                    IReadOnlyList<MC3MenuButton> extButtons = MC3Api.GetRegisteredMenuButtons();
+                    if (extButtons.Count == 1)
+                    {
+                        GUILayout.Space(6f);
+                        DrawExternalMastheadButton(extButtons[0]);
+                    }
+                    else if (extButtons.Count == 0)
+                    {
+                        GUILayout.Space(6f);
+                        DrawExternalPlaceholderButton();
+                    }
+                }
+
+                IReadOnlyList<MC3MenuButton> extraRowButtons = MC3Api.GetRegisteredMenuButtons();
+                if (extraRowButtons.Count > 1)
+                {
+                    GUILayout.Space(4f);
+                    DrawWrappedExternalMastheadRow(extraRowButtons, WindowWidth - 40f);
+                }
+            }
+        }
+
+        private void DrawWrappedExternalMastheadRow(IReadOnlyList<MC3MenuButton> buttons, float availableWidth)
+        {
+            const float prefixLabelW = 64f;
+            float rowBudget = Math.Max(260f, availableWidth - 16f);
+
+            List<List<MC3MenuButton>> rows = new List<List<MC3MenuButton>>();
+            List<MC3MenuButton> currentRow = new List<MC3MenuButton>();
+            float usedW = prefixLabelW + 6f;
+
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                MC3MenuButton btn = buttons[i];
+                if (btn == null) continue;
+                string label = string.IsNullOrEmpty(btn.Label) ? btn.Id : btn.Label;
+                float iconExtra = btn.Icon != null ? 24f : 0f;
+                float estWidth = Math.Max(96f, 18f + iconExtra + label.Length * 7.2f);
+                float needed = estWidth + 6f;
+
+                if (currentRow.Count > 0 && usedW + needed > rowBudget)
+                {
+                    rows.Add(currentRow);
+                    currentRow = new List<MC3MenuButton>();
+                    usedW = 0f;
+                }
+                currentRow.Add(btn);
+                usedW += needed;
+            }
+            if (currentRow.Count > 0)
+                rows.Add(currentRow);
+
+            bool useScroll = rows.Count > 3;
+            if (useScroll)
+                addonBtnScrollPos = GUILayout.BeginScrollView(addonBtnScrollPos, GUILayout.Height(114f));
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    if (r == 0)
+                        GUILayout.Label("Add-Ons:", smallMutedStyle, GUILayout.Width(prefixLabelW));
+
+                    List<MC3MenuButton> row = rows[r];
+                    for (int c = 0; c < row.Count; c++)
+                    {
+                        if (c > 0) GUILayout.Space(6f);
+                        DrawExternalMastheadButton(row[c]);
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+                if (r < rows.Count - 1)
+                    GUILayout.Space(4f);
+            }
+
+            if (useScroll)
+                GUILayout.EndScrollView();
+        }
+
+        private void DrawExternalPlaceholderButton()
+        {
+            Texture2D icon = ContractBuilderVisuals.GetHeaderButtonIcon("Extensions");
+            const string tooltip = "Expansion slot — install an MC3 add-on mod (such as Mining & Logistics) to enable.";
+            GUIContent content = icon != null
+                ? new GUIContent(" Add-Ons", icon, tooltip)
+                : new GUIContent("Add-Ons", tooltip);
+
+            Color prevColor = GUI.color;
+            GUI.color = new Color(0.82f, 0.85f, 0.90f, 0.58f);
+            GUILayout.Button(content, disabledMastheadBtnStyle, GUILayout.Width(104f), GUILayout.Height(34f));
+            GUI.color = prevColor;
+        }
+
+        private void DrawExternalMastheadButton(MC3MenuButton btn)
+        {
+            if (btn == null)
+                return;
+
+            bool isActive = false;
+            if (btn.IsActive != null)
+            {
+                try { isActive = btn.IsActive(); }
+                catch (Exception ex) { Debug.LogWarning("[MC3Api] MenuButton IsActive error (" + btn.Id + "): " + ex.Message); }
+            }
+
+            GUIStyle style = isActive ? activeToggleBtnStyle : GUI.skin.button;
+            string label = string.IsNullOrEmpty(btn.Label) ? btn.Id : btn.Label;
+            GUIContent content = btn.Icon != null
+                ? new GUIContent(" " + label, btn.Icon, btn.Tooltip ?? string.Empty)
+                : new GUIContent(label, btn.Tooltip ?? string.Empty);
+
+            if (GUILayout.Button(content, style, GUILayout.MinWidth(96f), GUILayout.Height(34f)))
+            {
+                if (btn.OnClick != null)
+                {
+                    try { btn.OnClick(); }
+                    catch (Exception ex) { Debug.LogWarning("[MC3Api] MenuButton OnClick error (" + btn.Id + "): " + ex.Message); }
                 }
             }
         }
@@ -834,7 +962,12 @@ namespace MissionControllerEC
             int pendingCount = CustomContractRegistry.CountPendingLegacyOffers();
             using (new GUILayout.HorizontalScope())
             {
-                if (!string.IsNullOrEmpty(bidStatusMessage))
+                string hoveredTooltip = GUI.tooltip;
+                if (!string.IsNullOrEmpty(hoveredTooltip))
+                {
+                    GUILayout.Label(hoveredTooltip, smallMutedStyle);
+                }
+                else if (!string.IsNullOrEmpty(bidStatusMessage))
                 {
                     GUILayout.Label(bidStatusMessage, statusPendingStyle);
                 }
@@ -2157,6 +2290,41 @@ namespace MissionControllerEC
                 GUI.enabled = SaveInfo.ModularRepairBonus || objCount < 4;
                 SaveInfo.ModularRepairBonus = GUILayout.Toggle(SaveInfo.ModularRepairBonus, " Optional Repair Panel Bonus");
                 GUI.enabled = true;
+
+                // External Add-On Modular Objectives (registered via MC3Api)
+                IReadOnlyList<MC3ModularModule> extModules = MC3Api.GetRegisteredModularModules();
+                for (int i = 0; i < extModules.Count; i++)
+                {
+                    MC3ModularModule mod = extModules[i];
+                    if (!MC3Api.SafeIsAvailable(mod, body, SaveInfo.ModularMode))
+                        continue;
+
+                    bool enabled = MC3Api.SafeIsEnabled(mod);
+                    GUILayout.Space(2f);
+                    GUI.enabled = enabled || objCount < 4;
+                    string label = " " + (string.IsNullOrEmpty(mod.DisplayName) ? mod.Id : mod.DisplayName);
+                    bool nextEnabled = GUILayout.Toggle(enabled, label);
+                    GUI.enabled = true;
+
+                    if (nextEnabled != enabled)
+                    {
+                        MC3Api.SafeSetEnabled(mod, nextEnabled);
+                        enabled = nextEnabled;
+                    }
+
+                    if (enabled && mod.DrawConfigUI != null)
+                    {
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Space(20f);
+                            using (new GUILayout.VerticalScope())
+                            {
+                                try { mod.DrawConfigUI(body, SaveInfo.ModularMode); }
+                                catch (Exception ex) { Debug.LogWarning("[MC3Api] Modular DrawConfigUI error (" + mod.Id + "): " + ex.Message); }
+                            }
+                        }
+                    }
+                }
             }
 
             // 4. Challenge Modifiers

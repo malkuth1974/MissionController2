@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Contracts;
 using MissionControllerEC.MCEParameters;
 using UnityEngine;
@@ -42,6 +43,20 @@ namespace MissionControllerEC
         // Surface Survey 3D Flight-View terrain beacon ring
         private LineRenderer surfFlightRingLine;
 
+        // Active Resource Hotspot 3D Flight-View terrain beacon ring + API surface beacons
+        private const int MaxApiFlightBeacons = 4;
+        private LineRenderer resourceFlightRingLine;
+        private readonly List<LineRenderer> apiFlightRings = new List<LineRenderer>();
+
+        private sealed class FlightBeaconLabel
+        {
+            public Vector3d WorldPos;
+            public Color Color;
+            public string Title;
+            public string SubTitle;
+        }
+        private readonly List<FlightBeaconLabel> activeFlightApiBeacons = new List<FlightBeaconLabel>();
+
         // Cached GUI resources
         private Texture2D whiteTex;
         private Texture2D arrowTex;
@@ -57,6 +72,11 @@ namespace MissionControllerEC
         private Vector3d surfaceWorldPos;
         private Vector3 surfaceScaledPos;
         private bool surfaceVisibleInMap;
+
+        private MC3ResourceTarget activeResourceTarget;
+        private Vector3d resourceFlightWorldPos;
+        private double resourceFlightDist;
+        private bool resourceFlightVisible;
 
         // =====================================================================
         // Unity Lifecycle & Cleanup
@@ -77,6 +97,16 @@ namespace MissionControllerEC
             surfFlightRingLine = CreateLine("MCE_SurfFlightBeacon", CircleSegments + 1, 0);
             surfFlightRingLine.useWorldSpace = true;
 
+            resourceFlightRingLine = CreateLine("MCE_ResourceFlightBeacon", CircleSegments + 1, 0);
+            resourceFlightRingLine.useWorldSpace = true;
+
+            for (int i = 0; i < MaxApiFlightBeacons; i++)
+            {
+                LineRenderer apiRing = CreateLine("MCE_ApiFlightBeacon_" + i, CircleSegments + 1, 0);
+                apiRing.useWorldSpace = true;
+                apiFlightRings.Add(apiRing);
+            }
+
             whiteTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             whiteTex.SetPixel(0, 0, Color.white);
             whiteTex.Apply();
@@ -96,6 +126,10 @@ namespace MissionControllerEC
             DestroyLine(surfMapCrossALine);
             DestroyLine(surfMapCrossBLine);
             DestroyLine(surfFlightRingLine);
+            DestroyLine(resourceFlightRingLine);
+            for (int i = 0; i < apiFlightRings.Count; i++)
+                DestroyLine(apiFlightRings[i]);
+            apiFlightRings.Clear();
 
             if (lineMaterial != null) { Destroy(lineMaterial); lineMaterial = null; }
             if (whiteTex != null) { Destroy(whiteTex); whiteTex = null; }
@@ -206,64 +240,23 @@ namespace MissionControllerEC
                 activeSurfaceParam.TargetBody.scaledBody != null)
             {
                 CelestialBody body = activeSurfaceParam.TargetBody;
-                Transform bodyTf = body.scaledBody.transform;
+                Color c = activeSurfaceParam.IsInsideZone
+                    ? new Color(0.20f, 1.00f, 0.42f, 0.95f)
+                    : new Color(1.00f, 0.72f, 0.20f, 0.90f * pulse);
+                SurfaceRingDrawHelper.UpdateMapSurfaceRing(
+                    planetCam,
+                    body,
+                    activeSurfaceParam.TargetLat,
+                    activeSurfaceParam.TargetLon,
+                    activeSurfaceParam.TargetAlt,
+                    activeSurfaceParam.RadiusMeters,
+                    c,
+                    surfMapRingLine,
+                    surfMapCrossALine,
+                    surfMapCrossBLine,
+                    out surfaceScaledPos,
+                    out surfaceVisibleInMap);
                 surfaceWorldPos = body.GetWorldSurfacePosition(activeSurfaceParam.TargetLat, activeSurfaceParam.TargetLon, activeSurfaceParam.TargetAlt);
-                surfaceScaledPos = ScaledSpace.LocalToScaledSpace(surfaceWorldPos);
-
-                Vector3 bodyScaled = ScaledSpace.LocalToScaledSpace(body.position);
-                double bodyScaledRadius = body.Radius * ScaledSpace.InverseScaleFactor;
-                bool occluded = ScanZoneMath.IsOccludedByBody(
-                    planetCam.transform.position,
-                    surfaceScaledPos,
-                    bodyScaled,
-                    bodyScaledRadius);
-
-                if (occluded)
-                {
-                    surfMapRingLine.enabled = false;
-                    surfMapCrossALine.enabled = false;
-                    surfMapCrossBLine.enabled = false;
-                    surfaceVisibleInMap = false;
-                }
-                else
-                {
-                    AttachToBody(surfMapRingLine, bodyTf);
-                    AttachToBody(surfMapCrossALine, bodyTf);
-                    AttachToBody(surfMapCrossBLine, bodyTf);
-
-                    Vector3d normal = (surfaceWorldPos - body.position).normalized;
-                    BuildTangentFrame(normal, out Vector3d east, out Vector3d north);
-
-                    // Visual ring in Map View uses a minimum readable angular radius so it stays visible from orbit.
-                    double visualRadiusM = Math.Max(activeSurfaceParam.RadiusMeters, body.Radius * 0.035);
-                    float camDist = Vector3.Distance(planetCam.transform.position, surfaceScaledPos);
-                    float width = ScanZoneMath.GetScaledLineWidth(body.Radius, Mathf.Clamp(camDist * 0.0045f, 0.025f, 2.0f));
-                    Color c = activeSurfaceParam.IsInsideZone
-                        ? new Color(0.20f, 1.00f, 0.42f, 0.95f)
-                        : new Color(1.00f, 0.72f, 0.20f, 0.90f * pulse);
-
-                    surfMapRingLine.positionCount = CircleSegments + 1;
-                    for (int i = 0; i <= CircleSegments; i++)
-                    {
-                        double a = (2.0 * Math.PI * i) / CircleSegments;
-                        Vector3d ptW = surfaceWorldPos + (east * Math.Cos(a) + north * Math.Sin(a)) * visualRadiusM;
-                        surfMapRingLine.SetPosition(i, bodyTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(ptW)));
-                    }
-                    ApplyLineStyle(surfMapRingLine, c, width);
-
-                    double crossArm = visualRadiusM * 1.45;
-                    surfMapCrossALine.positionCount = 2;
-                    surfMapCrossALine.SetPosition(0, bodyTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(surfaceWorldPos - east * crossArm)));
-                    surfMapCrossALine.SetPosition(1, bodyTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(surfaceWorldPos + east * crossArm)));
-                    ApplyLineStyle(surfMapCrossALine, c, width * 0.85f);
-
-                    surfMapCrossBLine.positionCount = 2;
-                    surfMapCrossBLine.SetPosition(0, bodyTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(surfaceWorldPos - north * crossArm)));
-                    surfMapCrossBLine.SetPosition(1, bodyTf.InverseTransformPoint(ScaledSpace.LocalToScaledSpace(surfaceWorldPos + north * crossArm)));
-                    ApplyLineStyle(surfMapCrossBLine, c, width * 0.85f);
-
-                    surfaceVisibleInMap = true;
-                }
             }
             else
             {
@@ -278,44 +271,115 @@ namespace MissionControllerEC
             if (MapView.MapIsEnabled)
             {
                 surfFlightRingLine.enabled = false;
+                if (resourceFlightRingLine != null) resourceFlightRingLine.enabled = false;
+                for (int i = 0; i < apiFlightRings.Count; i++)
+                {
+                    if (apiFlightRings[i] != null) apiFlightRings[i].enabled = false;
+                }
+                activeFlightApiBeacons.Clear();
                 return;
             }
 
             Vessel v = FlightGlobals.ActiveVessel;
             activeSurfaceParam = SurfaceSurveyZoneParameter.FindActiveForVessel(v);
-            if (activeSurfaceParam == null || activeSurfaceParam.TargetBody == null || v.mainBody != activeSurfaceParam.TargetBody)
+            if (activeSurfaceParam != null && activeSurfaceParam.TargetBody != null)
+            {
+                Color c = activeSurfaceParam.IsInsideZone
+                    ? new Color(0.20f, 1.00f, 0.42f, 0.95f)
+                    : new Color(1.00f, 0.72f, 0.20f, 0.90f);
+                SurfaceRingDrawHelper.UpdateFlightSurfaceBeacon(
+                    v,
+                    activeSurfaceParam.TargetBody,
+                    activeSurfaceParam.TargetLat,
+                    activeSurfaceParam.TargetLon,
+                    activeSurfaceParam.TargetAlt,
+                    activeSurfaceParam.RadiusMeters,
+                    c,
+                    surfFlightRingLine,
+                    FlightHudMaxRangeMeters,
+                    out surfaceWorldPos,
+                    out _,
+                    out _);
+            }
+            else if (surfFlightRingLine != null)
             {
                 surfFlightRingLine.enabled = false;
-                return;
             }
 
-            CelestialBody body = activeSurfaceParam.TargetBody;
-            surfaceWorldPos = body.GetWorldSurfacePosition(activeSurfaceParam.TargetLat, activeSurfaceParam.TargetLon, activeSurfaceParam.TargetAlt);
-            double dist = Vector3d.Distance(v.GetWorldPos3D(), surfaceWorldPos);
-            if (dist > FlightHudMaxRangeMeters)
+            // Active Resource Hotspot 3D terrain beacon
+            activeResourceTarget = MC3Api.GetActiveResourceTarget();
+            resourceFlightVisible = false;
+            if (activeResourceTarget != null && activeResourceTarget.IsValid)
             {
-                surfFlightRingLine.enabled = false;
-                return;
+                CelestialBody resBody = Tools.GetSafeBody(activeResourceTarget.BodyIndex);
+                Color gold = new Color(1.0f, 0.78f, 0.15f, 0.95f);
+                SurfaceRingDrawHelper.UpdateFlightSurfaceBeacon(
+                    v,
+                    resBody,
+                    activeResourceTarget.Latitude,
+                    activeResourceTarget.Longitude,
+                    activeResourceTarget.Altitude,
+                    activeResourceTarget.RadiusMeters,
+                    gold,
+                    resourceFlightRingLine,
+                    FlightHudMaxRangeMeters,
+                    out resourceFlightWorldPos,
+                    out resourceFlightDist,
+                    out resourceFlightVisible);
             }
-
-            Vector3d normal = (surfaceWorldPos - body.position).normalized;
-            BuildTangentFrame(normal, out Vector3d east, out Vector3d north);
-            double r = activeSurfaceParam.RadiusMeters;
-
-            surfFlightRingLine.positionCount = CircleSegments + 1;
-            for (int i = 0; i <= CircleSegments; i++)
+            else if (resourceFlightRingLine != null)
             {
-                double a = (2.0 * Math.PI * i) / CircleSegments;
-                Vector3d offset = (east * Math.Cos(a) + north * Math.Sin(a)) * r;
-                Vector3d pt = surfaceWorldPos + offset + normal * 2.5;
-                surfFlightRingLine.SetPosition(i, (Vector3)pt);
+                resourceFlightRingLine.enabled = false;
             }
 
-            Color c = activeSurfaceParam.IsInsideZone
-                ? new Color(0.20f, 1.00f, 0.42f, 0.95f)
-                : new Color(1.00f, 0.72f, 0.20f, 0.90f);
-            float width = ScanZoneMath.GetScaledLineWidth(body.Radius, Mathf.Clamp((float)(dist * 0.004), 0.75f, 8.0f));
-            ApplyLineStyle(surfFlightRingLine, c, width);
+            // External API surface coordinate beacons
+            activeFlightApiBeacons.Clear();
+            IReadOnlyList<MC3TargetMarker> markers = MC3Api.GetRegisteredTargetMarkers();
+            int ringIdx = 0;
+            for (int i = 0; i < markers.Count && ringIdx < apiFlightRings.Count; i++)
+            {
+                MC3TargetMarker m = markers[i];
+                if (m == null || !m.IsSurfaceCoordinate || !m.ShowInFlightHud)
+                    continue;
+
+                CelestialBody mBody = Tools.GetSafeBody(m.BodyIndex);
+                if (mBody == null || v == null || v.mainBody != mBody)
+                    continue;
+
+                Vector3d wPos;
+                double dist;
+                bool vis;
+                if (m.ShowSurfaceRing)
+                {
+                    SurfaceRingDrawHelper.UpdateFlightSurfaceBeacon(
+                        v, mBody, m.Latitude, m.Longitude, m.Altitude, m.SurfaceRadiusMeters,
+                        m.AccentColor, apiFlightRings[ringIdx++], FlightHudMaxRangeMeters,
+                        out wPos, out dist, out vis);
+                }
+                else
+                {
+                    wPos = mBody.GetWorldSurfacePosition(m.Latitude, m.Longitude, m.Altitude);
+                    dist = Vector3d.Distance(v.GetWorldPos3D(), wPos);
+                    vis = dist <= FlightHudMaxRangeMeters;
+                }
+
+                if (vis)
+                {
+                    activeFlightApiBeacons.Add(new FlightBeaconLabel
+                    {
+                        WorldPos = wPos,
+                        Color = m.AccentColor,
+                        Title = string.IsNullOrEmpty(m.DisplayName) ? "Target Site" : m.DisplayName,
+                        SubTitle = FormatDistance(dist)
+                    });
+                }
+            }
+
+            for (int i = ringIdx; i < apiFlightRings.Count; i++)
+            {
+                if (apiFlightRings[i] != null)
+                    apiFlightRings[i].enabled = false;
+            }
         }
 
         // =====================================================================
@@ -386,6 +450,24 @@ namespace MissionControllerEC
                             DrawScreenMarker(flightCam, (Vector3)surfaceWorldPos, c, title, sub, true);
                         }
                     }
+                }
+
+                if (resourceFlightVisible && activeResourceTarget != null)
+                {
+                    CelestialBody resBody = Tools.GetSafeBody(activeResourceTarget.BodyIndex);
+                    if (resBody != null && !ScanZoneMath.IsOccludedByBody(flightCam.transform.position, resourceFlightWorldPos, resBody.position, resBody.Radius))
+                    {
+                        Color gold = new Color(1.0f, 0.78f, 0.15f, 0.95f);
+                        string title = string.Format("{0} Spot ({1:F1}%)", activeResourceTarget.ResourceName, activeResourceTarget.AbundancePercent);
+                        DrawScreenMarker(flightCam, (Vector3)resourceFlightWorldPos, gold, title, FormatDistance(resourceFlightDist), true);
+                    }
+                }
+
+                for (int i = 0; i < activeFlightApiBeacons.Count; i++)
+                {
+                    FlightBeaconLabel b = activeFlightApiBeacons[i];
+                    if (v.mainBody != null && !ScanZoneMath.IsOccludedByBody(flightCam.transform.position, b.WorldPos, v.mainBody.position, v.mainBody.Radius))
+                        DrawScreenMarker(flightCam, (Vector3)b.WorldPos, b.Color, b.Title, b.SubTitle, true);
                 }
             }
         }
@@ -491,6 +573,11 @@ namespace MissionControllerEC
         {
             SetMapLinesVisible(visible);
             if (surfFlightRingLine != null) surfFlightRingLine.enabled = visible;
+            if (resourceFlightRingLine != null) resourceFlightRingLine.enabled = visible;
+            for (int i = 0; i < apiFlightRings.Count; i++)
+            {
+                if (apiFlightRings[i] != null) apiFlightRings[i].enabled = visible;
+            }
         }
 
         private static void DestroyLine(LineRenderer lr)

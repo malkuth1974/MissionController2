@@ -450,6 +450,7 @@ namespace MissionControllerEC
             if (ModularUseDocking) count++;
             if (ModularUseEvaAttach) count++;
             if (ModularUsePhase) count++;
+            count += MC3Api.CountEnabledModularModules(Tools.GetSafeBody(ModularMissionBodyIDX), ModularMode);
             return count;
         }
 
@@ -486,6 +487,8 @@ namespace MissionControllerEC
                 if (ModularScience == ModularScienceType.SurfaceSample && body.isHomeWorld)
                     return false;
                 if ((ModularMode == ModularMissionMode.Landing || ModularMode == ModularMissionMode.LandingAndReturn) && !body.hasSolidSurface)
+                    return false;
+                if (!string.IsNullOrEmpty(MC3Api.ValidateEnabledModularModules(body, ModularMode)))
                     return false;
                 return true;
             }
@@ -587,6 +590,7 @@ namespace MissionControllerEC
             ModularTightOrbit = false;
             ModularRushDeadline = false;
             ModularOverCapacityBonus = false;
+            MC3Api.ResetModularModules();
             CelestialBody body = Tools.GetSafeBody(ModularMissionBodyIDX);
             ModularMissionName = (body != null ? body.bodyName + " " : "") + "Modular Mission";
             ModularMissionDesc = "Complete the selected custom mission objectives at " + (body != null ? body.bodyName : "the target body") + ".";

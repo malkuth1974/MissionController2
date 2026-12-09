@@ -208,9 +208,13 @@ namespace MissionControllerEC
                 return cached;
 
             bool transparent = CurrentUiTheme == MceUiTheme.VanillaKspUi;
-            Texture2D src = string.Equals(id, "ContractFilters", StringComparison.OrdinalIgnoreCase)
-                ? BuildFiltersIcon(transparent)
-                : BuildGenericContractIcon(transparent);
+            Texture2D src;
+            if (string.Equals(id, "ContractFilters", StringComparison.OrdinalIgnoreCase))
+                src = BuildFiltersIcon(transparent);
+            else if (string.Equals(id, "Extensions", StringComparison.OrdinalIgnoreCase))
+                src = BuildExtensionsPlaceholderIcon(transparent);
+            else
+                src = BuildGenericContractIcon(transparent);
             Texture2D scaled = DownscaleTexture(src, 22, 22);
             UnityEngine.Object.Destroy(src);
             IconCache[key] = scaled;
@@ -629,6 +633,23 @@ namespace MissionControllerEC
             DrawRect(p, s, 16, 23, 8, 4, SlateAccent);
             DrawRect(p, s, 19, 28, 2, 7, EmeraldAccent);
             DrawRect(p, s, 17, 32, 6, 2, EmeraldAccent);
+            tex.SetPixels(p);
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildExtensionsPlaceholderIcon(bool transparent = false)
+        {
+            const int s = 40;
+            Color[] p;
+            Texture2D tex = CreateIconCanvas(out p, transparent);
+            Color mutedLight = new Color(0.58f, 0.62f, 0.68f, 0.80f);
+            Color mutedMid = new Color(0.42f, 0.46f, 0.52f, 0.75f);
+            DrawRect(p, s, 9, 22, 10, 9, mutedLight);
+            DrawRect(p, s, 21, 22, 10, 9, mutedMid);
+            DrawRect(p, s, 15, 10, 10, 9, mutedMid);
+            DrawRect(p, s, 19, 25, 2, 3, mutedLight);
+            DrawRect(p, s, 19, 19, 2, 3, mutedLight);
             tex.SetPixels(p);
             tex.Apply();
             return tex;

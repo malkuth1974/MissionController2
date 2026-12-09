@@ -29,7 +29,7 @@ namespace MissionControllerEC.PopUpGUI
         // Manual landing inputs
         private string latStr = "0";
         private string lonStr = "0";
-        private string clearStr = "5";
+        private string clearStr = "0.25";
 
         private GUIStyle titleStyle, statusStyle, headStyle;
         private Texture2D bgTex;
@@ -140,9 +140,9 @@ namespace MissionControllerEC.PopUpGUI
                         CelestialBody wb = FlightGlobals.Bodies.Find(b => b.bodyName == wp.celestialName);
                         GUILayout.Label(string.Format("Waypoint '{0}' on {1}: {2:0.000}, {3:0.000}", wp.name, wp.celestialName, wp.latitude, wp.longitude));
                         GUILayout.BeginHorizontal();
-                        if (GUILayout.Button("Land Near (500 m)")) LandAt(wb, wp.latitude, wp.longitude, 500.0, 5.0);
-                        if (GUILayout.Button("Land Near (50 m)")) LandAt(wb, wp.latitude, wp.longitude, 50.0, 5.0);
-                        if (GUILayout.Button("Land On It")) LandAt(wb, wp.latitude, wp.longitude, 0.0, 5.0);
+                        if (GUILayout.Button("Land Near (500 m)")) LandAt(wb, wp.latitude, wp.longitude, 500.0, 0.25);
+                        if (GUILayout.Button("Land Near (50 m)")) LandAt(wb, wp.latitude, wp.longitude, 50.0, 0.25);
+                        if (GUILayout.Button("Land On It")) LandAt(wb, wp.latitude, wp.longitude, 0.0, 0.25);
                         GUILayout.EndHorizontal();
                     }
                     GUILayout.EndVertical();
@@ -249,31 +249,12 @@ namespace MissionControllerEC.PopUpGUI
             catch (Exception ex) { status = "Orbit jump failed: " + ex.Message; Debug.Log("[MC3 Dev] orbit jump failed: " + ex); }
         }
 
-        /// <summary>Teleports the active vessel to a spot on the surface. distanceM &gt; 0 offsets that many meters south of the target.</summary>
+        /// <summary>Teleports the active vessel gently to a spot on the surface. distanceM &gt; 0 offsets that many meters south of the target.</summary>
         private void LandAt(CelestialBody body, double lat, double lon, double distanceM, double clearance)
         {
             Vessel v = FlightGlobals.ActiveVessel;
             if (v == null || body == null) return;
-            if (v.mainBody != body)
-            {
-                status = "Vessel is not at " + body.bodyName + ". Use Jump to Orbit for that body first.";
-                return;
-            }
-            try
-            {
-                double dLat = distanceM / (body.Radius * Math.PI / 180.0);
-                lat = Math.Max(-85, lat - dLat);
-                double terrain = body.TerrainAltitude(lat, lon, true);
-                if (body.ocean && terrain < 0) terrain = 0;
-                Vector3d pos = body.GetWorldSurfacePosition(lat, lon, terrain + clearance);
-                v.SetPosition(pos, true);
-                v.SetWorldVelocity(body.getRFrmVel(pos));
-                v.angularVelocity = Vector3.zero;
-                v.angularMomentum = Vector3.zero;
-                v.SetRotation(Quaternion.FromToRotation(Vector3.up, body.GetSurfaceNVector(lat, lon)));
-                status = string.Format("Placed at {0:0.000}, {1:0.000} on {2} ({3:0} m offset).", lat, lon, body.bodyName, distanceM);
-            }
-            catch (Exception ex) { status = "Land failed: " + ex.Message; Debug.Log("[MC3 Dev] land failed: " + ex); }
+            MC3DevFlightHelpers.EaseVesselToSurface(v, body, lat, lon, distanceM, clearance, out status);
         }
 
         // ---------------- Contract inspection ----------------

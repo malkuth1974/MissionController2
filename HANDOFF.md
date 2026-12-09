@@ -1,7 +1,8 @@
 # Mission Controller 3 (MC3) — Session Handoff
 
-**Last Updated:** Dec 6, 2026  
-**Target Version:** `3.4.0.8RC4` (ready for release)
+**Last Updated:** Dec 8, 2026  
+**Active Branch:** `v3.4.5-resource-api` (branched cleanly from `master` @ `ababa1b`)  
+**Target Version:** `3.4.5` (in progress — Resource Hotspot Targeting & full `MC3Api v3.4.5` SDK complete)
 
 ## Current Version & Release Status
 - `v3.4.0.8RC2` is live on GitHub and CKAN (PR #11973).
@@ -98,7 +99,34 @@
     - Updated `CreateStockContractDeadlineAlarm` (`KACHelper.cs`), `TimedParameters.cs` (`TimeCountdown`, `TimeCountdownLanding`, `TimeCountdownDocking`), and `PartParameters.cs` (`OrbialResearchPartCheck`, `LanderResearchPartCheck`).
     - Added `tests/SelfCheck/StockAlarmTitleTests.cs` (wired into `Program.cs`); built `MissionControllerEC.sln` (Debug, 0 errors) and `SelfCheck.csproj` (0 errors), deployed DLL, and ran `SelfCheck.exe` (12/12 passed).
 
+18. **Dev-Only Flight Quick-Test Helpers (`MC3DevFlightHelpers.cs`, `MC3DevTestWindow.cs`, `MissionControllerEC.csproj`):**
+    - Added `#if MC3_DEV` modular `MC3DevFlightHelpers.cs` (omitted from Release builds) wired into `MC3DevTestWindow.cs`:
+      - **Spawn Test Station (100 km LKO, 2 Crew):** Spawns a `VesselType.Station` in 100 km equatorial Kerbin orbit (`Large_Crewed_Lab` or `mk1-3pod` with 2 `Assigned` crew, `probeStackLarge` control, `rtg` power, `dockingPort2`, and `dockingPort3`).
+      - **Fast-Forward Active Timers (-10m / -1d):** Advances running MC3 contract timers (`TimeCountdownOrbits`, `TimeCountdownLanding`, `TimeCountdownDocking`, `OrbialResearchPartCheck`, `LanderResearchPartCheck`, `PhaseAngleParameter`) without high timewarp.
+    - Built `MissionControllerEC.sln` (Debug & Release, 0 errors) and deployed Debug DLL to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+
+19. **`v3.4.5` Map-View Resource Hotspot Targeting & Thin Extension API (`MC3Api`):**
+    - **Resource Discovery & Map Bridge (`API/MC3ResourceCatalog.cs`, `API/MC3ResourceMapBridge.cs`):** Unified cargo/mineable resource discovery via `PartResourceLibrary` + `ResourceMap` (stock `Ore` + modded CRP/Snacks/USI/TAC-LS, filtering out `ElectricCharge`, `IntakeAir`, `SolidFuel`, `Ablator`, etc.) plus M700 scan checks, `OverlayGenerator` inspection, `AbundanceRequest` percentage lookup, and analytic ScaledSpace ray-sphere click conversion.
+    - **Map-View & Tracking Station Resource Hotspot (`ResourceHotspotMapController.cs`, `SurfaceRingDrawHelper.cs`, `ScanZoneMapRenderer.cs`):** Compact `ClickThruBlocker` toggle bar (`Mark Resource Spot` / `Clear Resource Spot`) when viewing a scanned body's M700 overlay, one-shot non-drag surface click placement, amber/gold Map-View ring + `[MCE <Resource> Target: <X.X>%]` label with all-body occlusion, `< 100 km` Flight 3D terrain beacon + HUD pointer, and persistent `MCE_RESOURCE_TARGET` save/load in `MissionControllerData`.
+    - **Public Extension Hooks (`API/MC3Api.cs`, `API/MC3ApiModels.cs`, `API/MC3TelemetryTracker.cs`):** Zero-overhead hooks for external addons (`MC3-MiningLogistics` in `v3.4.6`) covering `RegisterExtension`, `RegisterMenuButton` (Space Center masthead in `ContractBuilderWindow.cs`), `GetActiveResourceTarget`/`SetResourceTarget`/`ClearResourceTarget`/`OnResourceTargetChanged`, `RegisterModularModule` (integrated into `CC-CustomModularMission.cs`, `CustomContractRegistry.cs`, and `SaveInfo.cs`), `RegisterTargetMarker` (integrated into `MCETargetMarkerRenderer.cs` + `ResourceHotspotMapController.cs` + `ScanZoneMapRenderer.cs`), `OnContractCompletedTelemetry` (craft snapshot, trip duration, resources burned), and `RequestRepairContract` (on-demand `MCE_Repair_Goal` / `MCE_Repair_Station` via `RepairContracts.cs`), plus `#if MC3_DEV` diagnostics in `MC3DevTestWindow.cs`.
+    - **Verification:** Added `tests/SelfCheck/ResourceApiTests.cs` (`16/16` passing), verified `MissionControllerEC.sln` Release & Debug builds (`0 errors`), and deployed Debug DLL to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+
+20. **`v3.4.5` Extensible Finance Ledger, StageRecovery Refund Hook, UI/Dev Polish & Modder SDK (`MC3Api v3.4.5`):**
+    - **Extensible Finance Ledger (`API/MC3LedgerService.cs`, `API/MC3Api.cs`, `API/MC3ApiModels.cs`, `MissionControllerEC.cs`, `StageRecoveryEngine.cs`, `RecoveryHistoryUI.cs`):**
+      - Bumped `MC3Api.ApiVersion` to `"3.4.5"` and added `RecordLedgerEntry`, `RegisterLedgerTab`, `UnregisterLedgerTab`, `GetRegisteredLedgerTabs`, and `GetLedgerEntries(modIdOrCategory)` returning read-only `MC3LedgerEntry` snapshots.
+      - Persisted external entries under `MCE_LEDGER_ENTRIES` (`MissionControllerData.OnSave`/`OnLoad`, capped at 300 entries, revert-safe) with backward-compatible `ModId = "MC3"` / `Category = "StageRecovery"` defaults for legacy `MCE_RECOVERY_HISTORY` entries.
+      - Added dynamic P&L filter tabs and Income/Expenses/Net P&L strip to `RecoveryHistoryUI` (rendered only when external tabs or entries exist).
+    - **StageRecovery & Stock Recovery Hook (`API/MC3Api.cs`, `API/MC3LedgerService.cs`, `StageRecoveryEngine.cs`, `MissionControllerEC.cs`):**
+      - Added `event Action<StageRecoveryRefundInfo> MC3Api.OnStageRecovered` (per-subscriber exception isolation) and `MC3Api.GetRecoveredFundsSince(double startUT)`, fired on positive Career refunds from both `StageRecoveryEngine` and stock `GameEvents.onVesselRecoveryProcessingComplete` (Flight, Space Center, and Tracking Station), persisted under `MCE_RECOVERY_REFUNDS` with legacy StageRecovery history backfill.
+    - **UI & `#if MC3_DEV` Polish (`ContractBuilderWindow.cs`, `ContractBuilderVisuals.cs`, `MC3DevFlightHelpers.cs`, `DevTestWindow.cs`, `MC3DevTestWindow.cs`):**
+      - Added greyed-out `"Add-Ons"` masthead placeholder button + footer hover tooltip rendering when no external menu buttons are registered.
+      - Added `MC3DevFlightHelpers.EaseVesselToSurface` using `pqsController.GetSurfaceHeight`, collider bottom-bounds offset, zeroed rotating-frame velocities, and a short bounce-damping settle guard (wired into `DevTestWindow.LandAt` and `MC3DevTestWindow`).
+    - **Modder SDK Docs & Tests (`MC3_API.md`, `tests/SelfCheck/LedgerAndRecoveryApiTests.cs`, `tests/SelfCheck/UiStressTests.cs`):**
+      - Added complete `/// <summary>` XML documentation across `MC3Api` and `MC3ApiModels`, created `MC3_API.md` at repo root, and added Ledger/Recovery + UI Stress checks (`22/22` passing in `SelfCheck`).
+      - Added UI overflow protection (`RecoveryHistoryUI.cs`, `ContractBuilderWindow.cs`, `StageRecoveryEditorWindow.cs`, `MC3Api.cs`, `MC3LedgerService.cs`): flow-wrapping pill/button rows against `availableWidth` with a 3-row scroll cap, responsive `DrawCustomLedgerList` columns (`ExpandWidth` description + compact mode `< 700f` hiding `ModId`), and one-time `Debug.LogWarning` when >20 external tabs or menu buttons register.
+      - Built `MissionControllerEC.sln` in Release & Debug (`0 errors`) and deployed Debug DLL to `GameData\Missioncontroller\Plugins\MissionControllerEC.dll`.
+
 ## Next Steps / Backlog
-- In-game playtest of One-Way Delivery and Crew Rotation (including returning outgoing crew in a previously docked return pod).
-- Commit, tag, and push `v3.4.0.8RC4` (with `MissionControllerEC\bin\release\Missioncontroller-3.4.0.8RC4.zip` ready for GitHub Releases).
-- **Future idea queued:** Station Repair tiers (`RepairPanel`).
+- Live in-game playtest: Minmus Klaw + `RepairMiniGameWindow` + `evaRepairKit` + One-Way Delivery / Crew Rotation + Map-View Resource Hotspot ring (`Mark Resource Spot` / `Clear Resource Spot` in Map View & Tracking Station, plus Flight 3D beacon).
+- Update `MissionController3.version`, `WhatsNewWindow.cs`, `ChangeLog.txt`, and `README.md` to `v3.4.5`, then run `buildRelease.bat` for final `v3.4.5` packaging.
+- **Future (`v3.4.6`):** Build standalone `MC3-MiningLogistics` in its own repository against `MC3Api`.
