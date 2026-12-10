@@ -508,4 +508,32 @@ namespace MissionControllerEC
             };
         }
     }
+
+    /// <summary>
+    /// Read-only pre-flight or in-flight stage-recovery estimate for a <see cref="Vessel"/>,
+    /// computed directly by Core MC3's <c>StageRecoveryEngine</c>.
+    /// </summary>
+    public sealed class MC3VesselRecoveryEstimate
+    {
+        /// <summary>True when MC3's StageRecovery feature is enabled in Career/Game settings.</summary>
+        public bool IsStageRecoveryEnabled { get; internal set; }
+
+        /// <summary>Total number of physical stage units evaluated on the vessel.</summary>
+        public int TotalStageCount { get; internal set; }
+
+        /// <summary>Number of physical stage units predicted to be recoverable.</summary>
+        public int RecoverableStageCount { get; internal set; }
+
+        /// <summary>True when at least one stage on the vessel is predicted to be recoverable.</summary>
+        public bool HasAnyRecoverableStage => RecoverableStageCount > 0;
+
+        /// <summary>Total dry hardware cost (in funds) across all non-clamp parts on the vessel.</summary>
+        public double TotalDryHardwareCost { get; internal set; }
+
+        /// <summary>Sum of predicted net recovery refunds (in funds) across all recoverable stages.</summary>
+        public double EstimatedRecoveredFunds { get; internal set; }
+
+        /// <summary>Percentage of <see cref="TotalDryHardwareCost"/> expected to be recovered (<c>0..100</c>).</summary>
+        public double EstimatedRecoveryPercent { get; internal set; }
+    }
 }

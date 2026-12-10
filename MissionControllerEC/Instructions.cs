@@ -60,7 +60,7 @@ namespace MissionControllerEC
         public void MceDestroyButtons()
         {
             DestroyToolbarButton(ref toolbarControl_MCEButton);
-            DestroyToolbarButton(ref toolbarControl_MCERevert);
+            DestroyToolbarButton(ref toolbarControl_MCEFlight);
             DestroyToolbarButton(ref toolbarControl_MCEEditor);
 #if MC3_DEV
             DestroyToolbarButton(ref toolbarControl_MCEDev);
@@ -101,10 +101,8 @@ namespace MissionControllerEC
                 if (HighLogic.LoadedScene != GameScenes.SPACECENTER)
                     DestroyToolbarButton(ref toolbarControl_MCEButton);
 
-                bool allowRevertButton = HighLogic.LoadedScene == GameScenes.FLIGHT &&
-                    HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCERevertAllow;
-                if (!allowRevertButton)
-                    DestroyToolbarButton(ref toolbarControl_MCERevert);
+                if (HighLogic.LoadedScene != GameScenes.FLIGHT)
+                    DestroyToolbarButton(ref toolbarControl_MCEFlight);
 
                 if (HighLogic.LoadedScene != GameScenes.EDITOR)
                     DestroyToolbarButton(ref toolbarControl_MCEEditor);
@@ -122,16 +120,16 @@ namespace MissionControllerEC
                         MODNAME);
                 }
 
-                if (allowRevertButton && toolbarControl_MCERevert == null)
+                if (HighLogic.LoadedScene == GameScenes.FLIGHT && toolbarControl_MCEFlight == null)
                 {
-                    toolbarControl_MCERevert = gameObject.AddComponent<ToolbarControl>();
-                    toolbarControl_MCERevert.AddToAllToolbars(this.RevertPress,
-                        this.CloseRevertWindow,
+                    toolbarControl_MCEFlight = gameObject.AddComponent<ToolbarControl>();
+                    toolbarControl_MCEFlight.AddToAllToolbars(MCEFlightOn,
+                        MCEFlightOff,
                         ApplicationLauncher.AppScenes.FLIGHT,
                         MODID,
                          "MCEFlight_Button",
-                         Path.Combine("Missioncontroller/PluginData/MCERevert"),
-                         Path.Combine("Missioncontroller/PluginData/MCERevert-24"),
+                         "Missioncontroller/PluginData/MCEStockToolbar",
+                         "Missioncontroller/PluginData/MCEStockToolbar-24",
                         MODNAME);
                 }
 
@@ -165,14 +163,16 @@ namespace MissionControllerEC
             ContractBuilderWindow.Close();
         }
 
-        internal void RevertPress()
+        private void MCEFlightOn()
         {
-            RevertWindow.Open(toolbarControl_MCERevert);
+            SaveInfo.GUIEnabled = true;
+            ContractBuilderWindow.Open(toolbarControl_MCEFlight);
         }
 
-        internal void CloseRevertWindow()
+        private void MCEFlightOff()
         {
-            RevertWindow.Close();
+            SaveInfo.GUIEnabled = false;
+            ContractBuilderWindow.Close();
         }
 
         internal void OpenStageRecoveryEditor()

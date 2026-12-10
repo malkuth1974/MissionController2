@@ -240,10 +240,19 @@ MC3Api.OnStageRecovered += info =>
 
 // Query cumulative Career funds credited by both StageRecovery and stock recovery since a start UT:
 double totalRecoveredSinceContractStart = MC3Api.GetRecoveredFundsSince(contractAcceptedUT);
+
+// Pre-flight / launch stage-recovery estimate for an entire Vessel (reuses StageRecoveryEngine math):
+MC3VesselRecoveryEstimate estimate = MC3Api.EvaluateVesselRecovery(FlightGlobals.ActiveVessel);
+if (estimate.IsStageRecoveryEnabled && estimate.HasAnyRecoverableStage)
+{
+    Debug.Log($"[MyMod] {estimate.RecoverableStageCount}/{estimate.TotalStageCount} stages recoverable: " +
+              $"+${estimate.EstimatedRecoveredFunds:N0} ({estimate.EstimatedRecoveryPercent:F1}% of ${estimate.TotalDryHardwareCost:N0} dry)");
+}
 ```
 
 - `OnStageRecovered` fires whenever **MC3 StageRecovery** OR **stock KSP vessel recovery** (`GameEvents.onVesselRecoveryProcessingComplete`, including Flight, Space Center, and Tracking Station recoveries) credits positive funds in Career mode.
 - `GetRecoveredFundsSince(startUT)` sums recorded Career refunds at or after `startUT` and is persisted in `MissionControllerData` so reverts stay consistent.
+- `EvaluateVesselRecovery(Vessel)` returns a read-only `MC3VesselRecoveryEstimate` (`IsStageRecoveryEnabled`, `TotalStageCount`, `RecoverableStageCount`, `HasAnyRecoverableStage`, `TotalDryHardwareCost`, `EstimatedRecoveredFunds`, `EstimatedRecoveryPercent`) using MC3's exact stage-partitioning, parachute, landing-leg (including modded `LTR-2` / `KSPWheelBase`), and powered-landing math (dry burnout for chute stages, 15% landing reserve for powered-capable stages).
 
 ---
 

@@ -127,7 +127,7 @@ namespace MissionControllerEC.PopUpGUI
 
             // Bug fix — Lesson learned: Unity resets GUI.skin every OnGUI pass, so assign the
             // active theme skin each frame instead of only inside InitStyles().
-            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
+            GUI.skin = HighLogic.Skin;
             InitStyles();
 
             if (!centeredOnce)
@@ -257,7 +257,7 @@ namespace MissionControllerEC.PopUpGUI
 
             stylesInitialized = true;
             lastStyleTheme = theme;
-            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
+            GUI.skin = HighLogic.Skin;
 
             windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
             boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));

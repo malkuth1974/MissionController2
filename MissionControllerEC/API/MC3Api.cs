@@ -534,6 +534,17 @@ namespace MissionControllerEC
             return MC3LedgerService.GetRecoveredFundsSince(startUT);
         }
 
+        /// <summary>
+        /// Evaluates a live or unloaded <see cref="Vessel"/> using Core MC3's <c>StageRecoveryEngine</c>
+        /// stage-partitioning, parachute, landing-leg (including modded legs), and powered-landing math.
+        /// </summary>
+        /// <param name="vessel">Target vessel to evaluate; <c>null</c> returns a safe zeroed estimate.</param>
+        /// <returns>Read-only <see cref="MC3VesselRecoveryEstimate"/> summary for the vessel.</returns>
+        public static MC3VesselRecoveryEstimate EvaluateVesselRecovery(Vessel vessel)
+        {
+            return StageRecoveryEngine.EvaluateVesselRecovery(vessel);
+        }
+
         internal static void NotifyStageRecovered(StageRecoveryRefundInfo info)
         {
             if (info == null || info.RecoveredFunds <= 0.0)

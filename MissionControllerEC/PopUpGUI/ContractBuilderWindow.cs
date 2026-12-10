@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ClickThroughFix;
@@ -16,7 +16,7 @@ namespace MissionControllerEC
     /// featuring visual mission selector tiles, dynamic planet &amp; orbit previews, one-click presets,
     /// live vessel telemetry, and multi-agency Sponsor Bids.
     /// </summary>
-    internal class ContractBuilderWindow : MonoBehaviour
+    internal partial class ContractBuilderWindow : MonoBehaviour
     {
         private enum FilterGroupScope
         {
@@ -48,35 +48,34 @@ namespace MissionControllerEC
             public double Eccentricity;
         }
 
-        private const float WindowWidth = 840f;
-        private const float WindowHeight = 760f;
-        private const float BodyHeight = 598f;
-        private const float SidebarScrollHeight = 556f;
-        private const float SidebarWidth = 222f;
+        private const float WindowWidth = 940f;
+        private const float WindowHeight = 800f;
         private const int WindowId = 48291736;
         private const int MaxTourists = 6;
         private const double SecondsPerKerbinDay = 21600.0;
         private const double SecondsPerKerbinMonth = 648000.0;
 
+        private static float EffectiveWindowWidth => Math.Min(WindowWidth, Math.Max(760f, Screen.width - 40f));
+        private static float EffectiveWindowHeight => Math.Min(WindowHeight, Math.Max(620f, Screen.height - 40f));
+        private static float EffectiveLedgerWidth => Math.Min(1040f, Math.Max(780f, Screen.width - 40f));
+        private static float EffectiveLedgerHeight => Math.Min(680f, Math.Max(520f, Screen.height - 40f));
+
         private static ContractBuilderWindow instance;
-        private static Texture2D windowBgTex;
-        private static Texture2D boxBgTex;
-        private static Texture2D selectedBoxTex;
-        private static Texture2D headerBgTex;
         private static Rect windowRect = new Rect(
             Math.Max(20f, (Screen.width - WindowWidth) * 0.5f),
             Math.Max(20f, (Screen.height - WindowHeight) * 0.5f),
             WindowWidth,
             WindowHeight);
         private static Rect ledgerRect = new Rect(
-            Math.Max(20f, (Screen.width - 980f) * 0.5f),
-            Math.Max(20f, (Screen.height - 640f) * 0.5f),
-            980f,
-            640f);
+            Math.Max(20f, (Screen.width - 1040f) * 0.5f),
+            Math.Max(20f, (Screen.height - 680f) * 0.5f),
+            1040f,
+            680f);
         private static int activeTabIndex;
         private static int lastContractTabIndex;
         private static bool showLedgerWindow;
         private static bool showUiStyleWindow;
+        private bool showFlightFilters;
 
         private ToolbarControl toolbarButton;
         private readonly RecoveryHistoryUI historyUI = new RecoveryHistoryUI();
@@ -98,25 +97,48 @@ namespace MissionControllerEC
         private int modularPhaseAnchorIdx;
         private int comSatPhaseAnchorIdx;
         private bool showModularGuide;
+        private bool showPinnedSummaryDetails;
         private string modularPresetStatus = string.Empty;
         private string filterSearchText = string.Empty;
         private string filterStatusMessage = string.Empty;
         private string bidStatusMessage = string.Empty;
         private FilterGroupScope filterScope = FilterGroupScope.All;
-        private Vector2 sidebarScrollPos;
         private Vector2 bodyScrollPos;
         private Vector2 addonBtnScrollPos;
+        private float windowOpenedAt;
 
         private bool stylesInitialized;
         private MceUiTheme lastStyleTheme;
+        private ContractBuilderIconSet dossierIcons;
+        private readonly List<Texture2D> ownedStyleTextures = new List<Texture2D>();
+        private Texture2D windowBgTex;
+        private Texture2D boxBgTex;
+        private Texture2D selectedBoxTex;
+        private Texture2D headerBgTex;
+        private Texture2D subtleCardTex;
+        private Texture2D btnNormalTex;
+        private Texture2D btnHoverTex;
+        private Texture2D btnActiveTex;
+        private Texture2D ctaNormalTex;
+        private Texture2D ctaHoverTex;
+        private Texture2D closeNormalTex;
+        private Texture2D closeHoverTex;
+        private Texture2D fieldBgTex;
+        private Texture2D pillReadyTex;
+        private Texture2D pillActiveTex;
+        private Texture2D pillWarnTex;
         private GUIStyle windowStyle;
+        private GUIStyle windowTitleBarStyle;
         private GUIStyle boxStyle;
         private GUIStyle selectedBoxStyle;
+        private GUIStyle subtleCardStyle;
         private GUIStyle headerBoxStyle;
         private GUIStyle mastheadTitleStyle;
         private GUIStyle breadcrumbStyle;
         private GUIStyle sectionTitleStyle;
+        private GUIStyle goldHeaderStyle;
         private GUIStyle cardTitleStyle;
+        private GUIStyle cardGreenTitleStyle;
         private GUIStyle smallMutedStyle;
         private GUIStyle mutedLabelStyle;
         private GUIStyle valueLabelStyle;
@@ -124,8 +146,23 @@ namespace MissionControllerEC
         private GUIStyle statusActiveStyle;
         private GUIStyle statusDraftStyle;
         private GUIStyle warningStyle;
+        private GUIStyle buttonStyle;
+        private GUIStyle templateTabBtnStyle;
+        private GUIStyle mastheadBtnStyle;
         private GUIStyle activeToggleBtnStyle;
+        private GUIStyle activeTabBtnStyle;
+        private GUIStyle primaryActionBtnStyle;
+        private GUIStyle closeXBtnStyle;
         private GUIStyle disabledMastheadBtnStyle;
+        private GUIStyle textFieldStyle;
+        private GUIStyle textAreaStyle;
+        private GUIStyle statusPillReadyStyle;
+        private GUIStyle statusPillActiveStyle;
+        private GUIStyle statusPillWarnStyle;
+
+        private GUIStyle BtnStyle => buttonStyle ?? GUI.skin.button;
+        private GUIStyle FieldStyle => textFieldStyle ?? GUI.skin.textField;
+        private GUIStyle AreaStyle => textAreaStyle ?? GUI.skin.textArea;
 
         internal static bool IsOpen => instance != null;
         internal static bool HasTrackedVessels => instance != null && instance.vessels.Count > 0;
@@ -133,8 +170,15 @@ namespace MissionControllerEC
 
         internal static void Open(ToolbarControl toolbarBtn)
         {
-            if (HighLogic.LoadedScene != GameScenes.SPACECENTER)
+            if (HighLogic.LoadedScene != GameScenes.SPACECENTER && HighLogic.LoadedScene != GameScenes.FLIGHT)
                 return;
+
+            float w = EffectiveWindowWidth;
+            float h = EffectiveWindowHeight;
+            windowRect.width = w;
+            windowRect.height = h;
+            windowRect.x = Mathf.Clamp(windowRect.x, 10f, Math.Max(10f, Screen.width - w - 10f));
+            windowRect.y = Mathf.Clamp(windowRect.y, 10f, Math.Max(10f, Screen.height - h - 10f));
 
             if (instance != null)
             {
@@ -146,6 +190,7 @@ namespace MissionControllerEC
             GameObject host = new GameObject("MCE_ContractBuilderWindow");
             instance = host.AddComponent<ContractBuilderWindow>();
             instance.toolbarButton = toolbarBtn;
+            instance.showFlightFilters = false;
             instance.InitializeData();
         }
 
@@ -153,6 +198,8 @@ namespace MissionControllerEC
         {
             BodySelection.CloseIfOpen();
             ContractBidWindow.Close();
+            showLedgerWindow = false;
+            showUiStyleWindow = false;
 
             if (instance == null)
                 return;
@@ -168,6 +215,7 @@ namespace MissionControllerEC
 
         private void Awake()
         {
+            windowOpenedAt = Time.unscaledTime;
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
         }
 
@@ -175,6 +223,7 @@ namespace MissionControllerEC
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
             historyUI.DestroyTextures();
+            DisposeStyleResources();
             if (instance == this)
                 instance = null;
         }
@@ -391,23 +440,41 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            // Rebuild GUIStyles whenever the user switches UI themes so changes apply live without reopening the window.
+            // Rebuild GUIStyles and procedural icon set whenever the active UI theme changes.
             MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
             if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
+            DisposeStyleResources();
+
             stylesInitialized = true;
             lastStyleTheme = theme;
-            // null = default Unity IMGUI skin (2014 retro look); HighLogic.Skin = KSP's native skin (used as base for AI & Vanilla KSP).
-            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
+            bool isAi = theme != MceUiTheme.VanillaKspUi;
+            GUI.skin = HighLogic.Skin;
 
-            windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
-            boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
-            selectedBoxTex = MakeTex(selectedBoxTex, new Color(0.14f, 0.22f, 0.31f, 0.96f));
-            headerBgTex = MakeTex(headerBgTex, new Color(0.08f, 0.13f, 0.19f, 0.96f));
+            dossierIcons = ContractBuilderIconSet.Create(theme);
+
+            windowBgTex = MakeWindowFrameTex(48);
+            headerBgTex = MakeBorderedTex(12, new Color(0.12f, 0.14f, 0.17f, 0.98f), new Color(0.24f, 0.28f, 0.34f, 1f));
+            boxBgTex = MakeBorderedTex(12, new Color(0.16f, 0.18f, 0.22f, 0.97f), new Color(0.26f, 0.30f, 0.37f, 1f));
+            subtleCardTex = MakeBorderedTex(12, new Color(0.17f, 0.20f, 0.24f, 0.96f), new Color(0.26f, 0.31f, 0.38f, 1f));
+            selectedBoxTex = MakeBorderedTex(12, new Color(0.15f, 0.23f, 0.31f, 0.98f), new Color(0.32f, 0.58f, 0.80f, 1f));
+
+            btnNormalTex = MakeBorderedTex(12, new Color(0.24f, 0.28f, 0.34f, 1f), new Color(0.35f, 0.40f, 0.48f, 1f), new Color(0.40f, 0.45f, 0.54f, 1f));
+            btnHoverTex = MakeBorderedTex(12, new Color(0.31f, 0.36f, 0.44f, 1f), new Color(0.46f, 0.54f, 0.66f, 1f), new Color(0.52f, 0.60f, 0.72f, 1f));
+            btnActiveTex = MakeBorderedTex(12, new Color(0.16f, 0.36f, 0.52f, 1f), new Color(0.34f, 0.68f, 0.94f, 1f), new Color(0.42f, 0.76f, 0.98f, 1f));
+            ctaNormalTex = MakeBorderedTex(12, new Color(0.16f, 0.45f, 0.27f, 1f), new Color(0.30f, 0.72f, 0.44f, 1f), new Color(0.38f, 0.82f, 0.52f, 1f));
+            ctaHoverTex = MakeBorderedTex(12, new Color(0.21f, 0.55f, 0.33f, 1f), new Color(0.40f, 0.86f, 0.56f, 1f));
+            closeNormalTex = MakeBorderedTex(12, new Color(0.52f, 0.16f, 0.16f, 1f), new Color(0.68f, 0.25f, 0.25f, 1f));
+            closeHoverTex = MakeBorderedTex(12, new Color(0.68f, 0.22f, 0.22f, 1f), new Color(0.86f, 0.35f, 0.35f, 1f));
+            fieldBgTex = MakeBorderedTex(12, new Color(0.09f, 0.11f, 0.14f, 1f), new Color(0.26f, 0.31f, 0.39f, 1f));
+
+            pillReadyTex = MakeBorderedTex(12, new Color(0.14f, 0.42f, 0.24f, 0.96f), new Color(0.32f, 0.74f, 0.45f, 1f));
+            pillActiveTex = MakeBorderedTex(12, new Color(0.14f, 0.33f, 0.50f, 0.96f), new Color(0.32f, 0.70f, 0.94f, 1f));
+            pillWarnTex = MakeBorderedTex(12, new Color(0.48f, 0.32f, 0.10f, 0.96f), new Color(0.84f, 0.58f, 0.20f, 1f));
 
             windowStyle = new GUIStyle(GUI.skin.window);
-            if (theme == MceUiTheme.AiCodedUi)
+            if (isAi)
             {
                 windowStyle.normal.background = windowBgTex;
                 windowStyle.onNormal.background = windowBgTex;
@@ -415,24 +482,136 @@ namespace MissionControllerEC
                 windowStyle.onFocused.background = windowBgTex;
                 windowStyle.active.background = windowBgTex;
                 windowStyle.onActive.background = windowBgTex;
+                windowStyle.border = new RectOffset(2, 2, 30, 2);
+                windowStyle.padding = new RectOffset(10, 10, 32, 8);
             }
 
+            windowTitleBarStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                normal = { textColor = new Color(0.95f, 0.78f, 0.34f) }
+            };
+
             boxStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
+            if (isAi)
+            {
                 boxStyle.normal.background = boxBgTex;
-            boxStyle.padding = new RectOffset(10, 10, 8, 8);
+                boxStyle.border = new RectOffset(2, 2, 2, 2);
+            }
+            boxStyle.padding = new RectOffset(8, 8, 6, 6);
 
             selectedBoxStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
+            if (isAi)
+            {
                 selectedBoxStyle.normal.background = selectedBoxTex;
-            else if (theme == MceUiTheme.VanillaKspUi)
+                selectedBoxStyle.border = new RectOffset(2, 2, 2, 2);
+            }
+            else
+            {
                 selectedBoxStyle.normal.background = HighLogic.Skin.button.onNormal.background;
-            selectedBoxStyle.padding = new RectOffset(10, 10, 8, 8);
+            }
+            selectedBoxStyle.padding = new RectOffset(9, 9, 6, 6);
+
+            subtleCardStyle = new GUIStyle(GUI.skin.box);
+            if (isAi)
+            {
+                subtleCardStyle.normal.background = subtleCardTex;
+                subtleCardStyle.border = new RectOffset(2, 2, 2, 2);
+            }
+            subtleCardStyle.padding = new RectOffset(9, 9, 6, 6);
 
             headerBoxStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
+            if (isAi)
+            {
                 headerBoxStyle.normal.background = headerBgTex;
-            headerBoxStyle.padding = new RectOffset(10, 10, 6, 6);
+                headerBoxStyle.border = new RectOffset(2, 2, 2, 2);
+            }
+            headerBoxStyle.padding = new RectOffset(8, 8, 6, 6);
+
+            buttonStyle = CreateSleekButtonStyle(isAi, btnNormalTex, btnHoverTex, btnActiveTex, Color.white, new RectOffset(8, 8, 4, 4), 12);
+            templateTabBtnStyle = CreateSleekButtonStyle(isAi, btnNormalTex, btnHoverTex, btnActiveTex, new Color(0.90f, 0.94f, 0.98f), new RectOffset(7, 7, 3, 3), 11);
+            templateTabBtnStyle.imagePosition = ImagePosition.ImageLeft;
+            templateTabBtnStyle.wordWrap = false;
+
+            mastheadBtnStyle = CreateSleekButtonStyle(isAi, btnNormalTex, btnHoverTex, btnActiveTex, new Color(0.92f, 0.95f, 1f), new RectOffset(8, 8, 3, 3), 11);
+            mastheadBtnStyle.imagePosition = ImagePosition.ImageLeft;
+            mastheadBtnStyle.wordWrap = false;
+
+            activeToggleBtnStyle = new GUIStyle(buttonStyle)
+            {
+                fontStyle = FontStyle.Bold
+            };
+            if (isAi)
+            {
+                activeToggleBtnStyle.normal.background = btnActiveTex;
+                activeToggleBtnStyle.hover.background = btnActiveTex;
+                activeToggleBtnStyle.normal.textColor = new Color(0.55f, 0.95f, 0.68f);
+                activeToggleBtnStyle.hover.textColor = new Color(0.65f, 0.98f, 0.76f);
+            }
+            else
+            {
+                activeToggleBtnStyle.normal.textColor = new Color(0.45f, 0.95f, 0.6f);
+                activeToggleBtnStyle.hover.textColor = new Color(0.45f, 0.95f, 0.6f);
+            }
+
+            activeTabBtnStyle = new GUIStyle(templateTabBtnStyle)
+            {
+                fontStyle = FontStyle.Bold
+            };
+            if (isAi)
+            {
+                activeTabBtnStyle.normal.background = btnActiveTex;
+                activeTabBtnStyle.hover.background = btnActiveTex;
+                activeTabBtnStyle.normal.textColor = new Color(0.52f, 0.95f, 0.66f);
+                activeTabBtnStyle.hover.textColor = new Color(0.62f, 0.98f, 0.74f);
+            }
+            else
+            {
+                activeTabBtnStyle.normal.textColor = new Color(0.45f, 0.95f, 0.6f);
+                activeTabBtnStyle.hover.textColor = new Color(0.45f, 0.95f, 0.6f);
+            }
+
+            primaryActionBtnStyle = CreateSleekButtonStyle(isAi, ctaNormalTex, ctaHoverTex, ctaHoverTex, Color.white, new RectOffset(10, 10, 4, 4), 12);
+            primaryActionBtnStyle.fontStyle = FontStyle.Bold;
+            if (!isAi)
+            {
+                primaryActionBtnStyle.normal.textColor = new Color(0.50f, 0.98f, 0.62f);
+                primaryActionBtnStyle.hover.textColor = new Color(0.65f, 1f, 0.75f);
+            }
+
+            closeXBtnStyle = CreateSleekButtonStyle(isAi, closeNormalTex, closeHoverTex, closeHoverTex, Color.white, new RectOffset(4, 4, 2, 2), 12);
+            closeXBtnStyle.fontStyle = FontStyle.Bold;
+
+            Color mutedBtnText = new Color(0.60f, 0.65f, 0.72f, 0.85f);
+            disabledMastheadBtnStyle = new GUIStyle(mastheadBtnStyle)
+            {
+                normal = { textColor = mutedBtnText },
+                hover = { textColor = new Color(0.75f, 0.80f, 0.86f, 0.95f) },
+                active = { textColor = mutedBtnText }
+            };
+
+            textFieldStyle = new GUIStyle(GUI.skin.textField);
+            textAreaStyle = new GUIStyle(GUI.skin.textArea);
+            if (isAi)
+            {
+                textFieldStyle.normal.background = fieldBgTex;
+                textFieldStyle.focused.background = fieldBgTex;
+                textFieldStyle.border = new RectOffset(2, 2, 2, 2);
+                textFieldStyle.normal.textColor = new Color(0.94f, 0.96f, 0.99f);
+                textFieldStyle.focused.textColor = Color.white;
+
+                textAreaStyle.normal.background = fieldBgTex;
+                textAreaStyle.focused.background = fieldBgTex;
+                textAreaStyle.border = new RectOffset(2, 2, 2, 2);
+                textAreaStyle.normal.textColor = new Color(0.92f, 0.95f, 0.98f);
+                textAreaStyle.focused.textColor = Color.white;
+            }
+
+            statusPillReadyStyle = CreatePillStyle(pillReadyTex, new Color(0.86f, 1f, 0.90f));
+            statusPillActiveStyle = CreatePillStyle(pillActiveTex, new Color(0.86f, 0.95f, 1f));
+            statusPillWarnStyle = CreatePillStyle(pillWarnTex, new Color(1f, 0.92f, 0.75f));
 
             mastheadTitleStyle = new GUIStyle(GUI.skin.label)
             {
@@ -450,7 +629,17 @@ namespace MissionControllerEC
             sectionTitleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontStyle = FontStyle.Bold,
-                fontSize = 13
+                fontSize = 13,
+                wordWrap = true,
+                normal = { textColor = new Color(0.95f, 0.78f, 0.34f) }
+            };
+
+            goldHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 12,
+                wordWrap = true,
+                normal = { textColor = new Color(0.95f, 0.78f, 0.34f) }
             };
 
             cardTitleStyle = new GUIStyle(GUI.skin.label)
@@ -459,6 +648,14 @@ namespace MissionControllerEC
                 fontSize = 12,
                 wordWrap = true,
                 normal = { textColor = Color.white }
+            };
+
+            cardGreenTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold,
+                fontSize = 12,
+                wordWrap = true,
+                normal = { textColor = new Color(0.55f, 0.92f, 0.62f) }
             };
 
             smallMutedStyle = new GUIStyle(GUI.skin.label)
@@ -479,6 +676,7 @@ namespace MissionControllerEC
             {
                 fontSize = 12,
                 fontStyle = FontStyle.Bold,
+                wordWrap = true,
                 normal = { textColor = Color.white }
             };
 
@@ -510,32 +708,136 @@ namespace MissionControllerEC
                 wordWrap = true,
                 normal = { textColor = new Color(1f, 0.48f, 0.38f) }
             };
+        }
 
-            activeToggleBtnStyle = new GUIStyle(GUI.skin.button)
+        private GUIStyle CreateSleekButtonStyle(bool useCustomTex, Texture2D normal, Texture2D hover, Texture2D active, Color textCol, RectOffset padding, int fontSize)
+        {
+            GUIStyle style = new GUIStyle(GUI.skin.button)
             {
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(0.45f, 0.95f, 0.6f) },
-                hover = { textColor = new Color(0.45f, 0.95f, 0.6f) }
+                fontSize = fontSize,
+                padding = padding,
+                alignment = TextAnchor.MiddleCenter
             };
-
-            Color mutedBtnText = new Color(0.60f, 0.65f, 0.72f, 0.85f);
-            disabledMastheadBtnStyle = new GUIStyle(GUI.skin.button)
+            if (useCustomTex)
             {
-                normal = { textColor = mutedBtnText },
-                hover = { textColor = new Color(0.75f, 0.80f, 0.86f, 0.95f) },
-                active = { textColor = mutedBtnText }
+                style.normal.background = normal;
+                style.hover.background = hover;
+                style.active.background = active;
+                style.onNormal.background = active;
+                style.onHover.background = active;
+                style.border = new RectOffset(2, 2, 2, 2);
+                style.normal.textColor = textCol;
+                style.hover.textColor = Color.white;
+                style.active.textColor = Color.white;
+            }
+            return style;
+        }
+
+        private static GUIStyle CreatePillStyle(Texture2D bg, Color textCol)
+        {
+            return new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(8, 8, 2, 2),
+                border = new RectOffset(2, 2, 2, 2),
+                normal = { background = bg, textColor = textCol }
             };
         }
 
-        private static Texture2D MakeTex(Texture2D existing, Color col)
+        // Builds a 9-slice window frame with a darker 28px top title-bar strip and subtle slate body.
+        private Texture2D MakeWindowFrameTex(int size)
         {
-            if (existing != null)
-                return existing;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color outerBorder = new Color(0.34f, 0.37f, 0.43f, 1f);
+            Color topHighlight = new Color(0.44f, 0.48f, 0.54f, 1f);
+            Color titleBarFill = new Color(0.12f, 0.14f, 0.16f, 0.99f);
+            Color titleDivider = new Color(0.24f, 0.27f, 0.32f, 1f);
+            Color bodyFill = new Color(0.20f, 0.22f, 0.26f, 0.98f);
 
-            Texture2D tex = new Texture2D(1, 1);
-            tex.SetPixel(0, 0, col);
+            const int titleBarPx = 28;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                int fromTop = (size - 1) - y;
+                for (int x = 0; x < size; x++)
+                {
+                    if (x == 0 || y == 0 || x == size - 1 || y == size - 1)
+                        pixels[y * size + x] = outerBorder;
+                    else if (fromTop == 1)
+                        pixels[y * size + x] = topHighlight;
+                    else if (fromTop < titleBarPx)
+                        pixels[y * size + x] = titleBarFill;
+                    else if (fromTop == titleBarPx)
+                        pixels[y * size + x] = titleDivider;
+                    else
+                        pixels[y * size + x] = bodyFill;
+                }
+            }
+            tex.SetPixels(pixels);
             tex.Apply();
+            ownedStyleTextures.Add(tex);
             return tex;
+        }
+
+        private Texture2D MakeBorderedTex(int size, Color fill, Color border, Color? topHighlight = null)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool isBorder = x == 0 || y == 0 || x == size - 1 || y == size - 1;
+                    if (isBorder)
+                        pixels[y * size + x] = border;
+                    else if (topHighlight.HasValue && y == size - 2)
+                        pixels[y * size + x] = topHighlight.Value;
+                    else
+                        pixels[y * size + x] = fill;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            ownedStyleTextures.Add(tex);
+            return tex;
+        }
+
+        private void DisposeStyleResources()
+        {
+            if (dossierIcons != null)
+            {
+                dossierIcons.Dispose();
+                dossierIcons = null;
+            }
+
+            for (int i = 0; i < ownedStyleTextures.Count; i++)
+            {
+                if (ownedStyleTextures[i] != null)
+                    Destroy(ownedStyleTextures[i]);
+            }
+            ownedStyleTextures.Clear();
+
+            windowBgTex = null;
+            boxBgTex = null;
+            selectedBoxTex = null;
+            headerBgTex = null;
+            subtleCardTex = null;
+            btnNormalTex = null;
+            btnHoverTex = null;
+            btnActiveTex = null;
+            ctaNormalTex = null;
+            ctaHoverTex = null;
+            closeNormalTex = null;
+            closeHoverTex = null;
+            fieldBgTex = null;
+            pillReadyTex = null;
+            pillActiveTex = null;
+            pillWarnTex = null;
+            stylesInitialized = false;
         }
 
         private void OnGUI()
@@ -543,143 +845,220 @@ namespace MissionControllerEC
             if (ContractBidWindow.IsOpen)
                 return;
 
+            GUI.skin = HighLogic.Skin;
             InitStyles();
-            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
+            bool isAi = ContractBuilderVisuals.CurrentUiTheme != MceUiTheme.VanillaKspUi;
 
             if (showLedgerWindow)
             {
+                float lw = EffectiveLedgerWidth;
+                float lh = EffectiveLedgerHeight;
+                ledgerRect.width = lw;
+                ledgerRect.height = lh;
+                ledgerRect.x = Mathf.Clamp(ledgerRect.x, 10f, Math.Max(10f, Screen.width - lw - 10f));
+                ledgerRect.y = Mathf.Clamp(ledgerRect.y, 10f, Math.Max(10f, Screen.height - lh - 10f));
                 ledgerRect = ClickThruBlocker.GUILayoutWindow(
                     WindowId + 1,
                     ledgerRect,
                     DrawLedgerWindow,
-                    "Mission Controller — Career Recovery Ledger",
+                    isAi ? string.Empty : "Mission Controller \u2014 Career Finance Ledger",
                     windowStyle,
-                    GUILayout.Width(980f));
+                    GUILayout.Width(lw),
+                    GUILayout.Height(lh));
                 return;
             }
 
             if (showUiStyleWindow)
             {
+                float styleW = EffectiveWindowWidth;
+                float styleH = EffectiveWindowHeight;
                 windowRect = ClickThruBlocker.GUILayoutWindow(
                     WindowId,
                     windowRect,
                     DrawUiStyleWindow,
-                    "Mission Controller — UI Style",
+                    isAi ? string.Empty : "Mission Controller \u2014 UI Style",
                     windowStyle,
-                    GUILayout.Width(WindowWidth));
+                    GUILayout.Width(styleW),
+                    GUILayout.Height(styleH));
                 return;
             }
 
+            bool isFlight = HighLogic.LoadedSceneIsFlight;
+            string mainTitle = isFlight
+                ? "Mission Controller \u2014 Flight Command & Active Contracts (Read-Only)"
+                : "Mission Controller \u2014 Custom Mission Dossier";
+
+            float w = EffectiveWindowWidth;
+            float h = EffectiveWindowHeight;
+            windowRect.width = w;
+            windowRect.height = h;
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
                 windowRect,
                 DrawWindow,
-                "Mission Controller — Custom Mission Dossier",
+                isAi ? string.Empty : mainTitle,
                 windowStyle,
-                GUILayout.Width(WindowWidth));
+                GUILayout.Width(w),
+                GUILayout.Height(h));
+        }
+
+        private void DrawTitleBarOverlay(Rect rect, string title, Action onClose)
+        {
+            if (ContractBuilderVisuals.CurrentUiTheme != MceUiTheme.VanillaKspUi)
+                GUI.Label(new Rect(12f, 4f, Math.Max(120f, rect.width - 50f), 20f), title, windowTitleBarStyle);
+
+            if (GUI.Button(new Rect(rect.width - 28f, 4f, 22f, 20f), "X", closeXBtnStyle))
+                onClose?.Invoke();
         }
 
         private void DrawLedgerWindow(int id)
         {
-            using (new GUILayout.VerticalScope())
+            Color prevColor = MceUiThemeKit.BeginWindowFadeIn(windowOpenedAt);
+            using (new GUILayout.VerticalScope(GUILayout.ExpandHeight(true)))
             {
-                using (new GUILayout.HorizontalScope(headerBoxStyle))
+                using (new GUILayout.VerticalScope(headerBoxStyle))
                 {
-                    GUILayout.Label("Stage Recovery — Career Recovery Ledger", mastheadTitleStyle);
-                    GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("<- Back to Contracts", GUILayout.Width(160f), GUILayout.Height(28f)))
-                        showLedgerWindow = false;
-                    GUILayout.Space(6f);
-                    if (GUILayout.Button("Close", GUILayout.Width(80f), GUILayout.Height(28f)))
+                    using (new GUILayout.HorizontalScope())
                     {
-                        showLedgerWindow = false;
-                        Close();
+                        DrawInlineIcon(historyUI.GetMastheadIcon(), 20f);
+                        GUILayout.Space(8f);
+                        using (new GUILayout.VerticalScope())
+                        {
+                            GUILayout.Label("CAREER FINANCE & RECOVERY LEDGER", mastheadTitleStyle);
+                            GUILayout.Label("Combined Stage Recovery refunds, launch costs, and registered Add-On P&L", breadcrumbStyle);
+                        }
+                        GUILayout.FlexibleSpace();
+                        if (GUILayout.Button("<- Back to Contracts", BtnStyle, GUILayout.Width(160f), GUILayout.Height(26f)))
+                            showLedgerWindow = false;
                     }
                 }
+                MceUiThemeKit.DrawMastheadScanline(GUILayoutUtility.GetLastRect(), new Color(0.32f, 0.86f, 1f));
 
                 GUILayout.Space(6f);
-                historyUI.Draw(540f, 940f);
+                historyUI.Draw(0f, Math.Max(420f, ledgerRect.width - 36f), () =>
+                {
+                    showLedgerWindow = false;
+                    Close();
+                });
             }
 
+            GUI.color = prevColor;
+            DrawTitleBarOverlay(ledgerRect, "Mission Controller \u2014 Career Finance Ledger", () =>
+            {
+                showLedgerWindow = false;
+                Close();
+            });
             GUI.DragWindow();
         }
 
         private void DrawUiStyleWindow(int id)
         {
+            Color prevColor = MceUiThemeKit.BeginWindowFadeIn(windowOpenedAt);
             using (new GUILayout.VerticalScope())
             {
                 using (new GUILayout.HorizontalScope(headerBoxStyle))
                 {
-                    GUILayout.Label("Mission Controller — Choose UI Style", mastheadTitleStyle);
+                    GUILayout.Label("Mission Controller \u2014 Choose UI Style", mastheadTitleStyle);
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("<- Back to Contracts", GUILayout.Width(160f), GUILayout.Height(28f)))
+                    if (GUILayout.Button("<- Back to Contracts", BtnStyle, GUILayout.Width(160f), GUILayout.Height(26f)))
                         showUiStyleWindow = false;
-                    GUILayout.Space(6f);
-                    if (GUILayout.Button("Close", GUILayout.Width(80f), GUILayout.Height(28f)))
-                    {
-                        showUiStyleWindow = false;
-                        Close();
-                    }
                 }
 
                 GUILayout.Space(8f);
                 ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, sectionTitleStyle, mutedLabelStyle, activeToggleBtnStyle);
             }
 
+            GUI.color = prevColor;
+            DrawTitleBarOverlay(windowRect, "Mission Controller \u2014 Choose UI Style", () =>
+            {
+                showUiStyleWindow = false;
+                Close();
+            });
             GUI.DragWindow();
         }
 
         private void DrawWindow(int id)
         {
+            bool isFlight = HighLogic.LoadedSceneIsFlight;
             IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
             int filterTabIndex = defs.Count;
             int historyTabIndex = filterTabIndex + 1;
             if (activeTabIndex < 0 || activeTabIndex > historyTabIndex)
                 activeTabIndex = 0;
 
-            using (new GUILayout.VerticalScope())
+            Color prevColor = MceUiThemeKit.BeginWindowFadeIn(windowOpenedAt);
+            using (new GUILayout.VerticalScope(GUILayout.ExpandHeight(true)))
             {
                 DrawMasthead(defs, filterTabIndex, historyTabIndex);
-                GUILayout.Space(6f);
+                MceUiThemeKit.DrawMastheadScanline(GUILayoutUtility.GetLastRect(), new Color(0.32f, 0.86f, 1f));
+                GUILayout.Space(4f);
 
-                using (new GUILayout.HorizontalScope(GUILayout.Height(BodyHeight)))
+                if (isFlight)
                 {
-                    DrawSidebarTiles(defs, filterTabIndex);
-                    GUILayout.Space(8f);
-
-                    using (new GUILayout.VerticalScope())
+                    if (showFlightFilters)
                     {
-                        if (activeTabIndex == historyTabIndex)
-                        {
-                            historyUI.Draw(490f, 582f);
-                        }
-                        else
-                        {
-                            bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.Height(BodyHeight));
-                            if (activeTabIndex == filterTabIndex)
-                                DrawContractFiltersTab();
-                            else
-                                DrawRegisteredContractTab(defs[activeTabIndex]);
-                            GUILayout.EndScrollView();
-                        }
+                        bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.ExpandHeight(true));
+                        DrawContractFiltersTab();
+                        GUILayout.EndScrollView();
+                    }
+                    else
+                    {
+                        DrawActiveContractsReaderView();
+                    }
+                }
+                else
+                {
+                    DrawTemplateTabBar(defs, filterTabIndex);
+                    GUILayout.Space(4f);
+
+                    if (activeTabIndex == historyTabIndex)
+                    {
+                        float ledgerH = Mathf.Max(320f, windowRect.height - 230f);
+                        historyUI.Draw(ledgerH, windowRect.width - 36f);
+                    }
+                    else if (activeTabIndex == filterTabIndex)
+                    {
+                        bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.ExpandHeight(true));
+                        DrawContractFiltersTab();
+                        GUILayout.EndScrollView();
+                    }
+                    else
+                    {
+                        CustomContractDefinition activeDef = defs[activeTabIndex];
+                        DrawStatusCard(activeDef);
+                        GUILayout.Space(4f);
+
+                        bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.ExpandHeight(true));
+                        activeDef.DrawConfigUI?.Invoke(this);
+                        GUILayout.EndScrollView();
+
+                        GUILayout.Space(4f);
+                        DrawPreviewAndSolicit(activeDef);
                     }
                 }
 
-                GUILayout.Space(6f);
+                GUILayout.Space(4f);
                 DrawFooter();
             }
 
+            GUI.color = prevColor;
+            string overlayTitle = isFlight
+                ? "Mission Controller \u2014 Flight Command & Active Contracts (Read-Only)"
+                : "Mission Controller \u2014 Custom Mission Dossier";
+            DrawTitleBarOverlay(windowRect, overlayTitle, Close);
             GUI.DragWindow();
         }
 
         private void DrawMasthead(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex, int historyTabIndex)
         {
+            bool isFlight = HighLogic.LoadedSceneIsFlight;
+
             using (new GUILayout.VerticalScope(headerBoxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
                     Texture2D emblem = ContractBuilderVisuals.GetMceEmblem();
-                    Rect emblemSlot = GUILayoutUtility.GetRect(36f, 36f, GUILayout.Width(36f), GUILayout.Height(36f));
+                    Rect emblemSlot = GUILayoutUtility.GetRect(32f, 32f, GUILayout.Width(32f), GUILayout.Height(32f));
                     if (emblem != null)
                         GUI.DrawTexture(emblemSlot, emblem, ScaleMode.ScaleToFit);
 
@@ -687,33 +1066,62 @@ namespace MissionControllerEC
 
                     using (new GUILayout.VerticalScope())
                     {
-                        GUILayout.Label("MALKUTH MISSION DIRECTORATE — CUSTOM CONTRACT DESIGNER", mastheadTitleStyle);
-                        string stepText = activeTabIndex == filterTabIndex
-                            ? "Active View: All-Mod Contract Filters (Live Control of Mission Control Pool)"
-                            : (activeTabIndex == historyTabIndex
-                                ? "Active View: Stage Recovery History Ledger (Career Persistent)"
-                                : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters & Presets   >>   3. Request Agency Bids");
+                        GUILayout.Label(
+                            isFlight
+                                ? "MALKUTH MISSION DIRECTORATE \u2014 FLIGHT OPERATIONS"
+                                : "MALKUTH MISSION DIRECTORATE \u2014 CUSTOM CONTRACT DESIGNER",
+                            mastheadTitleStyle);
+                        string stepText = isFlight
+                            ? (showFlightFilters
+                                ? "Active View: All-Mod Contract Filters (Live Control of Mission Control Pool)"
+                                : "Active View: Read-Only Contracts, Finance Ledger & Add-On Modules")
+                            : (activeTabIndex == filterTabIndex
+                                ? "Active View: All-Mod Contract Filters (Live Control of Mission Control Pool)"
+                                : (activeTabIndex == historyTabIndex
+                                    ? "Active View: Stage Recovery History Ledger (Career Persistent)"
+                                    : "Workflow:  1. Choose Mission Type   >>   2. Configure Parameters   >>   3. Request Agency Bids"));
                         GUILayout.Label(stepText, breadcrumbStyle);
                     }
 
                     GUILayout.FlexibleSpace();
 
+                    if (isFlight)
+                    {
+                        DrawMastheadButton(
+                            "Contracts",
+                            dossierIcons != null ? dossierIcons.GetMastheadIcon("Contracts") : null,
+                            !showFlightFilters && !showLedgerWindow,
+                            92f,
+                            () => { showFlightFilters = false; });
+
+                        GUILayout.Space(4f);
+                    }
+
                     DrawMastheadButton(
                         "Filters",
-                        ContractBuilderVisuals.GetHeaderButtonIcon("ContractFilters"),
-                        activeTabIndex == filterTabIndex,
+                        dossierIcons != null ? dossierIcons.GetMastheadIcon("Filters") : null,
+                        isFlight ? showFlightFilters : activeTabIndex == filterTabIndex,
+                        84f,
                         () =>
                         {
-                            int target = activeTabIndex == filterTabIndex ? lastContractTabIndex : filterTabIndex;
-                            SelectTab(target, defs, filterTabIndex);
+                            if (isFlight)
+                            {
+                                showFlightFilters = !showFlightFilters;
+                            }
+                            else
+                            {
+                                int target = activeTabIndex == filterTabIndex ? lastContractTabIndex : filterTabIndex;
+                                SelectTab(target, defs, filterTabIndex);
+                            }
                         });
 
-                    GUILayout.Space(6f);
+                    GUILayout.Space(4f);
 
                     DrawMastheadButton(
                         "Ledger",
-                        ContractBuilderVisuals.GetHeaderButtonIcon("Ledger"),
+                        dossierIcons != null ? dossierIcons.GetMastheadIcon("Ledger") : null,
                         showLedgerWindow,
+                        84f,
                         () =>
                         {
                             BodySelection.CloseIfOpen();
@@ -721,12 +1129,13 @@ namespace MissionControllerEC
                             showLedgerWindow = true;
                         });
 
-                    GUILayout.Space(6f);
+                    GUILayout.Space(4f);
 
                     DrawMastheadButton(
                         "What's New",
-                        null,
+                        dossierIcons != null ? dossierIcons.GetMastheadIcon("WhatsNew") : null,
                         false,
+                        104f,
                         () =>
                         {
                             BodySelection.CloseIfOpen();
@@ -737,12 +1146,12 @@ namespace MissionControllerEC
                     IReadOnlyList<MC3MenuButton> extButtons = MC3Api.GetRegisteredMenuButtons();
                     if (extButtons.Count == 1)
                     {
-                        GUILayout.Space(6f);
+                        GUILayout.Space(4f);
                         DrawExternalMastheadButton(extButtons[0]);
                     }
                     else if (extButtons.Count == 0)
                     {
-                        GUILayout.Space(6f);
+                        GUILayout.Space(4f);
                         DrawExternalPlaceholderButton();
                     }
                 }
@@ -751,14 +1160,14 @@ namespace MissionControllerEC
                 if (extraRowButtons.Count > 1)
                 {
                     GUILayout.Space(4f);
-                    DrawWrappedExternalMastheadRow(extraRowButtons, WindowWidth - 40f);
+                    DrawWrappedExternalMastheadRow(extraRowButtons, EffectiveWindowWidth - 40f);
                 }
             }
         }
 
         private void DrawWrappedExternalMastheadRow(IReadOnlyList<MC3MenuButton> buttons, float availableWidth)
         {
-            const float prefixLabelW = 64f;
+            const float prefixLabelW = 62f;
             float rowBudget = Math.Max(260f, availableWidth - 16f);
 
             List<List<MC3MenuButton>> rows = new List<List<MC3MenuButton>>();
@@ -771,7 +1180,7 @@ namespace MissionControllerEC
                 if (btn == null) continue;
                 string label = string.IsNullOrEmpty(btn.Label) ? btn.Id : btn.Label;
                 float iconExtra = btn.Icon != null ? 24f : 0f;
-                float estWidth = Math.Max(96f, 18f + iconExtra + label.Length * 7.2f);
+                float estWidth = Math.Max(92f, 18f + iconExtra + label.Length * 7.2f);
                 float needed = estWidth + 6f;
 
                 if (currentRow.Count > 0 && usedW + needed > rowBudget)
@@ -788,7 +1197,7 @@ namespace MissionControllerEC
 
             bool useScroll = rows.Count > 3;
             if (useScroll)
-                addonBtnScrollPos = GUILayout.BeginScrollView(addonBtnScrollPos, GUILayout.Height(114f));
+                addonBtnScrollPos = GUILayout.BeginScrollView(addonBtnScrollPos, GUILayout.Height(90f));
 
             for (int r = 0; r < rows.Count; r++)
             {
@@ -806,7 +1215,7 @@ namespace MissionControllerEC
                     GUILayout.FlexibleSpace();
                 }
                 if (r < rows.Count - 1)
-                    GUILayout.Space(4f);
+                    GUILayout.Space(3f);
             }
 
             if (useScroll)
@@ -815,15 +1224,15 @@ namespace MissionControllerEC
 
         private void DrawExternalPlaceholderButton()
         {
-            Texture2D icon = ContractBuilderVisuals.GetHeaderButtonIcon("Extensions");
-            const string tooltip = "Expansion slot — install an MC3 add-on mod (such as Mining & Logistics) to enable.";
+            Texture2D icon = dossierIcons != null ? dossierIcons.GetMastheadIcon("AddOns") : null;
+            const string tooltip = "Expansion slot \u2014 install an MC3 add-on mod (such as Mining & Logistics) to enable.";
             GUIContent content = icon != null
                 ? new GUIContent(" Add-Ons", icon, tooltip)
                 : new GUIContent("Add-Ons", tooltip);
 
             Color prevColor = GUI.color;
             GUI.color = new Color(0.82f, 0.85f, 0.90f, 0.58f);
-            GUILayout.Button(content, disabledMastheadBtnStyle, GUILayout.Width(104f), GUILayout.Height(34f));
+            GUILayout.Button(content, disabledMastheadBtnStyle, GUILayout.MinWidth(92f), GUILayout.ExpandWidth(false), GUILayout.Height(28f));
             GUI.color = prevColor;
         }
 
@@ -839,13 +1248,13 @@ namespace MissionControllerEC
                 catch (Exception ex) { Debug.LogWarning("[MC3Api] MenuButton IsActive error (" + btn.Id + "): " + ex.Message); }
             }
 
-            GUIStyle style = isActive ? activeToggleBtnStyle : GUI.skin.button;
+            GUIStyle style = isActive ? activeTabBtnStyle : mastheadBtnStyle;
             string label = string.IsNullOrEmpty(btn.Label) ? btn.Id : btn.Label;
             GUIContent content = btn.Icon != null
                 ? new GUIContent(" " + label, btn.Icon, btn.Tooltip ?? string.Empty)
                 : new GUIContent(label, btn.Tooltip ?? string.Empty);
 
-            if (GUILayout.Button(content, style, GUILayout.MinWidth(96f), GUILayout.Height(34f)))
+            if (GUILayout.Button(content, style, GUILayout.MinWidth(88f), GUILayout.ExpandWidth(false), GUILayout.Height(26f)))
             {
                 if (btn.OnClick != null)
                 {
@@ -855,86 +1264,77 @@ namespace MissionControllerEC
             }
         }
 
-        private void DrawMastheadButton(string label, Texture2D icon, bool isActive, Action onClick)
+        private void DrawMastheadButton(string label, Texture2D icon, bool isActive, float minWidth, Action onClick)
         {
-            GUIStyle style = isActive ? activeToggleBtnStyle : GUI.skin.button;
+            GUIStyle style = isActive ? activeTabBtnStyle : mastheadBtnStyle;
             GUIContent content = icon != null ? new GUIContent(" " + label, icon) : new GUIContent(label);
-            if (GUILayout.Button(content, style, GUILayout.Width(96f), GUILayout.Height(34f)))
+            if (GUILayout.Button(content, style, GUILayout.MinWidth(minWidth), GUILayout.ExpandWidth(false), GUILayout.Height(28f)))
                 onClick?.Invoke();
         }
 
-        private void DrawSidebarTiles(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
+        // Full-width horizontal template tab bar with procedural 20x20 icons and automatic row wrapping.
+        private void DrawTemplateTabBar(IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
         {
-            using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(SidebarWidth)))
+            float availW = Math.Max(400f, EffectiveWindowWidth - 28f);
+            List<List<int>> rows = new List<List<int>>();
+            List<int> currentRow = new List<int>();
+            float usedW = 0f;
+
+            for (int i = 0; i < defs.Count; i++)
             {
-                GUILayout.Label("Mission Templates", sectionTitleStyle);
-                GUILayout.Space(4f);
-
-                sidebarScrollPos = GUILayout.BeginScrollView(sidebarScrollPos, GUILayout.Height(SidebarScrollHeight));
-
-                for (int i = 0; i < defs.Count; i++)
+                CustomContractDefinition def = defs[i];
+                string tag = GetTemplateTabTag(def);
+                string text = def.TabLabel + tag;
+                float estW = Math.Max(92f, 20f + 22f + text.Length * 7.0f);
+                if (currentRow.Count > 0 && usedW + estW + 4f > availW)
                 {
-                    CustomContractDefinition def = defs[i];
-                    bool isSelected = activeTabIndex == i;
-
-                    string statusText;
-                    GUIStyle statusStyle;
-                    Contract existing = def.FindExistingContract();
-                    if (existing != null)
-                    {
-                        statusText = existing.ContractState == Contract.State.Active ? "ACTIVE IN MC" : "OFFERED IN MC";
-                        statusStyle = statusActiveStyle;
-                    }
-                    else if (!def.MeetsTechRequirement())
-                    {
-                        statusText = "TECH LOCKED";
-                        statusStyle = warningStyle;
-                    }
-                    else if (def.IsPending != null && def.IsPending())
-                    {
-                        statusText = "LEGACY QUEUED";
-                        statusStyle = statusPendingStyle;
-                    }
-                    else
-                    {
-                        statusText = "READY";
-                        statusStyle = statusDraftStyle;
-                    }
-
-                    if (DrawSidebarCard(def.TabLabel, statusText, statusStyle, ContractBuilderVisuals.GetMissionIcon(def.Id), isSelected))
-                        SelectTab(i, defs, filterTabIndex);
-
-                    GUILayout.Space(4f);
+                    rows.Add(currentRow);
+                    currentRow = new List<int>();
+                    usedW = 0f;
                 }
-
-                GUILayout.EndScrollView();
+                currentRow.Add(i);
+                usedW += estW + 4f;
             }
-        }
+            if (currentRow.Count > 0)
+                rows.Add(currentRow);
 
-        private bool DrawSidebarCard(string label, string statusText, GUIStyle statusStyle, Texture2D icon, bool isSelected)
-        {
-            bool clicked = false;
-            using (new GUILayout.VerticalScope(isSelected ? selectedBoxStyle : boxStyle))
+            for (int r = 0; r < rows.Count; r++)
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    Rect iconSlot = GUILayoutUtility.GetRect(36f, 36f, GUILayout.Width(36f), GUILayout.Height(36f));
-                    if (icon != null)
-                        GUI.DrawTexture(iconSlot, icon, ScaleMode.ScaleToFit);
-
-                    GUILayout.Space(6f);
-
-                    using (new GUILayout.VerticalScope())
+                    List<int> row = rows[r];
+                    for (int c = 0; c < row.Count; c++)
                     {
-                        GUILayout.Label(isSelected ? "> " + label : label, cardTitleStyle);
-                        GUILayout.Label(statusText, statusStyle);
+                        int idx = row[c];
+                        CustomContractDefinition def = defs[idx];
+                        bool isSelected = activeTabIndex == idx;
+                        string tag = GetTemplateTabTag(def);
+                        Texture2D icon = dossierIcons != null ? dossierIcons.GetTemplateTabIcon(def.Id) : null;
+                        GUIContent content = icon != null
+                            ? new GUIContent(" " + def.TabLabel + tag, icon)
+                            : new GUIContent(def.TabLabel + tag);
+
+                        GUIStyle style = isSelected ? activeTabBtnStyle : templateTabBtnStyle;
+                        if (GUILayout.Button(content, style, GUILayout.Height(28f)))
+                            SelectTab(idx, defs, filterTabIndex);
+
+                        if (c < row.Count - 1)
+                            GUILayout.Space(4f);
                     }
                 }
-
-                if (!isSelected && GUILayout.Button("Select", GUILayout.Height(20f)))
-                    clicked = true;
+                if (r < rows.Count - 1)
+                    GUILayout.Space(3f);
             }
-            return clicked;
+        }
+
+        private static string GetTemplateTabTag(CustomContractDefinition def)
+        {
+            Contract existing = def.FindExistingContract();
+            if (existing != null)
+                return existing.ContractState == Contract.State.Active ? " \u25cf" : " \u25cb";
+            if (!def.MeetsTechRequirement())
+                return " [Lock]";
+            return string.Empty;
         }
 
         private void SelectTab(int index, IReadOnlyList<CustomContractDefinition> defs, int filterTabIndex)
@@ -945,6 +1345,7 @@ namespace MissionControllerEC
             BodySelection.CloseIfOpen();
             ContractBidWindow.Close();
             showModularGuide = false;
+            showPinnedSummaryDetails = false;
             bidStatusMessage = string.Empty;
             activeTabIndex = index;
 
@@ -957,9 +1358,25 @@ namespace MissionControllerEC
             SyncNumericTextFields();
         }
 
+        private static bool CanShowFlightRevertButton()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || HighLogic.CurrentGame == null)
+                return false;
+            if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER && HighLogic.CurrentGame.Mode != Game.Modes.SCIENCE_SANDBOX)
+                return false;
+
+            MCE_IntergratedSettings3 mceSettings = HighLogic.CurrentGame.Parameters?.CustomParams<MCE_IntergratedSettings3>();
+            bool allowed = mceSettings != null
+                ? mceSettings.MCERevertAllow
+                : HighLogic.CurrentGame.Mode == Game.Modes.SCIENCE_SANDBOX;
+
+            return allowed && (FlightDriver.CanRevertToPrelaunch || FlightDriver.CanRevertToPostInit);
+        }
+
         private void DrawFooter()
         {
-            int pendingCount = CustomContractRegistry.CountPendingLegacyOffers();
+            bool isFlight = HighLogic.LoadedSceneIsFlight;
+            int pendingCount = !isFlight ? CustomContractRegistry.CountPendingLegacyOffers() : 0;
             using (new GUILayout.HorizontalScope())
             {
                 string hoveredTooltip = GUI.tooltip;
@@ -973,19 +1390,34 @@ namespace MissionControllerEC
                 }
                 else
                 {
-                    GUILayout.Label("Pick a mission template, customize parameters, then solicit KSP agency bids.", smallMutedStyle);
+                    GUILayout.Label(
+                        isFlight
+                            ? "Flight Operations (Read-Only Contracts) \u2014 New contracts can be designed at Space Center."
+                            : "Pick a mission template, customize parameters, then solicit KSP agency bids.",
+                        smallMutedStyle);
                 }
 
                 if (pendingCount > 0)
                 {
                     GUILayout.Space(6f);
-                    if (GUILayout.Button("Clear Queued Flags (" + pendingCount + ")", GUILayout.Width(175f), GUILayout.Height(26f)))
+                    if (GUILayout.Button("Clear Queued Flags (" + pendingCount + ")", BtnStyle, GUILayout.Width(175f), GUILayout.Height(24f)))
                         CustomContractRegistry.ClearAllPendingLegacyOffers();
                 }
 
                 GUILayout.FlexibleSpace();
 
-                if (GUILayout.Button("UI Style...", GUILayout.Width(96f), GUILayout.Height(28f)))
+                if (CanShowFlightRevertButton())
+                {
+                    Texture2D revertTex = dossierIcons != null ? dossierIcons.GetMastheadIcon("Revert") : null;
+                    GUIContent revertContent = revertTex != null
+                        ? new GUIContent(" Revert Quote...", revertTex)
+                        : new GUIContent("Revert Quote...");
+                    if (GUILayout.Button(revertContent, BtnStyle, GUILayout.Width(122f), GUILayout.Height(24f)))
+                        RevertWindow.Open(null);
+                    GUILayout.Space(6f);
+                }
+
+                if (GUILayout.Button("UI Style...", BtnStyle, GUILayout.Width(90f), GUILayout.Height(24f)))
                 {
                     BodySelection.CloseIfOpen();
                     ContractBidWindow.Close();
@@ -994,17 +1426,11 @@ namespace MissionControllerEC
 
                 GUILayout.Space(6f);
 
-                if (GUILayout.Button("Close", GUILayout.Width(110f), GUILayout.Height(28f)))
+                if (GUILayout.Button("Close", BtnStyle, GUILayout.Width(80f), GUILayout.Height(24f)))
                     Close();
             }
         }
 
-        private void DrawRegisteredContractTab(CustomContractDefinition def)
-        {
-            DrawStatusCard(def);
-            def.DrawConfigUI?.Invoke(this);
-            DrawPreviewAndSolicit(def);
-        }
 
         #region Tab Field Editors
 
@@ -1045,84 +1471,101 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button(string.Format("{0} Relay ({1})", lowOrbitCode, FormatPresetKm(lowAlt))))
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button(string.Format("{0} Relay ({1})", lowOrbitCode, FormatPresetKm(lowAlt)), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                         ApplyComSatPreset(lowAlt, 0, bodyName + " Equatorial Relay");
-                    if (GUILayout.Button(string.Format("{0} ({1})", highLabel, FormatPresetKm(highAlt))))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(string.Format("{0} ({1})", highLabel, FormatPresetKm(highAlt)), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                         ApplyComSatPreset(highAlt, 0, bodyName + " High ComSat");
-                    if (GUILayout.Button(string.Format("Polar ({0}, 90°)", FormatPresetKm(polarAlt))))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(string.Format("Polar ({0}, 90\u00b0)", FormatPresetKm(polarAlt)), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                         ApplyComSatPreset(polarAlt, 90, bodyName + " Polar Relay");
+                    GUILayout.FlexibleSpace();
                 }
             }
 
-            using (new GUILayout.VerticalScope(boxStyle))
+            using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Target Body & Live Orbit Preview", sectionTitleStyle);
-                DrawBodySelectorCard(
-                    body,
-                    true,
-                    SaveInfo.comSatmaxOrbital,
-                    SaveInfo.comSatminOrbital,
-                    idx =>
-                    {
-                        SaveInfo.comSatBodyName = idx;
-                        CelestialBody newBody = Tools.GetSafeBody(idx);
-                        double newMin = (newBody != null ? newBody.atmosphereDepth : 70000) + 1000;
-                        SaveInfo.comSatmaxOrbital = Math.Max(newMin, SaveInfo.comSatmaxOrbital);
-                        SyncNumericTextFields();
-                    },
-                    () => BodySelection.StartBodySelection(() =>
-                    {
-                        CelestialBody picked = Tools.GetSafeBody(SaveInfo.comSatBodyName);
-                        double pickedMin = (picked != null ? picked.atmosphereDepth : 70000) + 1000;
-                        SaveInfo.comSatmaxOrbital = Math.Max(pickedMin, SaveInfo.comSatmaxOrbital);
-                        SyncNumericTextFields();
-                    }, comsat: true));
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(425f)))
+                {
+                    GUILayout.Label("Target Body & Live Orbit Preview", sectionTitleStyle);
+                    DrawBodySelectorCard(
+                        body,
+                        true,
+                        SaveInfo.comSatmaxOrbital,
+                        SaveInfo.comSatminOrbital,
+                        idx =>
+                        {
+                            SaveInfo.comSatBodyName = idx;
+                            CelestialBody newBody = Tools.GetSafeBody(idx);
+                            double newMin = (newBody != null ? newBody.atmosphereDepth : 70000) + 1000;
+                            SaveInfo.comSatmaxOrbital = Math.Max(newMin, SaveInfo.comSatmaxOrbital);
+                            SyncNumericTextFields();
+                        },
+                        () => BodySelection.StartBodySelection(() =>
+                        {
+                            CelestialBody picked = Tools.GetSafeBody(SaveInfo.comSatBodyName);
+                            double pickedMin = (picked != null ? picked.atmosphereDepth : 70000) + 1000;
+                            SaveInfo.comSatmaxOrbital = Math.Max(pickedMin, SaveInfo.comSatmaxOrbital);
+                            SyncNumericTextFields();
+                        }, comsat: true));
+                }
 
                 GUILayout.Space(6f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Target Apoapsis (m):", mutedLabelStyle, GUILayout.Width(145f));
-                    string edited = GUILayout.TextField(comSatAltInput, GUILayout.Width(105f));
-                    if (edited != comSatAltInput)
-                    {
-                        comSatAltInput = edited;
-                        double parsed;
-                        if (double.TryParse(edited, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
-                            SaveInfo.comSatmaxOrbital = Math.Max(minOrbit, parsed);
-                    }
-                    if (GUILayout.Button("Low", GUILayout.Width(50f)))
-                    {
-                        SaveInfo.comSatmaxOrbital = minOrbit + 29000;
-                        SyncNumericTextFields();
-                    }
-                    if (GUILayout.Button("High", GUILayout.Width(50f)))
-                    {
-                        SaveInfo.comSatmaxOrbital = minOrbit + 249000;
-                        SyncNumericTextFields();
-                    }
-                    GUILayout.FlexibleSpace();
-                    GUILayout.Label(string.Format("PeA: {0:N0} m", Math.Max(minOrbit - 500, SaveInfo.comSatmaxOrbital - 1000)), smallMutedStyle);
-                }
 
-                using (new GUILayout.HorizontalScope())
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.ExpandWidth(true)))
                 {
-                    if (GUILayout.Button("-10 km")) AdjustComSatAlt(-10000, minOrbit);
-                    if (GUILayout.Button("-1 km")) AdjustComSatAlt(-1000, minOrbit);
-                    if (GUILayout.Button("+1 km")) AdjustComSatAlt(1000, minOrbit);
-                    if (GUILayout.Button("+10 km")) AdjustComSatAlt(10000, minOrbit);
-                }
+                    GUILayout.Label("Orbital Parameters", sectionTitleStyle);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Apoapsis (m):", mutedLabelStyle, GUILayout.Width(92f));
+                        string edited = GUILayout.TextField(comSatAltInput, FieldStyle, GUILayout.Width(96f));
+                        if (edited != comSatAltInput)
+                        {
+                            comSatAltInput = edited;
+                            double parsed;
+                            if (double.TryParse(edited, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
+                                SaveInfo.comSatmaxOrbital = Math.Max(minOrbit, parsed);
+                        }
+                        if (GUILayout.Button("Low", BtnStyle, GUILayout.Width(48f), GUILayout.Height(22f)))
+                        {
+                            SaveInfo.comSatmaxOrbital = minOrbit + 29000;
+                            SyncNumericTextFields();
+                        }
+                        if (GUILayout.Button("High", BtnStyle, GUILayout.Width(48f), GUILayout.Height(22f)))
+                        {
+                            SaveInfo.comSatmaxOrbital = minOrbit + 249000;
+                            SyncNumericTextFields();
+                        }
+                        GUILayout.FlexibleSpace();
+                    }
 
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Inclination:", mutedLabelStyle, GUILayout.Width(145f));
-                    GUILayout.Label(string.Format("{0:0.#}°", SaveInfo.comSatminOrbital), valueLabelStyle, GUILayout.Width(60f));
-                    if (GUILayout.Button("-10°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 10);
-                    if (GUILayout.Button("-1°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 1);
-                    if (GUILayout.Button("0°")) SaveInfo.comSatminOrbital = 0;
-                    if (GUILayout.Button("+1°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 1);
-                    if (GUILayout.Button("+10°")) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 10);
+                    GUILayout.Space(3f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Adjust:", smallMutedStyle, GUILayout.Width(92f));
+                        if (GUILayout.Button("-10 km", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f))) AdjustComSatAlt(-10000, minOrbit);
+                        if (GUILayout.Button("-1 km", BtnStyle, GUILayout.Width(52f), GUILayout.Height(22f))) AdjustComSatAlt(-1000, minOrbit);
+                        if (GUILayout.Button("+1 km", BtnStyle, GUILayout.Width(52f), GUILayout.Height(22f))) AdjustComSatAlt(1000, minOrbit);
+                        if (GUILayout.Button("+10 km", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f))) AdjustComSatAlt(10000, minOrbit);
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(4f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Inclination:", mutedLabelStyle, GUILayout.Width(92f));
+                        GUILayout.Label(string.Format("{0:0.#}\u00b0", SaveInfo.comSatminOrbital), valueLabelStyle, GUILayout.Width(46f));
+                        if (GUILayout.Button("-10\u00b0", BtnStyle, GUILayout.Width(44f), GUILayout.Height(22f))) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 10);
+                        if (GUILayout.Button("-1\u00b0", BtnStyle, GUILayout.Width(38f), GUILayout.Height(22f))) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital - 1);
+                        if (GUILayout.Button("0\u00b0", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.comSatminOrbital = 0;
+                        if (GUILayout.Button("+1\u00b0", BtnStyle, GUILayout.Width(38f), GUILayout.Height(22f))) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 1);
+                        if (GUILayout.Button("+10\u00b0", BtnStyle, GUILayout.Width(44f), GUILayout.Height(22f))) SaveInfo.comSatminOrbital = ClampInclination(SaveInfo.comSatminOrbital + 10);
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(2f);
+                    GUILayout.Label(string.Format("Target Periapsis: {0:N0} m", Math.Max(minOrbit - 500, SaveInfo.comSatmaxOrbital - 1000)), smallMutedStyle);
                 }
             }
 
@@ -1152,7 +1595,7 @@ namespace MissionControllerEC
                         {
                             GUILayout.Label("Anchor:", smallMutedStyle, GUILayout.Width(55f));
                             comSatPhaseAnchorIdx = Mathf.Clamp(comSatPhaseAnchorIdx, 0, comSatAnchors.Count - 1);
-                            if (GUILayout.Button("<", GUILayout.Width(28f)))
+                            if (GUILayout.Button("<", BtnStyle, GUILayout.Width(28f), GUILayout.Height(22f)))
                             {
                                 comSatPhaseAnchorIdx = (comSatPhaseAnchorIdx - 1 + comSatAnchors.Count) % comSatAnchors.Count;
                                 SyncComSatToPhaseAnchor(comSatAnchors[comSatPhaseAnchorIdx]);
@@ -1160,14 +1603,16 @@ namespace MissionControllerEC
                             OrbitingVesselTarget anchor = comSatAnchors[comSatPhaseAnchorIdx];
                             SaveInfo.comSatAnchorPersistentId = anchor.PersistentId;
                             SaveInfo.comSatAnchorName = anchor.Name;
-                            GUILayout.Label(string.Format("{0} (~{1:N0} km, {2:0.#}°)", anchor.Name, anchor.OrbitAltMeters / 1000.0, anchor.ExactInclinationDeg), valueLabelStyle);
-                            if (GUILayout.Button(">", GUILayout.Width(28f)))
+                            GUILayout.Label(string.Format("{0} (~{1:N0} km, {2:0.#}\u00b0)", anchor.Name, anchor.OrbitAltMeters / 1000.0, anchor.ExactInclinationDeg), valueLabelStyle);
+                            GUILayout.FlexibleSpace();
+                            if (GUILayout.Button(">", BtnStyle, GUILayout.Width(28f), GUILayout.Height(22f)))
                             {
                                 comSatPhaseAnchorIdx = (comSatPhaseAnchorIdx + 1) % comSatAnchors.Count;
                                 SyncComSatToPhaseAnchor(comSatAnchors[comSatPhaseAnchorIdx]);
                             }
                         }
-                        DrawPhaseSpacingPresets(ref SaveInfo.comSatPhaseDeg);
+                        GUILayout.Space(2f);
+                        DrawPhaseSpacingPresetsWrapped(ref SaveInfo.comSatPhaseDeg);
                     }
                 }
             }
@@ -1211,90 +1656,105 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("Orbit Excursion"))
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button("Orbit Excursion", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SaveInfo.IsOrbitOrLanding = true;
                         SaveInfo.LandingOrbitCrew = 1;
                         SaveInfo.OrbitAllowCivs = false;
                         SaveInfo.LandingOrbitCivilians = 0;
                     }
-                    if (GUILayout.Button("Surface Expedition"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Surface Expedition", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SaveInfo.IsOrbitOrLanding = false;
                         SaveInfo.LandingOrbitCrew = 2;
                         SaveInfo.OrbitAllowCivs = false;
                         SaveInfo.LandingOrbitCivilians = 0;
                     }
-                    if (GUILayout.Button("VIP Tourist (+2)"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("VIP Tourist (+2)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SaveInfo.OrbitAllowCivs = true;
                         SaveInfo.LandingOrbitCrew = 1;
                         SaveInfo.LandingOrbitCivilians = 2;
                     }
+                    GUILayout.FlexibleSpace();
                 }
             }
 
-            using (new GUILayout.VerticalScope(boxStyle))
+            using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Destination & Mission Profile", sectionTitleStyle);
-                DrawBodySelectorCard(
-                    body,
-                    SaveInfo.IsOrbitOrLanding,
-                    120000,
-                    0,
-                    idx => { SaveInfo.LandingOrbitIDX = idx; },
-                    () => BodySelection.StartBodySelection(() => { }, landingOrbit: true));
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(425f)))
+                {
+                    GUILayout.Label("Destination & Profile", sectionTitleStyle);
+                    DrawBodySelectorCard(
+                        body,
+                        SaveInfo.IsOrbitOrLanding,
+                        120000,
+                        0,
+                        idx => { SaveInfo.LandingOrbitIDX = idx; },
+                        () => BodySelection.StartBodySelection(() => { }, landingOrbit: true));
+                }
 
                 GUILayout.Space(6f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Objective:", mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("Enter Orbit", SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.IsOrbitOrLanding = true;
-                    if (GUILayout.Button("Land on Surface", !SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.IsOrbitOrLanding = false;
-                }
 
-                GUILayout.Space(4f);
-                int minCrew = (SaveInfo.OrbitAllowCivs && SaveInfo.LandingOrbitCivilians > 0) ? 0 : 1;
-                using (new GUILayout.HorizontalScope())
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.ExpandWidth(true)))
                 {
-                    GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("-", GUILayout.Width(36f)))
-                        SaveInfo.LandingOrbitCrew = Math.Max(minCrew, SaveInfo.LandingOrbitCrew - 1);
-                    GUILayout.Label(SaveInfo.LandingOrbitCrew.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                    if (GUILayout.Button("+", GUILayout.Width(36f)))
-                        SaveInfo.LandingOrbitCrew++;
-                    GUILayout.FlexibleSpace();
-                }
-
-                using (new GUILayout.HorizontalScope())
-                {
-                    bool allowCivs = GUILayout.Toggle(SaveInfo.OrbitAllowCivs, " Include Tourists (returned safely to Kerbin)");
-                    if (allowCivs != SaveInfo.OrbitAllowCivs)
-                    {
-                        SaveInfo.OrbitAllowCivs = allowCivs;
-                        if (!allowCivs)
-                            SaveInfo.LandingOrbitCrew = Math.Max(1, SaveInfo.LandingOrbitCrew);
-                    }
-                }
-
-                if (SaveInfo.OrbitAllowCivs)
-                {
+                    GUILayout.Label("Crew & Flight Objective", sectionTitleStyle);
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
-                        if (GUILayout.Button("-", GUILayout.Width(36f)))
+                        GUILayout.Label("Objective:", mutedLabelStyle, GUILayout.Width(120f));
+                        if (GUILayout.Button("Enter Orbit", SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : BtnStyle, GUILayout.Width(115f), GUILayout.Height(24f)))
+                            SaveInfo.IsOrbitOrLanding = true;
+                        GUILayout.Space(4f);
+                        if (GUILayout.Button("Land on Surface", !SaveInfo.IsOrbitOrLanding ? activeToggleBtnStyle : BtnStyle, GUILayout.Width(130f), GUILayout.Height(24f)))
+                            SaveInfo.IsOrbitOrLanding = false;
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(4f);
+                    int minCrew = (SaveInfo.OrbitAllowCivs && SaveInfo.LandingOrbitCivilians > 0) ? 0 : 1;
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("KSC Crew Required:", mutedLabelStyle, GUILayout.Width(130f));
+                        if (GUILayout.Button("-", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                            SaveInfo.LandingOrbitCrew = Math.Max(minCrew, SaveInfo.LandingOrbitCrew - 1);
+                        GUILayout.Label(SaveInfo.LandingOrbitCrew.ToString(), valueLabelStyle, GUILayout.Width(32f));
+                        if (GUILayout.Button("+", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                            SaveInfo.LandingOrbitCrew++;
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(3f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        bool allowCivs = GUILayout.Toggle(SaveInfo.OrbitAllowCivs, " Include Tourists (returned safely to Kerbin)");
+                        if (allowCivs != SaveInfo.OrbitAllowCivs)
                         {
-                            SaveInfo.LandingOrbitCivilians = Math.Max(0, SaveInfo.LandingOrbitCivilians - 1);
-                            if (SaveInfo.LandingOrbitCivilians == 0)
+                            SaveInfo.OrbitAllowCivs = allowCivs;
+                            if (!allowCivs)
                                 SaveInfo.LandingOrbitCrew = Math.Max(1, SaveInfo.LandingOrbitCrew);
                         }
-                        GUILayout.Label(SaveInfo.LandingOrbitCivilians.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                        if (GUILayout.Button("+", GUILayout.Width(36f)))
-                            SaveInfo.LandingOrbitCivilians = Math.Min(MaxTourists, SaveInfo.LandingOrbitCivilians + 1);
-                        GUILayout.FlexibleSpace();
+                    }
+
+                    if (SaveInfo.OrbitAllowCivs)
+                    {
+                        GUILayout.Space(3f);
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(130f));
+                            if (GUILayout.Button("-", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                            {
+                                SaveInfo.LandingOrbitCivilians = Math.Max(0, SaveInfo.LandingOrbitCivilians - 1);
+                                if (SaveInfo.LandingOrbitCivilians == 0)
+                                    SaveInfo.LandingOrbitCrew = Math.Max(1, SaveInfo.LandingOrbitCrew);
+                            }
+                            GUILayout.Label(SaveInfo.LandingOrbitCivilians.ToString(), valueLabelStyle, GUILayout.Width(32f));
+                            if (GUILayout.Button("+", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                                SaveInfo.LandingOrbitCivilians = Math.Min(MaxTourists, SaveInfo.LandingOrbitCivilians + 1);
+                            GUILayout.FlexibleSpace();
+                        }
                     }
                 }
             }
@@ -1312,39 +1772,59 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("4-Crew Outpost")) SaveInfo.BuildSpaceStationCrewAmount = 4;
-                    if (GUILayout.Button("8-Crew Research Hub")) SaveInfo.BuildSpaceStationCrewAmount = 8;
-                    if (GUILayout.Button("12-Crew Gateway")) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button("4-Crew Outpost", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("8-Crew Research Hub", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("12-Crew Gateway", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                    GUILayout.FlexibleSpace();
                 }
             }
 
-            using (new GUILayout.VerticalScope(boxStyle))
+            using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Station Location & Capacity", sectionTitleStyle);
-                DrawBodySelectorCard(
-                    body,
-                    true,
-                    150000,
-                    12,
-                    idx => { SaveInfo.BuildSpaceStationIDX = idx; },
-                    () => BodySelection.StartBodySelection(() => { }, buildSpaceStation: true));
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(425f)))
+                {
+                    GUILayout.Label("Station Location", sectionTitleStyle);
+                    DrawBodySelectorCard(
+                        body,
+                        true,
+                        150000,
+                        12,
+                        idx => { SaveInfo.BuildSpaceStationIDX = idx; },
+                        () => BodySelection.StartBodySelection(() => { }, buildSpaceStation: true));
+                }
 
                 GUILayout.Space(6f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Crew Capacity:", mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("-", GUILayout.Width(36f)))
-                        SaveInfo.BuildSpaceStationCrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount - 1);
-                    GUILayout.Label(SaveInfo.BuildSpaceStationCrewAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                    if (GUILayout.Button("+", GUILayout.Width(36f)))
-                        SaveInfo.BuildSpaceStationCrewAmount++;
 
-                    GUILayout.Space(10f);
-                    if (GUILayout.Button("2", GUILayout.Width(32f))) SaveInfo.BuildSpaceStationCrewAmount = 2;
-                    if (GUILayout.Button("4", GUILayout.Width(32f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
-                    if (GUILayout.Button("8", GUILayout.Width(32f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
-                    if (GUILayout.Button("12", GUILayout.Width(36f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.ExpandWidth(true)))
+                {
+                    GUILayout.Label("Station Capacity & Bonus Scaling", sectionTitleStyle);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Crew Capacity:", mutedLabelStyle, GUILayout.Width(115f));
+                        if (GUILayout.Button("-", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                            SaveInfo.BuildSpaceStationCrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount - 1);
+                        GUILayout.Label(SaveInfo.BuildSpaceStationCrewAmount.ToString(), valueLabelStyle, GUILayout.Width(32f));
+                        if (GUILayout.Button("+", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                            SaveInfo.BuildSpaceStationCrewAmount++;
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(4f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Quick Size:", smallMutedStyle, GUILayout.Width(115f));
+                        if (GUILayout.Button("2", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 2;
+                        if (GUILayout.Button("4", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
+                        if (GUILayout.Button("8", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
+                        if (GUILayout.Button("12", BtnStyle, GUILayout.Width(38f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                        GUILayout.FlexibleSpace();
+                    }
+
+                    GUILayout.Space(6f);
+                    GUILayout.Label("Extra crew seats beyond minimum pay an Over-Capacity Bonus (+$5,000 & +1 Rep per seat).", smallMutedStyle);
                 }
             }
 
@@ -1359,8 +1839,8 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("7-Day Visit"))
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button("7-Day Visit", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
                         SaveInfo.crewAmount = 2;
@@ -1368,7 +1848,8 @@ namespace MissionControllerEC
                         SaveInfo.transferTouristTrue = false;
                         SaveInfo.transferTouristAmount = 0;
                     }
-                    if (GUILayout.Button("Staff Station"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Staff Station", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.OneWayDelivery);
                         SaveInfo.crewAmount = 3;
@@ -1376,7 +1857,8 @@ namespace MissionControllerEC
                         SaveInfo.transferTouristTrue = false;
                         SaveInfo.transferTouristAmount = 0;
                     }
-                    if (GUILayout.Button("ISS Handover (3)"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("ISS Handover (3)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.CrewRotation);
                         SaveInfo.crewAmount = 3;
@@ -1384,7 +1866,8 @@ namespace MissionControllerEC
                         SaveInfo.transferTouristTrue = false;
                         SaveInfo.transferTouristAmount = 0;
                     }
-                    if (GUILayout.Button("VIP Visit (+2)"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("VIP Visit (+2)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
                         SaveInfo.crewAmount = 1;
@@ -1392,6 +1875,7 @@ namespace MissionControllerEC
                         SaveInfo.transferTouristTrue = true;
                         SaveInfo.transferTouristAmount = 2;
                     }
+                    GUILayout.FlexibleSpace();
                 }
             }
 
@@ -1401,27 +1885,33 @@ namespace MissionControllerEC
 
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Mission Type:", mutedLabelStyle, GUILayout.Width(95f));
+                    GUILayout.Label("Mission Type:", mutedLabelStyle, GUILayout.Width(92f));
                     if (GUILayout.Button("Round-Trip Visit",
-                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.RoundTrip ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.RoundTrip ? activeToggleBtnStyle : BtnStyle,
+                        GUILayout.Width(132f), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.RoundTrip);
                     }
+                    GUILayout.Space(4f);
                     if (GUILayout.Button("One-Way Delivery",
-                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery ? activeToggleBtnStyle : BtnStyle,
+                        GUILayout.Width(136f), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.OneWayDelivery);
                     }
+                    GUILayout.Space(4f);
                     if (GUILayout.Button("Crew Rotation",
-                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation ? activeToggleBtnStyle : GUI.skin.button))
+                        SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation ? activeToggleBtnStyle : BtnStyle,
+                        GUILayout.Width(120f), GUILayout.Height(24f)))
                     {
                         SetCrewTransferMode(SaveInfo.CrewTransferMode.CrewRotation);
                     }
+                    GUILayout.FlexibleSpace();
                 }
 
                 string modeSummary;
                 if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.OneWayDelivery)
-                    modeSummary = "Launch fresh crew to staff the station or base—completes on arrival with no return trip.";
+                    modeSummary = "Launch fresh crew to staff the station or base \u2014 completes on arrival with no return trip.";
                 else if (SaveInfo.crewTransferMode == SaveInfo.CrewTransferMode.CrewRotation)
                     modeSummary = "Deliver fresh relief crew and return the current station crew to Kerbin (on your new ship or a docked return craft).";
                 else
@@ -1476,10 +1966,10 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label(crewLabel, mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("-", GUILayout.Width(36f)))
+                    if (GUILayout.Button("-", BtnStyle, GUILayout.Width(34f), GUILayout.Height(22f)))
                         SaveInfo.crewAmount = Math.Max(minCrew, SaveInfo.crewAmount - 1);
-                    GUILayout.Label(SaveInfo.crewAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                    if (GUILayout.Button("+", GUILayout.Width(36f)))
+                    GUILayout.Label(SaveInfo.crewAmount.ToString(), valueLabelStyle, GUILayout.Width(34f));
+                    if (GUILayout.Button("+", BtnStyle, GUILayout.Width(34f), GUILayout.Height(22f)))
                         SaveInfo.crewAmount++;
                     GUILayout.FlexibleSpace();
                 }
@@ -1496,14 +1986,12 @@ namespace MissionControllerEC
                     using (new GUILayout.HorizontalScope())
                     {
                         GUILayout.Label(durationLabel, mutedLabelStyle, GUILayout.Width(145f));
-                        GUILayout.Label(durationValue, valueLabelStyle);
-                    }
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button("- Month")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinMonth);
-                        if (GUILayout.Button("- Day")) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinDay);
-                        if (GUILayout.Button("+ Day")) SaveInfo.crewTime += SecondsPerKerbinDay;
-                        if (GUILayout.Button("+ Month")) SaveInfo.crewTime += SecondsPerKerbinMonth;
+                        GUILayout.Label(durationValue, valueLabelStyle, GUILayout.Width(160f));
+                        if (GUILayout.Button("- Month", BtnStyle, GUILayout.Width(68f), GUILayout.Height(22f))) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinMonth);
+                        if (GUILayout.Button("- Day", BtnStyle, GUILayout.Width(54f), GUILayout.Height(22f))) SaveInfo.crewTime = Math.Max(0, SaveInfo.crewTime - SecondsPerKerbinDay);
+                        if (GUILayout.Button("+ Day", BtnStyle, GUILayout.Width(54f), GUILayout.Height(22f))) SaveInfo.crewTime += SecondsPerKerbinDay;
+                        if (GUILayout.Button("+ Month", BtnStyle, GUILayout.Width(68f), GUILayout.Height(22f))) SaveInfo.crewTime += SecondsPerKerbinMonth;
+                        GUILayout.FlexibleSpace();
                     }
                 }
 
@@ -1530,14 +2018,14 @@ namespace MissionControllerEC
                         using (new GUILayout.HorizontalScope())
                         {
                             GUILayout.Label("Tourist Count (0-6):", mutedLabelStyle, GUILayout.Width(145f));
-                            if (GUILayout.Button("-", GUILayout.Width(36f)))
+                            if (GUILayout.Button("-", BtnStyle, GUILayout.Width(34f), GUILayout.Height(22f)))
                             {
                                 SaveInfo.transferTouristAmount = Math.Max(0, SaveInfo.transferTouristAmount - 1);
                                 if (SaveInfo.transferTouristAmount == 0)
                                     SaveInfo.crewAmount = Math.Max(1, SaveInfo.crewAmount);
                             }
-                            GUILayout.Label(SaveInfo.transferTouristAmount.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                            if (GUILayout.Button("+", GUILayout.Width(36f)))
+                            GUILayout.Label(SaveInfo.transferTouristAmount.ToString(), valueLabelStyle, GUILayout.Width(34f));
+                            if (GUILayout.Button("+", BtnStyle, GUILayout.Width(34f), GUILayout.Height(22f)))
                                 SaveInfo.transferTouristAmount = Math.Min(MaxTourists, SaveInfo.transferTouristAmount + 1);
                             GUILayout.FlexibleSpace();
                         }
@@ -1598,10 +2086,13 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("Top-Up (500)")) SetSupplyAmount(500);
-                    if (GUILayout.Button("Tanker (2,000)")) SetSupplyAmount(2000);
-                    if (GUILayout.Button("Heavy Depot (5,000)")) SetSupplyAmount(5000);
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button("Top-Up (500)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SetSupplyAmount(500);
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Tanker (2,000)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SetSupplyAmount(2000);
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Heavy Depot (5,000)", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SetSupplyAmount(5000);
+                    GUILayout.FlexibleSpace();
                 }
             }
 
@@ -1614,26 +2105,27 @@ namespace MissionControllerEC
                 int resCount = settings.SupplyResourceList != null ? settings.SupplyResourceList.Count : 0;
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Resource:", mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("< Prev", GUILayout.Width(65f)) && resCount > 0)
+                    GUILayout.Label("Resource:", mutedLabelStyle, GUILayout.Width(95f));
+                    if (GUILayout.Button("< Prev", BtnStyle, GUILayout.Width(64f), GUILayout.Height(22f)) && resCount > 0)
                     {
                         selectedResourceIndex = Tools.CycleIndex(selectedResourceIndex, -1, resCount);
                         SaveInfo.ResourceName = settings.SupplyResourceList[selectedResourceIndex];
                     }
-                    GUILayout.Label(SaveInfo.ResourceName, valueLabelStyle);
-                    GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Next >", GUILayout.Width(65f)) && resCount > 0)
+                    GUILayout.Space(8f);
+                    GUILayout.Label(SaveInfo.ResourceName, valueLabelStyle, GUILayout.Width(160f));
+                    if (GUILayout.Button("Next >", BtnStyle, GUILayout.Width(64f), GUILayout.Height(22f)) && resCount > 0)
                     {
                         selectedResourceIndex = Tools.CycleIndex(selectedResourceIndex, 1, resCount);
                         SaveInfo.ResourceName = settings.SupplyResourceList[selectedResourceIndex];
                     }
+                    GUILayout.FlexibleSpace();
                 }
 
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Amount:", mutedLabelStyle, GUILayout.Width(145f));
-                    string edited = GUILayout.TextField(supplyAmountInput, GUILayout.Width(100f));
+                    GUILayout.Label("Amount:", mutedLabelStyle, GUILayout.Width(95f));
+                    string edited = GUILayout.TextField(supplyAmountInput, FieldStyle, GUILayout.Width(100f));
                     if (edited != supplyAmountInput)
                     {
                         supplyAmountInput = edited;
@@ -1641,10 +2133,12 @@ namespace MissionControllerEC
                         if (double.TryParse(edited, out parsed) && !double.IsNaN(parsed) && !double.IsInfinity(parsed))
                             SaveInfo.supplyAmount = Math.Max(1.0, parsed);
                     }
-                    if (GUILayout.Button("-1000")) AdjustSupplyAmount(-1000);
-                    if (GUILayout.Button("-100")) AdjustSupplyAmount(-100);
-                    if (GUILayout.Button("+100")) AdjustSupplyAmount(100);
-                    if (GUILayout.Button("+1000")) AdjustSupplyAmount(1000);
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button("-1000", BtnStyle, GUILayout.Width(54f), GUILayout.Height(22f))) AdjustSupplyAmount(-1000);
+                    if (GUILayout.Button("-100", BtnStyle, GUILayout.Width(48f), GUILayout.Height(22f))) AdjustSupplyAmount(-100);
+                    if (GUILayout.Button("+100", BtnStyle, GUILayout.Width(48f), GUILayout.Height(22f))) AdjustSupplyAmount(100);
+                    if (GUILayout.Button("+1000", BtnStyle, GUILayout.Width(54f), GUILayout.Height(22f))) AdjustSupplyAmount(1000);
+                    GUILayout.FlexibleSpace();
                 }
             }
 
@@ -1672,65 +2166,82 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(95f));
-                    if (GUILayout.Button("Crewed Sample Return"))
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button("Crewed Sample Return", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SaveInfo.SampleReturnAutomated = false;
                         SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew);
                     }
-                    if (GUILayout.Button("Automated Probe Return"))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Automated Probe Return", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                     {
                         SaveInfo.SampleReturnAutomated = true;
                         SaveInfo.SampleReturnCrew = 0;
                     }
+                    GUILayout.FlexibleSpace();
                 }
             }
 
-            using (new GUILayout.VerticalScope(boxStyle))
+            using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Sample Target & Return Profile", sectionTitleStyle);
-                DrawBodySelectorCard(
-                    body,
-                    false,
-                    0,
-                    0,
-                    idx =>
-                    {
-                        int bodyCount = FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Count : 0;
-                        int current = body != null ? body.flightGlobalsIndex : idx;
-                        int delta = (bodyCount > 1 && idx == Tools.CycleIndex(current, -1, bodyCount, 1)) ? -1 : 1;
-                        SaveInfo.SampleReturnBodyIDX = CycleSolidNonHomeBody(current, delta);
-                    },
-                    () => BodySelection.StartBodySelection(() => { }, sampleReturn: true));
-
-                GUILayout.Space(6f);
-                using (new GUILayout.HorizontalScope())
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.Width(425f)))
                 {
-                    GUILayout.Label("Expedition Type:", mutedLabelStyle, GUILayout.Width(145f));
-                    if (GUILayout.Button("Crewed Lander", !SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.SampleReturnAutomated = false;
-                        SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew);
-                    }
-                    if (GUILayout.Button("Automated Probe", SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.SampleReturnAutomated = true;
-                        SaveInfo.SampleReturnCrew = 0;
-                    }
+                    GUILayout.Label("Sample Target Body", sectionTitleStyle);
+                    DrawBodySelectorCard(
+                        body,
+                        false,
+                        0,
+                        0,
+                        idx =>
+                        {
+                            int bodyCount = FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Count : 0;
+                            int current = body != null ? body.flightGlobalsIndex : idx;
+                            int delta = (bodyCount > 1 && idx == Tools.CycleIndex(current, -1, bodyCount, 1)) ? -1 : 1;
+                            SaveInfo.SampleReturnBodyIDX = CycleSolidNonHomeBody(current, delta);
+                        },
+                        () => BodySelection.StartBodySelection(() => { }, sampleReturn: true));
                 }
 
-                if (!SaveInfo.SampleReturnAutomated)
+                GUILayout.Space(6f);
+
+                using (new GUILayout.VerticalScope(boxStyle, GUILayout.ExpandWidth(true)))
                 {
-                    GUILayout.Space(4f);
+                    GUILayout.Label("Return Profile & Crew", sectionTitleStyle);
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Required Crew:", mutedLabelStyle, GUILayout.Width(145f));
-                        if (GUILayout.Button("-", GUILayout.Width(36f)))
-                            SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew - 1);
-                        GUILayout.Label(SaveInfo.SampleReturnCrew.ToString(), valueLabelStyle, GUILayout.Width(36f));
-                        if (GUILayout.Button("+", GUILayout.Width(36f)))
-                            SaveInfo.SampleReturnCrew++;
+                        GUILayout.Label("Expedition Type:", mutedLabelStyle, GUILayout.Width(118f));
+                        if (GUILayout.Button("Crewed Lander", !SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : BtnStyle, GUILayout.Width(122f), GUILayout.Height(24f)))
+                        {
+                            SaveInfo.SampleReturnAutomated = false;
+                            SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew);
+                        }
+                        GUILayout.Space(4f);
+                        if (GUILayout.Button("Automated Probe", SaveInfo.SampleReturnAutomated ? activeToggleBtnStyle : BtnStyle, GUILayout.Width(134f), GUILayout.Height(24f)))
+                        {
+                            SaveInfo.SampleReturnAutomated = true;
+                            SaveInfo.SampleReturnCrew = 0;
+                        }
                         GUILayout.FlexibleSpace();
+                    }
+
+                    if (!SaveInfo.SampleReturnAutomated)
+                    {
+                        GUILayout.Space(4f);
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            GUILayout.Label("Required Crew:", mutedLabelStyle, GUILayout.Width(118f));
+                            if (GUILayout.Button("-", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                                SaveInfo.SampleReturnCrew = Math.Max(1, SaveInfo.SampleReturnCrew - 1);
+                            GUILayout.Label(SaveInfo.SampleReturnCrew.ToString(), valueLabelStyle, GUILayout.Width(32f));
+                            if (GUILayout.Button("+", BtnStyle, GUILayout.Width(32f), GUILayout.Height(22f)))
+                                SaveInfo.SampleReturnCrew++;
+                            GUILayout.FlexibleSpace();
+                        }
+                    }
+                    else
+                    {
+                        GUILayout.Space(4f);
+                        GUILayout.Label("Automated Probe Return requires 0 crew and pays ~75% of crewed expedition rewards.", smallMutedStyle);
                     }
                 }
             }
@@ -1740,615 +2251,10 @@ namespace MissionControllerEC
                 ref SaveInfo.SampleReturnDesc);
         }
 
-        internal void DrawModularMissionFields()
-        {
-            SaveInfo.EnsureModularMissionDefaults();
-            CelestialBody body = Tools.GetSafeBody(SaveInfo.ModularMissionBodyIDX);
-            if (modularPresets == null)
-                modularPresets = ModularMissionPresetStore.LoadAll();
-
-            using (new GUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    showModularGuide ? "Modular Custom Mission — Player Guide" : "Build a custom 1–4 objective contract on one screen.",
-                    smallMutedStyle);
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button(showModularGuide ? "<- Back to Builder" : "How It Works / Guide...", GUILayout.Width(165f), GUILayout.Height(24f)))
-                {
-                    showModularGuide = !showModularGuide;
-                    bodyScrollPos = Vector2.zero;
-                }
-            }
-            GUILayout.Space(4f);
-
-            if (showModularGuide)
-            {
-                DrawModularMissionGuide();
-                return;
-            }
-
-            // 1. Saved User Presets (ConfigNode)
-            using (new GUILayout.VerticalScope(boxStyle))
-            {
-                GUILayout.Label("Saved User Presets (PluginData/ModularMissionPresets.cfg)", sectionTitleStyle);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Preset Name:", mutedLabelStyle, GUILayout.Width(95f));
-                    modularPresetName = GUILayout.TextField(modularPresetName ?? string.Empty, 40);
-                    if (GUILayout.Button("Save Preset", GUILayout.Width(100f)))
-                    {
-                        ModularMissionPresetStore.SaveCurrent(modularPresetName);
-                        modularPresets = ModularMissionPresetStore.LoadAll();
-                        modularPresetIdx = Math.Max(0, modularPresets.FindIndex(p =>
-                            string.Equals(p.Name, (modularPresetName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)));
-                        modularPresetStatus = "Saved preset '" + (modularPresetName ?? string.Empty).Trim() + "'.";
-                    }
-                }
-
-                if (modularPresets.Count > 0)
-                {
-                    modularPresetIdx = Mathf.Clamp(modularPresetIdx, 0, modularPresets.Count - 1);
-                    GUILayout.Space(4f);
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        if (GUILayout.Button("<", GUILayout.Width(28f)))
-                            modularPresetIdx = (modularPresetIdx - 1 + modularPresets.Count) % modularPresets.Count;
-                        GUILayout.Label(modularPresets[modularPresetIdx].Name, valueLabelStyle);
-                        if (GUILayout.Button(">", GUILayout.Width(28f)))
-                            modularPresetIdx = (modularPresetIdx + 1) % modularPresets.Count;
-                        if (GUILayout.Button("Load", GUILayout.Width(65f)))
-                        {
-                            ModularMissionPresetStore.Apply(modularPresets[modularPresetIdx]);
-                            SyncNumericTextFields();
-                            modularPresetStatus = "Loaded preset '" + modularPresets[modularPresetIdx].Name + "'.";
-                        }
-                        if (GUILayout.Button("Del", GUILayout.Width(50f)))
-                        {
-                            string delName = modularPresets[modularPresetIdx].Name;
-                            ModularMissionPresetStore.Delete(delName);
-                            modularPresets = ModularMissionPresetStore.LoadAll();
-                            modularPresetIdx = 0;
-                            modularPresetStatus = "Deleted preset '" + delName + "'.";
-                        }
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(modularPresetStatus))
-                    GUILayout.Label(modularPresetStatus, smallMutedStyle);
-            }
-
-            // 2. Destination & Mode
-            using (new GUILayout.VerticalScope(boxStyle))
-            {
-                GUILayout.Label("Destination & Mission Mode", sectionTitleStyle);
-                DrawBodySelectorCard(
-                    body,
-                    SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit,
-                    SaveInfo.ModularAltMeters,
-                    SaveInfo.ModularIncDeg,
-                    idx =>
-                    {
-                        SaveInfo.ModularMissionBodyIDX = idx;
-                        SaveInfo.EnsureModularMissionDefaults();
-                        SyncNumericTextFields();
-                    },
-                    () => BodySelection.StartBodySelection(() =>
-                    {
-                        SaveInfo.EnsureModularMissionDefaults();
-                        SyncNumericTextFields();
-                    }, modularMission: true));
-
-                GUILayout.Space(6f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Mission Mode:", mutedLabelStyle, GUILayout.Width(100f));
-                    if (GUILayout.Button("Flyby", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Flyby;
-                        SaveInfo.ModularUseOrbitHold = false;
-                        if (SaveInfo.ModularScience != SaveInfo.ModularScienceType.StockScience)
-                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
-                        SaveInfo.ModularPlantFlag = false;
-                        SaveInfo.ModularUseDocking = false;
-                        SaveInfo.ModularTightOrbit = false;
-                    }
-                    if (GUILayout.Button("Orbit", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Orbit;
-                        SaveInfo.ModularPlantFlag = false;
-                        if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec ||
-                            SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample)
-                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
-                    }
-                    if (GUILayout.Button("Landing", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.Landing;
-                        SaveInfo.ModularTightOrbit = false;
-                        if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample)
-                            SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
-                    }
-                    if (GUILayout.Button("Landing + Return", SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularMode = SaveInfo.ModularMissionMode.LandingAndReturn;
-                        SaveInfo.ModularReturnHome = false;
-                        SaveInfo.ModularTightOrbit = false;
-                    }
-                }
-
-                if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit || SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby)
-                {
-                    GUILayout.Space(4f);
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        string altLabel = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby ? "Max Flyby (m):" : "Target Orbit (m):";
-                        GUILayout.Label(altLabel, mutedLabelStyle, GUILayout.Width(115f));
-                        modularAltInput = GUILayout.TextField(modularAltInput ?? string.Empty, 12, GUILayout.Width(110f));
-                        if (double.TryParse(modularAltInput, out double parsedAlt) && parsedAlt > 1000.0)
-                            SaveInfo.ModularAltMeters = parsedAlt;
-                        if (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit)
-                        {
-                            GUILayout.Space(10f);
-                            GUILayout.Label(string.Format("Inc: {0:0}°", SaveInfo.ModularIncDeg), mutedLabelStyle, GUILayout.Width(60f));
-                            SaveInfo.ModularIncDeg = Math.Round(GUILayout.HorizontalSlider((float)SaveInfo.ModularIncDeg, 0f, 90f));
-                        }
-                    }
-                }
-            }
-
-            // 3. Toggleable Objectives (1 to 4 active)
-            int objCount = SaveInfo.GetModularObjectiveCount();
-            using (new GUILayout.VerticalScope(boxStyle))
-            {
-                GUILayout.Label(string.Format("Mission Objectives (Selected: {0} / 4)", objCount),
-                    (objCount >= 1 && objCount <= 4) ? sectionTitleStyle : warningStyle);
-
-                // Objective A: Orbit Hold Timer
-                bool canAddMore = objCount < 4;
-                bool isFlyby = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Flyby;
-                GUI.enabled = !isFlyby && (SaveInfo.ModularUseOrbitHold || canAddMore);
-                SaveInfo.ModularUseOrbitHold = GUILayout.Toggle(SaveInfo.ModularUseOrbitHold, " Orbit Hold Timer");
-                GUI.enabled = true;
-                if (SaveInfo.ModularUseOrbitHold)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label("Duration:", smallMutedStyle, GUILayout.Width(65f));
-                        DrawModularDurationBtn("6h", 21600.0, ref SaveInfo.ModularOrbitHoldSeconds);
-                        DrawModularDurationBtn("12h", 43200.0, ref SaveInfo.ModularOrbitHoldSeconds);
-                        DrawModularDurationBtn("24h", 86400.0, ref SaveInfo.ModularOrbitHoldSeconds);
-                        DrawModularDurationBtn("3d", 259200.0, ref SaveInfo.ModularOrbitHoldSeconds);
-                    }
-                }
-
-                // Objective B: Satellite Spec & Frequency
-                GUI.enabled = SaveInfo.ModularUseSatSpec || objCount < 4;
-                SaveInfo.ModularUseSatSpec = GUILayout.Toggle(SaveInfo.ModularUseSatSpec, " Satellite Spec & Frequency Lock");
-                GUI.enabled = true;
-                if (SaveInfo.ModularUseSatSpec)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        string[] satTypes = { "Communication", "Navigation", "Weather", "Research" };
-                        for (int i = 0; i < satTypes.Length; i++)
-                        {
-                            string st = satTypes[i];
-                            if (GUILayout.Button(st, SaveInfo.ModularSatType == st ? activeToggleBtnStyle : GUI.skin.button))
-                                SaveInfo.ModularSatType = st;
-                        }
-                    }
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label(string.Format("Freq: {0:0.0} MHz", SaveInfo.ModularSatFreq), smallMutedStyle, GUILayout.Width(105f));
-                        if (GUILayout.Button("-10", GUILayout.Width(42f))) SaveInfo.ModularSatFreq = Math.Max(10f, SaveInfo.ModularSatFreq - 10f);
-                        if (GUILayout.Button("+10", GUILayout.Width(42f))) SaveInfo.ModularSatFreq = Math.Min(990f, SaveInfo.ModularSatFreq + 10f);
-                        GUILayout.FlexibleSpace();
-                    }
-                }
-
-                // Objective C: Science Scan / Sample
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Science:", mutedLabelStyle, GUILayout.Width(65f));
-                    bool sciActive = SaveInfo.ModularScience != SaveInfo.ModularScienceType.None;
-                    if (GUILayout.Button("None", !sciActive ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.None;
-
-                    GUI.enabled = sciActive || objCount < 4;
-                    if (GUILayout.Button("Stock Sci", SaveInfo.ModularScience == SaveInfo.ModularScienceType.StockScience ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.StockScience;
-
-                    GUI.enabled = !isFlyby && (sciActive || objCount < 4);
-                    if (GUILayout.Button("Ionization", SaveInfo.ModularScience == SaveInfo.ModularScienceType.OrbitalIonization ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.OrbitalIonization;
-
-                    GUI.enabled = !isFlyby && (sciActive || objCount < 4) && SaveInfo.ModularMode != SaveInfo.ModularMissionMode.Orbit;
-                    if (GUILayout.Button("Mass Spec", SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.LanderMassSpec;
-
-                    GUI.enabled = (sciActive || objCount < 4) && SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn && (body == null || !body.isHomeWorld);
-                    if (GUILayout.Button("Sample Return", SaveInfo.ModularScience == SaveInfo.ModularScienceType.SurfaceSample ? activeToggleBtnStyle : GUI.skin.button))
-                        SaveInfo.ModularScience = SaveInfo.ModularScienceType.SurfaceSample;
-                    GUI.enabled = true;
-                }
-                if (SaveInfo.ModularScience == SaveInfo.ModularScienceType.OrbitalIonization ||
-                    SaveInfo.ModularScience == SaveInfo.ModularScienceType.LanderMassSpec)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label("Scan Time:", smallMutedStyle, GUILayout.Width(70f));
-                        DrawModularDurationBtn("30m", 1800.0, ref SaveInfo.ModularScienceSeconds);
-                        DrawModularDurationBtn("1h", 3600.0, ref SaveInfo.ModularScienceSeconds);
-                        DrawModularDurationBtn("3h", 10800.0, ref SaveInfo.ModularScienceSeconds);
-                    }
-                }
-
-                // Objective D: Crew / Probe & Tourists (Crewed and Tourists can be toggled independently or combined; clicking an active button unselects just that type)
-                // Note: Found it limiting that only one crew/passenger type could be picked; future expansion could include specific crew roles (Scientists, Engineers, Pilots).
-                GUILayout.Space(4f);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label("Crew:", mutedLabelStyle, GUILayout.Width(65f));
-                    bool isUncrewed = SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.UncrewedProbe;
-                    bool isCrewed = SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed;
-                    bool isTourists = SaveInfo.ModularUseTourists;
-                    bool anyCrewActive = isUncrewed || isCrewed || isTourists;
-
-                    if (GUILayout.Button("Any", !anyCrewActive ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
-                        SaveInfo.ModularUseTourists = false;
-                    }
-
-                    GUI.enabled = isUncrewed || (!isCrewed && !isTourists && objCount < 4) || ((isCrewed || isTourists) && objCount <= 4);
-                    if (GUILayout.Button("Uncrewed", isUncrewed ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        if (isUncrewed)
-                            SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
-                        else
-                        {
-                            SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.UncrewedProbe;
-                            SaveInfo.ModularUseTourists = false;
-                            SaveInfo.ModularPlantFlag = false;
-                        }
-                    }
-
-                    GUI.enabled = isCrewed || objCount < 4 || isUncrewed;
-                    if (GUILayout.Button("Crewed", isCrewed ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        SaveInfo.ModularCrew = isCrewed
-                            ? SaveInfo.ModularCrewMode.Any
-                            : SaveInfo.ModularCrewMode.Crewed;
-                    }
-
-                    GUI.enabled = isTourists || objCount < 4 || isUncrewed;
-                    if (GUILayout.Button("Tourists", isTourists ? activeToggleBtnStyle : GUI.skin.button))
-                    {
-                        if (isTourists)
-                            SaveInfo.ModularUseTourists = false;
-                        else
-                        {
-                            if (isUncrewed)
-                                SaveInfo.ModularCrew = SaveInfo.ModularCrewMode.Any;
-                            SaveInfo.ModularUseTourists = true;
-                        }
-                    }
-                    GUI.enabled = true;
-                }
-                if (SaveInfo.ModularCrew == SaveInfo.ModularCrewMode.Crewed)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label("Crew Count:", smallMutedStyle, GUILayout.Width(90f));
-                        if (GUILayout.Button("-", GUILayout.Width(32f)))
-                            SaveInfo.ModularCrewCount = Math.Max(1, SaveInfo.ModularCrewCount - 1);
-                        GUILayout.Label(SaveInfo.ModularCrewCount.ToString(), valueLabelStyle, GUILayout.Width(28f));
-                        if (GUILayout.Button("+", GUILayout.Width(32f)))
-                            SaveInfo.ModularCrewCount = Math.Min(6, SaveInfo.ModularCrewCount + 1);
-                        GUILayout.FlexibleSpace();
-                    }
-                }
-                if (SaveInfo.ModularUseTourists)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label("Tourist Count:", smallMutedStyle, GUILayout.Width(90f));
-                        if (GUILayout.Button("-", GUILayout.Width(32f)))
-                            SaveInfo.ModularTouristCount = Math.Max(1, SaveInfo.ModularTouristCount - 1);
-                        GUILayout.Label(SaveInfo.ModularTouristCount.ToString(), valueLabelStyle, GUILayout.Width(28f));
-                        if (GUILayout.Button("+", GUILayout.Width(32f)))
-                            SaveInfo.ModularTouristCount = Math.Min(6, SaveInfo.ModularTouristCount + 1);
-                        GUILayout.FlexibleSpace();
-                    }
-                }
-
-                // Objective E: Plant a Flag (Stock)
-                bool canPlantFlag = (SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Landing ||
-                                     SaveInfo.ModularMode == SaveInfo.ModularMissionMode.LandingAndReturn) &&
-                                    SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.UncrewedProbe &&
-                                    (body == null || !body.isHomeWorld);
-                GUILayout.Space(2f);
-                GUI.enabled = canPlantFlag && (SaveInfo.ModularPlantFlag || objCount < 4);
-                SaveInfo.ModularPlantFlag = GUILayout.Toggle(SaveInfo.ModularPlantFlag, " Plant a Flag (Stock)");
-                GUI.enabled = true;
-
-                // Objective E2: Return Home (Land & Recover on Kerbin — great for Apollo 8 Flyby/Orbit + Return)
-                // Disabled for LandingAndReturn (already returns) and home-world missions (already on Kerbin).
-                bool canReturnHome = SaveInfo.ModularMode != SaveInfo.ModularMissionMode.LandingAndReturn &&
-                                     (body == null || !body.isHomeWorld);
-                if (!canReturnHome && SaveInfo.ModularReturnHome)
-                    SaveInfo.ModularReturnHome = false;
-                GUILayout.Space(2f);
-                GUI.enabled = canReturnHome && (SaveInfo.ModularReturnHome || objCount < 4);
-                SaveInfo.ModularReturnHome = GUILayout.Toggle(SaveInfo.ModularReturnHome, " Return Home (Land & Recover on Kerbin)");
-                GUI.enabled = true;
-
-                // Objective F: Orbital Docking (Existing Station/Base or 2-Launch Rendezvous)
-                bool dockingUnlocked = SaveInfo.IsDockingPortUnlocked();
-                if (!dockingUnlocked && SaveInfo.ModularUseDocking)
-                    SaveInfo.ModularUseDocking = false;
-
-                GUILayout.Space(2f);
-                GUI.enabled = dockingUnlocked && !isFlyby && (SaveInfo.ModularUseDocking || objCount < 4);
-                SaveInfo.ModularUseDocking = GUILayout.Toggle(SaveInfo.ModularUseDocking, " Orbital Docking (Station/Base or 2-Launch)");
-                GUI.enabled = true;
-                if (!dockingUnlocked)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        GUILayout.Label("Locked: Research a Docking Port in R&D first (e.g. Miniaturization).", warningStyle);
-                    }
-                }
-                if (SaveInfo.ModularUseDocking)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        if (GUILayout.Button("Existing Target", !SaveInfo.ModularDockTwoLaunch ? activeToggleBtnStyle : GUI.skin.button))
-                            SaveInfo.ModularDockTwoLaunch = false;
-                        if (GUILayout.Button("2-Launch Rendezvous", SaveInfo.ModularDockTwoLaunch ? activeToggleBtnStyle : GUI.skin.button))
-                            SaveInfo.ModularDockTwoLaunch = true;
-                    }
-
-                    if (!SaveInfo.ModularDockTwoLaunch)
-                    {
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            if (vessels.Count == 0)
-                            {
-                                SaveInfo.ModularDockVesselId = string.Empty;
-                                SaveInfo.ModularDockVesselName = "None Loaded";
-                                GUILayout.Label("No Stations or Bases in flight (use 2-Launch Rendezvous instead!).", warningStyle);
-                            }
-                            else
-                            {
-                                modularDockVesselIdx = Mathf.Clamp(modularDockVesselIdx, 0, vessels.Count - 1);
-                                if (GUILayout.Button("<", GUILayout.Width(28f)))
-                                    modularDockVesselIdx = (modularDockVesselIdx - 1 + vessels.Count) % vessels.Count;
-                                SupplyVesselList dockTarget = vessels[modularDockVesselIdx];
-                                SaveInfo.ModularDockVesselId = dockTarget.vesselId;
-                                SaveInfo.ModularDockVesselName = dockTarget.vesselName;
-                                string bName = dockTarget.body != null ? dockTarget.body.bodyName : "?";
-                                GUILayout.Label(string.Format("{0} ({1})", dockTarget.vesselName, bName), valueLabelStyle);
-                                if (GUILayout.Button(">", GUILayout.Width(28f)))
-                                    modularDockVesselIdx = (modularDockVesselIdx + 1) % vessels.Count;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            GUILayout.Label("Launch 2 separate vessels after accepting & dock in orbit of target body.", smallMutedStyle);
-                        }
-                    }
-
-                    if (!SaveInfo.IsRcsUnlocked())
-                    {
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            GUILayout.Label("Tip: RCS thrusters aren't unlocked in R&D yet — docking without RCS is possible, just tricky!", warningStyle);
-                        }
-                    }
-                }
-
-                // Objective G: EVA Attach Part (Stock ConstructionParameter)
-                // Requires a crewed non-Flyby mission so a Kerbal can EVA and attach the part in orbit/landed.
-                bool canEvaAttach = !isFlyby && SaveInfo.ModularCrew != SaveInfo.ModularCrewMode.UncrewedProbe;
-                if (!canEvaAttach && SaveInfo.ModularUseEvaAttach)
-                    SaveInfo.ModularUseEvaAttach = false;
-                GUILayout.Space(2f);
-                GUI.enabled = canEvaAttach && (SaveInfo.ModularUseEvaAttach || objCount < 4);
-                bool prevEvaAttach = SaveInfo.ModularUseEvaAttach;
-                SaveInfo.ModularUseEvaAttach = GUILayout.Toggle(SaveInfo.ModularUseEvaAttach, " EVA Attach Part on Orbiting Vessel (Stock)");
-                GUI.enabled = true;
-                if (SaveInfo.ModularUseEvaAttach && !prevEvaAttach && orbitingTargets.Count > 0)
-                {
-                    modularEvaVesselIdx = Mathf.Clamp(modularEvaVesselIdx, 0, orbitingTargets.Count - 1);
-                    SyncModularOrbitToTarget(orbitingTargets[modularEvaVesselIdx]);
-                }
-                if (SaveInfo.ModularUseEvaAttach)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        if (orbitingTargets.Count == 0)
-                        {
-                            SaveInfo.ModularEvaVesselPersistentId = 0;
-                            SaveInfo.ModularEvaVesselName = "None Loaded";
-                            GUILayout.Label("No orbiting Probes/Satellites/Stations in flight.", warningStyle);
-                        }
-                        else
-                        {
-                            modularEvaVesselIdx = Mathf.Clamp(modularEvaVesselIdx, 0, orbitingTargets.Count - 1);
-                            bool vesselChanged = false;
-                            if (GUILayout.Button("<", GUILayout.Width(28f)))
-                            {
-                                modularEvaVesselIdx = (modularEvaVesselIdx - 1 + orbitingTargets.Count) % orbitingTargets.Count;
-                                vesselChanged = true;
-                            }
-                            OrbitingVesselTarget evaTarget = orbitingTargets[modularEvaVesselIdx];
-                            if (vesselChanged)
-                                SyncModularOrbitToTarget(evaTarget);
-                            SaveInfo.ModularEvaVesselPersistentId = evaTarget.PersistentId;
-                            SaveInfo.ModularEvaVesselName = evaTarget.Name;
-                            string ebName = evaTarget.Body != null ? evaTarget.Body.bodyName : "?";
-                            GUILayout.Label(string.Format("{0} ({1})", evaTarget.Name, ebName), valueLabelStyle);
-                            if (GUILayout.Button(">", GUILayout.Width(28f)))
-                            {
-                                modularEvaVesselIdx = (modularEvaVesselIdx + 1) % orbitingTargets.Count;
-                                SyncModularOrbitToTarget(orbitingTargets[modularEvaVesselIdx]);
-                            }
-                        }
-                    }
-
-                    List<KeyValuePair<string, string>> evaParts = GetUnlockedEvaParts();
-                    if (evaParts.Count > 0)
-                    {
-                        modularEvaPartIdx = Mathf.Clamp(modularEvaPartIdx, 0, evaParts.Count - 1);
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            GUILayout.Label("Attach Part:", smallMutedStyle, GUILayout.Width(75f));
-                            if (GUILayout.Button("<", GUILayout.Width(28f)))
-                                modularEvaPartIdx = (modularEvaPartIdx - 1 + evaParts.Count) % evaParts.Count;
-                            SaveInfo.ModularEvaPartName = evaParts[modularEvaPartIdx].Key;
-                            GUILayout.Label(evaParts[modularEvaPartIdx].Value, valueLabelStyle);
-                            if (GUILayout.Button(">", GUILayout.Width(28f)))
-                                modularEvaPartIdx = (modularEvaPartIdx + 1) % evaParts.Count;
-                        }
-                    }
-                }
-
-                // Objective H: Constellation Phasing (Circular Anchor Probe/Relay)
-                bool isOrbitMode = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit;
-                List<OrbitingVesselTarget> phaseAnchors = GetCircularPhaseAnchors(body);
-                if (!isOrbitMode && SaveInfo.ModularUsePhase)
-                    SaveInfo.ModularUsePhase = false;
-                GUILayout.Space(2f);
-                GUI.enabled = isOrbitMode && (SaveInfo.ModularUsePhase || (objCount < 4 && phaseAnchors.Count > 0));
-                bool prevModularPhase = SaveInfo.ModularUsePhase;
-                SaveInfo.ModularUsePhase = GUILayout.Toggle(SaveInfo.ModularUsePhase, " Constellation Phasing (Circular Anchor, 15m Lock)");
-                GUI.enabled = true;
-                if (SaveInfo.ModularUsePhase && !prevModularPhase && phaseAnchors.Count > 0)
-                {
-                    modularPhaseAnchorIdx = Mathf.Clamp(modularPhaseAnchorIdx, 0, phaseAnchors.Count - 1);
-                    SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
-                }
-                if (SaveInfo.ModularUsePhase)
-                {
-                    using (new GUILayout.HorizontalScope())
-                    {
-                        GUILayout.Space(20f);
-                        if (phaseAnchors.Count == 0)
-                        {
-                            SaveInfo.ModularPhaseAnchorPersistentId = 0;
-                            SaveInfo.ModularPhaseAnchorName = "None Loaded";
-                            GUILayout.Label(string.Format("No circular Probe/Relay satellites (ecc <= 0.03) orbiting {0}.", body != null ? body.bodyName : "Target"), warningStyle);
-                        }
-                        else
-                        {
-                            modularPhaseAnchorIdx = Mathf.Clamp(modularPhaseAnchorIdx, 0, phaseAnchors.Count - 1);
-                            if (GUILayout.Button("<", GUILayout.Width(28f)))
-                            {
-                                modularPhaseAnchorIdx = (modularPhaseAnchorIdx - 1 + phaseAnchors.Count) % phaseAnchors.Count;
-                                SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
-                            }
-                            OrbitingVesselTarget anchor = phaseAnchors[modularPhaseAnchorIdx];
-                            SaveInfo.ModularPhaseAnchorPersistentId = anchor.PersistentId;
-                            SaveInfo.ModularPhaseAnchorName = anchor.Name;
-                            GUILayout.Label(string.Format("{0} (~{1:N0} km, {2:0.#}°)", anchor.Name, anchor.OrbitAltMeters / 1000.0, anchor.ExactInclinationDeg), valueLabelStyle);
-                            if (GUILayout.Button(">", GUILayout.Width(28f)))
-                            {
-                                modularPhaseAnchorIdx = (modularPhaseAnchorIdx + 1) % phaseAnchors.Count;
-                                SyncModularToPhaseAnchor(phaseAnchors[modularPhaseAnchorIdx]);
-                            }
-                        }
-                    }
-                    if (phaseAnchors.Count > 0)
-                    {
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            DrawPhaseSpacingPresets(ref SaveInfo.ModularPhaseDeg);
-                        }
-                    }
-                }
-
-                // Objective I: Optional Repair Panel Bonus
-                GUILayout.Space(2f);
-                GUI.enabled = SaveInfo.ModularRepairBonus || objCount < 4;
-                SaveInfo.ModularRepairBonus = GUILayout.Toggle(SaveInfo.ModularRepairBonus, " Optional Repair Panel Bonus");
-                GUI.enabled = true;
-
-                // External Add-On Modular Objectives (registered via MC3Api)
-                IReadOnlyList<MC3ModularModule> extModules = MC3Api.GetRegisteredModularModules();
-                for (int i = 0; i < extModules.Count; i++)
-                {
-                    MC3ModularModule mod = extModules[i];
-                    if (!MC3Api.SafeIsAvailable(mod, body, SaveInfo.ModularMode))
-                        continue;
-
-                    bool enabled = MC3Api.SafeIsEnabled(mod);
-                    GUILayout.Space(2f);
-                    GUI.enabled = enabled || objCount < 4;
-                    string label = " " + (string.IsNullOrEmpty(mod.DisplayName) ? mod.Id : mod.DisplayName);
-                    bool nextEnabled = GUILayout.Toggle(enabled, label);
-                    GUI.enabled = true;
-
-                    if (nextEnabled != enabled)
-                    {
-                        MC3Api.SafeSetEnabled(mod, nextEnabled);
-                        enabled = nextEnabled;
-                    }
-
-                    if (enabled && mod.DrawConfigUI != null)
-                    {
-                        using (new GUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20f);
-                            using (new GUILayout.VerticalScope())
-                            {
-                                try { mod.DrawConfigUI(body, SaveInfo.ModularMode); }
-                                catch (Exception ex) { Debug.LogWarning("[MC3Api] Modular DrawConfigUI error (" + mod.Id + "): " + ex.Message); }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Challenge Modifiers
-            using (new GUILayout.VerticalScope(boxStyle))
-            {
-                GUILayout.Label("Challenge Modifiers (Payout Multipliers)", sectionTitleStyle);
-                if (SaveInfo.ModularUseEvaAttach && SaveInfo.ModularTightOrbit)
-                    SaveInfo.ModularTightOrbit = false;
-                GUI.enabled = SaveInfo.ModularMode == SaveInfo.ModularMissionMode.Orbit && !SaveInfo.ModularUseEvaAttach;
-                SaveInfo.ModularTightOrbit = GUILayout.Toggle(SaveInfo.ModularTightOrbit, " Tight Orbit Tolerance (+25% Funds/Rep)");
-                GUI.enabled = true;
-                SaveInfo.ModularRushDeadline = GUILayout.Toggle(SaveInfo.ModularRushDeadline, " Rush Deadline (+20% Funds/Rep, 0.5x Deadline)");
-                SaveInfo.ModularOverCapacityBonus = GUILayout.Toggle(SaveInfo.ModularOverCapacityBonus, " Over-Capacity Bonus (Extra Crew Seats)");
-            }
-
-            DrawTitleDescSection(
-                ref SaveInfo.ModularMissionName,
-                ref SaveInfo.ModularMissionDesc);
-        }
-
         private void DrawModularDurationBtn(string label, double seconds, ref double targetField)
         {
             bool active = Math.Abs(targetField - seconds) < 1.0;
-            if (GUILayout.Button(label, active ? activeToggleBtnStyle : GUI.skin.button))
+            if (GUILayout.Button(label, active ? activeToggleBtnStyle : BtnStyle, GUILayout.Width(54f), GUILayout.Height(22f)))
                 targetField = seconds;
         }
 
@@ -2420,18 +2326,18 @@ namespace MissionControllerEC
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.Label("Spacing:", smallMutedStyle, GUILayout.Width(55f));
-                DrawPhasePresetBtn("180° (2-Sat)", 180.0, ref phaseDeg);
-                DrawPhasePresetBtn("120° Ahead", 120.0, ref phaseDeg);
-                DrawPhasePresetBtn("120° Behind", -120.0, ref phaseDeg);
-                DrawPhasePresetBtn("90° Ahead", 90.0, ref phaseDeg);
-                DrawPhasePresetBtn("90° Behind", -90.0, ref phaseDeg);
+                DrawPhasePresetBtn("180\u00b0 (2-Sat)", 180.0, ref phaseDeg);
+                DrawPhasePresetBtn("120\u00b0 Ahead", 120.0, ref phaseDeg);
+                DrawPhasePresetBtn("120\u00b0 Behind", -120.0, ref phaseDeg);
+                DrawPhasePresetBtn("90\u00b0 Ahead", 90.0, ref phaseDeg);
+                DrawPhasePresetBtn("90\u00b0 Behind", -90.0, ref phaseDeg);
             }
         }
 
         private void DrawPhasePresetBtn(string label, double targetDeg, ref double phaseDeg)
         {
             bool active = Math.Abs(phaseDeg - targetDeg) < 0.5;
-            if (GUILayout.Button(label, active ? activeToggleBtnStyle : GUI.skin.button))
+            if (GUILayout.Button(label, active ? activeToggleBtnStyle : BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(22f)))
                 phaseDeg = targetDeg;
         }
 
@@ -2467,10 +2373,10 @@ namespace MissionControllerEC
             {
                 GUILayout.Label("1. Mission Modes (Pick Your Flight Profile)", sectionTitleStyle);
                 GUILayout.Label(
-                    "• Flyby: Pass between the safe minimum altitude and your Max Flyby altitude.\n" +
-                    "• Orbit: Reach stable orbit around the target body (required for Orbit Hold & Tight Orbit).\n" +
-                    "• Landing: Touch down safely on any solid surface body.\n" +
-                    "• Landing + Return: Land on the target body and return safely to Kerbin (required for Sample Return).",
+                    "\u2022 Flyby: Pass between the safe minimum altitude and your Max Flyby altitude.\n" +
+                    "\u2022 Orbit: Reach stable orbit around the target body (required for Orbit Hold & Tight Orbit).\n" +
+                    "\u2022 Landing: Touch down safely on any solid surface body.\n" +
+                    "\u2022 Landing + Return: Land on the target body and return safely to Kerbin (required for Sample Return).",
                     mutedLabelStyle);
             }
 
@@ -2478,16 +2384,16 @@ namespace MissionControllerEC
             {
                 GUILayout.Label("2. Objectives (Pick 1 to 4 Mix-and-Match Goals)", sectionTitleStyle);
                 GUILayout.Label(
-                    "• Orbit Hold Timer: Stay in orbit of the target body for 6h–3d (Orbit mode).\n" +
-                    "• Satellite Spec & Freq Lock: Attach a Probe Core with MC Satellite Panel, match Type & Frequency, and transmit.\n" +
-                    "• Stock Sci: Complete any stock KSP science experiment (Space in Flyby/Orbit, Surface in Landing).\n" +
-                    "• Ionization / Mass Spec / Sample Return: MCE orbital scan, lander scan, or recovered surface sample.\n" +
-                    "• Crew / Tourists / Uncrewed: Require 0 crew (Probe), 1–6 Kerbals, or 1–6 VIP Tourists (with Kerbin return).\n" +
-                    "• Plant a Flag (Stock): Plant a flag on a non-home solid body (crewed Landing modes).\n" +
-                    "• Return Home (Land & Recover on Kerbin): Add a safe Kerbin return/recovery to Flyby, Orbit, or Landing missions.\n" +
-                    "• EVA Attach Part (Stock): Pick an orbiting satellite/station and EVA-attach a part with an Engineer.\n" +
-                    "• Dock with Station / Base or 2-Launch Rendezvous: Dock with an existing Station/Base, OR launch 2 separate vessels after accepting and dock them in orbit (Gemini-style; single-launch redocking won't count).\n" +
-                    "• Optional Repair Panel Bonus: Bring an MCE Repair Panel for extra Funds (when unlocked).",
+                    "\u2022 Orbit Hold Timer: Stay in orbit of the target body for 6h\u20133d (Orbit mode).\n" +
+                    "\u2022 Satellite Spec & Freq Lock: Attach a Probe Core with MC Satellite Panel, match Type & Frequency, and transmit.\n" +
+                    "\u2022 Stock Sci: Complete any stock KSP science experiment (Space in Flyby/Orbit, Surface in Landing).\n" +
+                    "\u2022 Ionization / Mass Spec / Sample Return: MCE orbital scan, lander scan, or recovered surface sample.\n" +
+                    "\u2022 Crew / Tourists / Uncrewed: Require 0 crew (Probe), 1\u20136 Kerbals, or 1\u20136 VIP Tourists (with Kerbin return).\n" +
+                    "\u2022 Plant a Flag (Stock): Plant a flag on a non-home solid body (crewed Landing modes).\n" +
+                    "\u2022 Return Home (Land & Recover on Kerbin): Add a safe Kerbin return/recovery to Flyby, Orbit, or Landing missions.\n" +
+                    "\u2022 EVA Attach Part (Stock): Pick an orbiting satellite/station and EVA-attach a part with an Engineer.\n" +
+                    "\u2022 Dock with Station / Base or 2-Launch Rendezvous: Dock with an existing Station/Base, OR launch 2 separate vessels after accepting and dock them in orbit (Gemini-style; single-launch redocking won't count).\n" +
+                    "\u2022 Optional Repair Panel Bonus: Bring an MCE Repair Panel for extra Funds (when unlocked).",
                     mutedLabelStyle);
             }
 
@@ -2495,10 +2401,10 @@ namespace MissionControllerEC
             {
                 GUILayout.Label("3. Challenge Modifiers & Presets", sectionTitleStyle);
                 GUILayout.Label(
-                    "• Tight Orbit Tolerance (+25% Funds/Rep): Enforces tight Apoapsis/Periapsis & Inclination windows (Orbit mode).\n" +
-                    "• Rush Deadline (+20% Funds/Rep): Cuts contract deadline in half for faster payouts.\n" +
-                    "• Over-Capacity Bonus: Bringing extra crew seats beyond mission requirements pays bonus Funds & Rep.\n" +
-                    "• Saved User Presets: Save your favorite setups to PluginData/ModularMissionPresets.cfg and reload them anytime.",
+                    "\u2022 Tight Orbit Tolerance (+25% Funds/Rep): Enforces tight Apoapsis/Periapsis & Inclination windows (Orbit mode).\n" +
+                    "\u2022 Rush Deadline (+20% Funds/Rep): Cuts contract deadline in half for faster payouts.\n" +
+                    "\u2022 Over-Capacity Bonus: Bringing extra crew seats beyond mission requirements pays bonus Funds & Rep.\n" +
+                    "\u2022 Saved User Presets: Save your favorite setups to PluginData/ModularMissionPresets.cfg and reload them anytime.",
                     mutedLabelStyle);
             }
         }
@@ -2569,8 +2475,8 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("Search:", mutedLabelStyle, GUILayout.Width(55f));
-                    filterSearchText = GUILayout.TextField(filterSearchText ?? string.Empty);
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                    filterSearchText = GUILayout.TextField(filterSearchText ?? string.Empty, FieldStyle);
+                    if (GUILayout.Button("Clear", BtnStyle, GUILayout.Width(64f), GUILayout.Height(22f)))
                         filterSearchText = string.Empty;
                 }
 
@@ -2578,31 +2484,38 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     DrawScopeButton("All", FilterGroupScope.All);
+                    GUILayout.Space(4f);
                     DrawScopeButton("Stock", FilterGroupScope.Stock);
+                    GUILayout.Space(4f);
                     DrawScopeButton("Mission Controller", FilterGroupScope.MissionController);
+                    GUILayout.Space(4f);
                     DrawScopeButton("Mods", FilterGroupScope.Mod);
+                    GUILayout.FlexibleSpace();
                 }
 
                 GUILayout.Space(4f);
                 using (new GUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("Enable Shown", GUILayout.Height(26f)))
+                    if (GUILayout.Button("Enable Shown", BtnStyle, GUILayout.Width(120f), GUILayout.Height(24f)))
                     {
                         ContractFilterManager.SetMultipleEnabled(visibleEntries, true);
                         filterStatusMessage = string.Format("Enabled {0} contract type(s).", visibleEntries.Count);
                     }
-                    if (GUILayout.Button("Disable Shown", GUILayout.Height(26f)))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Disable Shown", BtnStyle, GUILayout.Width(120f), GUILayout.Height(24f)))
                     {
                         ContractFilterManager.SetMultipleEnabled(visibleEntries, false);
                         filterStatusMessage = string.Format("Disabled {0} contract type(s).", visibleEntries.Count);
                     }
-                    if (GUILayout.Button("Clear Disabled Offers", GUILayout.Height(26f)))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Clear Disabled Offers", BtnStyle, GUILayout.Width(165f), GUILayout.Height(24f)))
                     {
                         int cleared = ContractFilterManager.ClearDisabledOfferedContracts();
                         filterStatusMessage = cleared > 0
                             ? string.Format("Withdrew {0} disabled offer(s) from Mission Control.", cleared)
                             : "No disabled offers currently in Mission Control.";
                     }
+                    GUILayout.FlexibleSpace();
                 }
 
                 if (!string.IsNullOrEmpty(filterStatusMessage))
@@ -2645,8 +2558,8 @@ namespace MissionControllerEC
 
         private void DrawScopeButton(string label, FilterGroupScope scope)
         {
-            GUIStyle style = filterScope == scope ? activeToggleBtnStyle : GUI.skin.button;
-            if (GUILayout.Button(label, style, GUILayout.Height(24f)))
+            GUIStyle style = filterScope == scope ? activeToggleBtnStyle : BtnStyle;
+            if (GUILayout.Button(label, style, GUILayout.MinWidth(82f), GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                 filterScope = scope;
         }
 
@@ -2658,12 +2571,13 @@ namespace MissionControllerEC
                 {
                     GUILayout.Label(string.Format("{0} ({1})", sourceName, entries.Count), sectionTitleStyle);
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("All On", GUILayout.Width(64f)))
+                    if (GUILayout.Button("All On", BtnStyle, GUILayout.Width(64f), GUILayout.Height(22f)))
                     {
                         ContractFilterManager.SetMultipleEnabled(entries, true);
                         filterStatusMessage = string.Format("Enabled all contracts in {0}.", sourceName);
                     }
-                    if (GUILayout.Button("All Off", GUILayout.Width(64f)))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("All Off", BtnStyle, GUILayout.Width(64f), GUILayout.Height(22f)))
                     {
                         ContractFilterManager.SetMultipleEnabled(entries, false);
                         filterStatusMessage = string.Format("Disabled all contracts in {0}.", sourceName);
@@ -2677,7 +2591,7 @@ namespace MissionControllerEC
                     bool wasEnabled = ContractFilterManager.IsContractEnabled(entry.ContractType);
                     using (new GUILayout.HorizontalScope())
                     {
-                        bool nowEnabled = GUILayout.Toggle(wasEnabled, " " + entry.DisplayName, GUILayout.Width(250f));
+                        bool nowEnabled = GUILayout.Toggle(wasEnabled, " " + entry.DisplayName, GUILayout.Width(260f));
                         if (nowEnabled != wasEnabled)
                         {
                             ContractFilterManager.SetContractEnabled(entry.ContractType, nowEnabled);
@@ -2695,12 +2609,28 @@ namespace MissionControllerEC
 
         private void DrawStatusCard(CustomContractDefinition def)
         {
+            Contract existing = def.FindExistingContract();
+            bool isPending = def.IsPending != null && def.IsPending();
+            bool techReady = def.MeetsTechRequirement();
+
+            DossierStatusIcon statusIcon = existing != null
+                ? DossierStatusIcon.Active
+                : ((isPending || !techReady) ? DossierStatusIcon.Warning : DossierStatusIcon.Ready);
+
+            string pillText = existing != null
+                ? (existing.ContractState == Contract.State.Active ? "Active" : "Offered")
+                : (isPending ? "Queued" : (techReady ? "Ready" : "Tech Locked"));
+
+            GUIStyle pillStyle = existing != null
+                ? statusPillActiveStyle
+                : ((isPending || !techReady) ? statusPillWarnStyle : statusPillReadyStyle);
+
             using (new GUILayout.VerticalScope(headerBoxStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    Texture2D icon = ContractBuilderVisuals.GetMissionIcon(def.Id);
-                    Rect slot = GUILayoutUtility.GetRect(32f, 32f, GUILayout.Width(32f), GUILayout.Height(32f));
+                    Texture2D icon = dossierIcons != null ? dossierIcons.GetTemplateTabIcon(def.Id) : null;
+                    Rect slot = GUILayoutUtility.GetRect(24f, 24f, GUILayout.Width(24f), GUILayout.Height(24f));
                     if (icon != null)
                         GUI.DrawTexture(slot, icon, ScaleMode.ScaleToFit);
 
@@ -2708,10 +2638,7 @@ namespace MissionControllerEC
 
                     using (new GUILayout.VerticalScope())
                     {
-                        Contract existing = def.FindExistingContract();
-                        bool isPending = def.IsPending != null && def.IsPending();
-
-                        GUILayout.Label(def.DisplayTitle, sectionTitleStyle);
+                        GUILayout.Label(def.DisplayTitle, cardGreenTitleStyle);
                         if (existing != null)
                         {
                             string agentName = existing.Agent != null
@@ -2728,12 +2655,22 @@ namespace MissionControllerEC
                         }
                         else
                         {
-                            GUILayout.Label("Draft — Customize details below then solicit Sponsor Agency bids", statusDraftStyle);
+                            GUILayout.Label("Draft \u2014 Customize details below then solicit Sponsor Agency bids", statusDraftStyle);
                         }
                     }
 
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Reset Defaults", GUILayout.Width(115f), GUILayout.Height(26f)))
+
+                    Texture2D statusTex = dossierIcons != null ? dossierIcons.GetStatusIcon(statusIcon) : null;
+                    if (statusIcon == DossierStatusIcon.Active || statusIcon == DossierStatusIcon.Ready)
+                        MceUiThemeKit.DrawPulsingIcon(statusTex, 18f, 3.2f, 0.62f);
+                    else
+                        DrawInlineIcon(statusTex, 18f);
+                    GUILayout.Space(4f);
+                    GUILayout.Label(pillText, pillStyle, GUILayout.ExpandWidth(false), GUILayout.Height(22f));
+                    GUILayout.Space(8f);
+
+                    if (GUILayout.Button("Reset Defaults", BtnStyle, GUILayout.Width(112f), GUILayout.Height(24f)))
                     {
                         def.ResetDefaults?.Invoke();
                         RefreshVessels();
@@ -2742,9 +2679,25 @@ namespace MissionControllerEC
                     }
                 }
 
-                if (!def.MeetsTechRequirement() && !string.IsNullOrEmpty(def.TechWarning))
-                    GUILayout.Label("Note: " + def.TechWarning, warningStyle);
+                if (!techReady && !string.IsNullOrEmpty(def.TechWarning))
+                {
+                    GUILayout.Space(2f);
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        DrawInlineIcon(dossierIcons != null ? dossierIcons.GetStatusIcon(DossierStatusIcon.Warning) : null, 16f);
+                        GUILayout.Space(4f);
+                        GUILayout.Label("Note: " + def.TechWarning, warningStyle);
+                    }
+                }
             }
+        }
+
+        private static void DrawInlineIcon(Texture2D tex, float size)
+        {
+            if (tex == null)
+                return;
+            Rect r = GUILayoutUtility.GetRect(size, size, GUILayout.Width(size), GUILayout.Height(size));
+            GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit);
         }
 
         private void DrawBodySelectorCard(
@@ -2763,10 +2716,8 @@ namespace MissionControllerEC
 
             using (new GUILayout.HorizontalScope())
             {
-                Texture2D preview = ContractBuilderVisuals.GetBodyPreviewTexture(currentBody, showOrbitPreview, apoMeters, incDeg);
                 Rect previewSlot = GUILayoutUtility.GetRect(112f, 88f, GUILayout.Width(112f), GUILayout.Height(88f));
-                if (preview != null)
-                    GUI.DrawTexture(previewSlot, preview, ScaleMode.ScaleToFit);
+                ContractBuilderVisuals.DrawAnimatedBodyPreview(previewSlot, currentBody, showOrbitPreview, apoMeters, incDeg);
 
                 GUILayout.Space(10f);
 
@@ -2774,19 +2725,20 @@ namespace MissionControllerEC
                 {
                     using (new GUILayout.HorizontalScope())
                     {
-                        if (GUILayout.Button("< Prev", GUILayout.Width(65f)) && bodyCount > 1)
+                        if (GUILayout.Button("< Prev", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f)) && bodyCount > 1)
                             onIndexChanged?.Invoke(Tools.CycleIndex(currentIdx, -1, bodyCount, 1));
 
                         GUILayout.Space(6f);
                         GUILayout.Label(currentBody != null ? currentBody.bodyName : "Unknown", mastheadTitleStyle);
                         GUILayout.FlexibleSpace();
 
-                        if (GUILayout.Button("Browse...", GUILayout.Width(80f)))
-                            onOpenBodyPicker?.Invoke();
-
-                        if (GUILayout.Button("Next >", GUILayout.Width(65f)) && bodyCount > 1)
+                        if (GUILayout.Button("Next >", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f)) && bodyCount > 1)
                             onIndexChanged?.Invoke(Tools.CycleIndex(currentIdx, 1, bodyCount, 1));
                     }
+
+                    GUILayout.Space(3f);
+                    if (GUILayout.Button("Browse Bodies...", BtnStyle, GUILayout.Width(120f), GUILayout.Height(22f)))
+                        onOpenBodyPicker?.Invoke();
 
                     GUILayout.Space(4f);
                     if (currentBody != null)
@@ -2797,10 +2749,10 @@ namespace MissionControllerEC
                             : "Vacuum";
                         string surf = currentBody.hasSolidSurface ? "Solid Surface" : "Gas Giant";
                         GUILayout.Label(
-                            string.Format("Gravity: {0:0.00}g   •   {1}   •   {2}", g, atmo, surf),
+                            string.Format("Gravity: {0:0.00}g  \u2022  {1}  \u2022  {2}", g, atmo, surf),
                             smallMutedStyle);
                         GUILayout.Label(
-                            string.Format("Reward Weight: {0:0.##}x   •   Radius: {1:N0} km", bodyWeight, currentBody.Radius / 1000.0),
+                            string.Format("Reward: {0:0.##}x  \u2022  Radius: {1:N0} km", bodyWeight, currentBody.Radius / 1000.0),
                             smallMutedStyle);
                     }
                 }
@@ -2814,7 +2766,8 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("No Stations or Bases in flight. Set a vessel's type to Station or Base first.", warningStyle);
-                    if (GUILayout.Button("Refresh", GUILayout.Width(75f)))
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Refresh", BtnStyle, GUILayout.Width(76f), GUILayout.Height(22f)))
                         RefreshVessels();
                 }
                 return;
@@ -2824,24 +2777,25 @@ namespace MissionControllerEC
             VesselTelemetry tel;
             vesselTelemetry.TryGetValue(current.vesselId, out tel);
 
-            using (new GUILayout.VerticalScope(headerBoxStyle))
+            using (new GUILayout.VerticalScope(subtleCardStyle))
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("< Prev", GUILayout.Width(65f)))
+                    if (GUILayout.Button("< Prev", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f)))
                     {
                         selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, -1, vessels.Count);
                         ApplySelectedVesselToSaveInfo();
                     }
-                    GUILayout.Space(6f);
+                    GUILayout.Space(8f);
                     GUILayout.Label(current.vesselName, cardTitleStyle);
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Next >", GUILayout.Width(65f)))
+                    if (GUILayout.Button("Next >", BtnStyle, GUILayout.Width(58f), GUILayout.Height(22f)))
                     {
                         selectedVesselIndex = Tools.CycleIndex(selectedVesselIndex, 1, vessels.Count);
                         ApplySelectedVesselToSaveInfo();
                     }
-                    if (GUILayout.Button("Refresh", GUILayout.Width(68f)))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("Refresh", BtnStyle, GUILayout.Width(68f), GUILayout.Height(22f)))
                         RefreshVessels();
                 }
 
@@ -2849,7 +2803,7 @@ namespace MissionControllerEC
                 {
                     GUILayout.Space(2f);
                     GUILayout.Label(
-                        string.Format("{0}   •   Crew Aboard: {1}/{2}", tel.SituationText, tel.CrewCount, tel.CrewCapacity),
+                        string.Format("{0}  \u2022  Crew Aboard: {1}/{2}", tel.SituationText, tel.CrewCount, tel.CrewCapacity),
                         smallMutedStyle);
 
                     if (showResourceFill && !string.IsNullOrEmpty(SaveInfo.ResourceName))
@@ -2874,15 +2828,19 @@ namespace MissionControllerEC
                 GUILayout.Label("Contract Details", sectionTitleStyle);
                 using (new GUILayout.HorizontalScope())
                 {
-                    GUILayout.Label("Title:", mutedLabelStyle, GUILayout.Width(90f));
-                    title = GUILayout.TextField(title ?? string.Empty, 100);
+                    GUILayout.Label("Title:", mutedLabelStyle, GUILayout.Width(74f));
+                    title = GUILayout.TextField(title ?? string.Empty, 100, FieldStyle);
                 }
-                GUILayout.Space(4f);
-                GUILayout.Label("Description:", mutedLabelStyle);
-                description = GUILayout.TextArea(description ?? string.Empty, 500, GUILayout.Height(50f));
+                GUILayout.Space(3f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Briefing:", mutedLabelStyle, GUILayout.Width(74f));
+                    description = GUILayout.TextArea(description ?? string.Empty, 500, AreaStyle, GUILayout.Height(46f));
+                }
             }
         }
 
+        // Pinned bottom Mission Summary, Payout Strip, validation status, and Agency Bid actions.
         private void DrawPreviewAndSolicit(CustomContractDefinition def)
         {
             CustomContractPreview preview = def.BuildPreview != null
@@ -2899,76 +2857,125 @@ namespace MissionControllerEC
             double estAdvance = Math.Round(preview.BaseAdvance * payoutMult * bodyWeight);
             double estCompletion = Math.Round(preview.BaseCompletion * payoutMult * bodyWeight);
             double estFailure = Math.Round(preview.BaseFailure * payoutMult * bodyWeight);
-
-            using (new GUILayout.VerticalScope(boxStyle))
-            {
-                GUILayout.Label("Objective & Baseline Preview", sectionTitleStyle);
-                GUILayout.Label(preview.Summary ?? string.Empty, mutedLabelStyle);
-                GUILayout.Space(4f);
-                GUILayout.Label(
-                    string.Format(
-                        "Baseline ({0:0.##}x mult, {1:0.##}x body):  Advance +${2:N0}  |  Completion +${3:N0}  |  Failure -${4:N0}  |  Rep {5}",
-                        payoutMult, bodyWeight, estAdvance, estCompletion, estFailure, preview.RepRange ?? "-"),
-                    smallMutedStyle);
-            }
-
-            GUILayout.Space(4f);
+            double estScience = Math.Round(preview.BaseScience * payoutMult * bodyWeight);
 
             Contract existing = def.FindExistingContract();
-            if (existing != null)
-            {
-                if (existing.ContractState == Contract.State.Offered)
-                {
-                    GUILayout.Label("An offer for this contract type is currently available in Mission Control.", mutedLabelStyle);
-                    if (GUILayout.Button("Withdraw Offer from Mission Control", GUILayout.Height(30f)))
-                    {
-                        existing.Withdraw();
-                        def.SetPending?.Invoke(false);
-                        GameEvents.Contract.onContractsListChanged.Fire();
-                        bidStatusMessage = "Withdrew Mission Control offer — ready for new agency bids.";
-                    }
-                }
-                else
-                {
-                    GUILayout.Label(
-                        "A contract of this type is currently Active in Mission Control. Complete or cancel it before soliciting new bids.",
-                        mutedLabelStyle);
-                    if (def.IsPending != null && def.IsPending() && GUILayout.Button("Clear Queued Flag", GUILayout.Height(28f)))
-                        def.SetPending?.Invoke(false);
-                }
-                return;
-            }
-
             bool careerAvailable = ContractSystem.Instance != null;
             bool techReady = def.MeetsTechRequirement();
+            bool canSolicit = existing == null && careerAvailable && techReady && preview.IsValid;
 
-            if (!careerAvailable)
-                GUILayout.Label("Contracts are only available in Career mode.", warningStyle);
-            else if (!preview.IsValid && !string.IsNullOrEmpty(preview.InvalidReason))
-                GUILayout.Label(preview.InvalidReason, warningStyle);
+            DossierStatusIcon stripIcon = existing != null
+                ? DossierStatusIcon.Active
+                : (canSolicit ? DossierStatusIcon.Ready : DossierStatusIcon.Warning);
+            string stripPillText = existing != null
+                ? (existing.ContractState == Contract.State.Active ? "Active" : "Offered")
+                : (canSolicit ? "Ready to Solicit" : (!careerAvailable ? "Career Only" : (!techReady ? "Tech Locked" : "Needs Setup")));
+            GUIStyle stripPillStyle = existing != null
+                ? statusPillActiveStyle
+                : (canSolicit ? statusPillReadyStyle : statusPillWarnStyle);
 
-            using (new GUILayout.HorizontalScope())
+            using (new GUILayout.VerticalScope(headerBoxStyle))
             {
-                GUI.enabled = careerAvailable && techReady && preview.IsValid;
-                if (GUILayout.Button("Request Agency Bids...", GUILayout.Height(32f)))
+                using (new GUILayout.HorizontalScope())
                 {
-                    BodySelection.CloseIfOpen();
-                    ContractBidWindow.Open(
-                        def,
-                        preview.TargetBody,
-                        preview.PlayerTitle,
-                        preview.Summary,
-                        msg => { bidStatusMessage = msg; });
-                }
-                GUI.enabled = true;
-
-                if (def.IsPending != null && def.IsPending())
-                {
+                    Texture2D stripTex = dossierIcons != null ? dossierIcons.GetStatusIcon(stripIcon) : null;
+                    if (stripIcon == DossierStatusIcon.Active || stripIcon == DossierStatusIcon.Ready)
+                        MceUiThemeKit.DrawPulsingIcon(stripTex, 18f, 3.2f, 0.62f);
+                    else
+                        DrawInlineIcon(stripTex, 18f);
                     GUILayout.Space(6f);
-                    if (GUILayout.Button("Clear Legacy Queue", GUILayout.Width(160f), GUILayout.Height(32f)))
+
+                    if (string.Equals(def.Id, "ModularMission", StringComparison.Ordinal))
                     {
-                        def.SetPending?.Invoke(false);
-                        bidStatusMessage = "Cleared legacy queue flag.";
+                        int objCount = SaveInfo.GetModularObjectiveCount();
+                        GUIStyle countStyle = (objCount >= 1 && objCount <= 4) ? statusActiveStyle : warningStyle;
+                        GUILayout.Label(string.Format("Objectives: {0}/4", objCount), countStyle, GUILayout.ExpandWidth(false));
+                        GUILayout.Label("  \u2022  ", smallMutedStyle, GUILayout.ExpandWidth(false));
+                        string bodyLabel = body != null ? Tools.GetCleanBodyName(body) : "Target";
+                        GUILayout.Label(string.Format("{0} ({1})", bodyLabel, SaveInfo.ModularMode), valueLabelStyle);
+                    }
+                    else
+                    {
+                        GUILayout.Label("Mission Summary & Payout", sectionTitleStyle);
+                    }
+
+                    GUILayout.FlexibleSpace();
+                    GUILayout.Label(stripPillText, stripPillStyle, GUILayout.ExpandWidth(false), GUILayout.Height(20f));
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button(showPinnedSummaryDetails ? "Hide \u25b4" : "Details \u25be", BtnStyle, GUILayout.Width(82f), GUILayout.Height(20f)))
+                        showPinnedSummaryDetails = !showPinnedSummaryDetails;
+                }
+
+                if (showPinnedSummaryDetails && !string.IsNullOrEmpty(preview.Summary))
+                {
+                    GUILayout.Space(3f);
+                    GUILayout.Label(preview.Summary, smallMutedStyle);
+                }
+
+                if (existing == null && !careerAvailable)
+                {
+                    GUILayout.Space(2f);
+                    GUILayout.Label("Contracts are only available in Career mode.", warningStyle);
+                }
+                else if (existing == null && !preview.IsValid && !string.IsNullOrEmpty(preview.InvalidReason))
+                {
+                    GUILayout.Space(2f);
+                    GUILayout.Label(preview.InvalidReason, warningStyle);
+                }
+
+                GUILayout.Space(3f);
+                string sciSegment = estScience > 0 ? string.Format("  |  Sci +{0:N0}", estScience) : string.Empty;
+                string payoutText = string.Format(
+                    "Payout ({0:0.##}x mult, {1:0.##}x body):  Adv +${2:N0}  |  Comp +${3:N0}  |  Fail -${4:N0}{5}  |  Rep {6}",
+                    payoutMult, bodyWeight, estAdvance, estCompletion, estFailure, sciSegment, preview.RepRange ?? "-");
+
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(payoutText, smallMutedStyle);
+                    GUILayout.FlexibleSpace();
+
+                    if (existing != null)
+                    {
+                        if (existing.ContractState == Contract.State.Offered)
+                        {
+                            if (GUILayout.Button("Withdraw Offer", BtnStyle, GUILayout.Width(140f), GUILayout.Height(28f)))
+                            {
+                                existing.Withdraw();
+                                def.SetPending?.Invoke(false);
+                                GameEvents.Contract.onContractsListChanged.Fire();
+                                bidStatusMessage = "Withdrew Mission Control offer \u2014 ready for new agency bids.";
+                            }
+                        }
+                        else if (def.IsPending != null && def.IsPending())
+                        {
+                            if (GUILayout.Button("Clear Queued Flag", BtnStyle, GUILayout.Width(145f), GUILayout.Height(28f)))
+                                def.SetPending?.Invoke(false);
+                        }
+                    }
+                    else
+                    {
+                        if (def.IsPending != null && def.IsPending())
+                        {
+                            if (GUILayout.Button("Clear Queue", BtnStyle, GUILayout.Width(115f), GUILayout.Height(28f)))
+                            {
+                                def.SetPending?.Invoke(false);
+                                bidStatusMessage = "Cleared legacy queue flag.";
+                            }
+                            GUILayout.Space(6f);
+                        }
+
+                        GUI.enabled = canSolicit;
+                        if (GUILayout.Button("Request Agency Bids...", primaryActionBtnStyle, GUILayout.Width(186f), GUILayout.Height(28f)))
+                        {
+                            BodySelection.CloseIfOpen();
+                            ContractBidWindow.Open(
+                                def,
+                                preview.TargetBody,
+                                preview.PlayerTitle,
+                                preview.Summary,
+                                msg => { bidStatusMessage = msg; });
+                        }
+                        GUI.enabled = true;
                     }
                 }
             }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ClickThroughFix;
 using KSP.Localization;
 using KSP.UI.Screens;
@@ -15,8 +16,8 @@ namespace MissionControllerEC
     /// </summary>
     internal class RevertWindow : MonoBehaviour
     {
-        private const float WindowWidth = 460f;
-        private const float WindowHeight = 380f;
+        private const float WindowWidth = 500f;
+        private const float WindowHeight = 400f;
         private const int WindowId = 48291735;
 
         private const double LowAltitudeSurchargeRate = 0.05;
@@ -49,16 +50,11 @@ namespace MissionControllerEC
         }
 
         private static RevertWindow instance;
-        private static Texture2D windowBgTex;
-        private static Texture2D boxBgTex;
-        private static Texture2D headerBgTex;
-        private static Texture2D tierActiveTex;
-        private static Texture2D dividerTexture;
         private static Texture2D revertIconTex;
         private static bool iconSearched;
         private static Rect windowRect = new Rect(
-            (Screen.width - WindowWidth) * 0.5f,
-            (Screen.height - WindowHeight) * 0.5f,
+            Math.Max(20f, (Screen.width - WindowWidth) * 0.5f),
+            Math.Max(20f, (Screen.height - WindowHeight) * 0.5f),
             WindowWidth,
             WindowHeight);
         private static bool hasPendingCharge;
@@ -69,11 +65,14 @@ namespace MissionControllerEC
         private bool stylesInitialized;
         private bool showUiStyle;
         private MceUiTheme lastStyleTheme;
+        private readonly List<Texture2D> ownedStyleTextures = new List<Texture2D>();
+        private Texture2D dividerTexture;
         private GUIStyle windowStyle;
+        private GUIStyle windowTitleBarStyle;
         private GUIStyle boxStyle;
         private GUIStyle headerBoxStyle;
         private GUIStyle tierActiveStyle;
-        private GUIStyle mastheadStyle;
+        private GUIStyle tierIdleBoxStyle;
         private GUIStyle subtitleCyanStyle;
         private GUIStyle headerTitleStyle;
         private GUIStyle subLabelStyle;
@@ -86,6 +85,17 @@ namespace MissionControllerEC
         private GUIStyle tierIdleStyle;
         private GUIStyle tierHighlightStyle;
         private GUIStyle dividerStyle;
+        private GUIStyle buttonStyle;
+        private GUIStyle activeBtnStyle;
+        private GUIStyle primaryRevertBtnStyle;
+        private GUIStyle closeXBtnStyle;
+
+        private Texture2D rollbackIcon;
+        private Texture2D launchpadIcon;
+        private Texture2D refreshIcon;
+        private Texture2D warnIcon;
+
+        private GUIStyle BtnStyle => buttonStyle ?? GUI.skin.button;
 
         internal static bool IsOpen => instance != null;
         internal static bool IsExecutingApprovedRevert { get; private set; }
@@ -149,32 +159,21 @@ namespace MissionControllerEC
                 SendRevertReceipt(charged);
         }
 
+        private float windowOpenedAt;
+
         private void Awake()
         {
+            windowOpenedAt = Time.unscaledTime;
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
         }
 
         private void OnDestroy()
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
-
-            DestroyTex(ref windowBgTex);
-            DestroyTex(ref boxBgTex);
-            DestroyTex(ref headerBgTex);
-            DestroyTex(ref tierActiveTex);
-            DestroyTex(ref dividerTexture);
+            DisposeStyleResources();
 
             if (instance == this)
                 instance = null;
-        }
-
-        private static void DestroyTex(ref Texture2D tex)
-        {
-            if (tex != null)
-            {
-                Destroy(tex);
-                tex = null;
-            }
         }
 
         private void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> data)
@@ -397,55 +396,70 @@ namespace MissionControllerEC
 
         private void InitStyles()
         {
-            // Rebuild GUIStyles whenever the active MceUiTheme changes so theme switches apply immediately.
+            // Rebuild GUIStyles and procedural icons whenever the active MceUiTheme changes.
             MceUiTheme theme = ContractBuilderVisuals.CurrentUiTheme;
             if (stylesInitialized && theme == lastStyleTheme)
                 return;
 
+            DisposeStyleResources();
+
             stylesInitialized = true;
             lastStyleTheme = theme;
-            GUI.skin = theme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
+            bool isAi = theme != MceUiTheme.VanillaKspUi;
+            GUI.skin = HighLogic.Skin;
 
-            windowBgTex = MakeTex(windowBgTex, new Color(0.10f, 0.12f, 0.16f, 0.97f));
-            boxBgTex = MakeTex(boxBgTex, new Color(0.06f, 0.08f, 0.11f, 0.92f));
-            headerBgTex = MakeTex(headerBgTex, new Color(0.08f, 0.13f, 0.19f, 0.96f));
-            tierActiveTex = MakeTex(tierActiveTex, new Color(0.16f, 0.25f, 0.35f, 0.98f));
-            dividerTexture = MakeTex(dividerTexture, new Color(0.45f, 0.65f, 0.85f, 0.28f));
+            Texture2D frameTex = MceUiThemeKit.MakeWindowFrameTex(ownedStyleTextures, 48);
+            Texture2D headerTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.12f, 0.14f, 0.17f, 0.98f), new Color(0.24f, 0.28f, 0.34f, 1f));
+            Texture2D boxTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.16f, 0.18f, 0.22f, 0.97f), new Color(0.26f, 0.30f, 0.37f, 1f));
+            Texture2D tierIdleTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.13f, 0.15f, 0.19f, 0.96f), new Color(0.23f, 0.27f, 0.33f, 1f));
+            Texture2D tierActiveTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.15f, 0.24f, 0.33f, 0.98f), new Color(0.32f, 0.62f, 0.86f, 1f));
 
-            windowStyle = new GUIStyle(GUI.skin.window);
-            if (theme == MceUiTheme.AiCodedUi)
+            Texture2D btnNormalTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.24f, 0.28f, 0.34f, 1f), new Color(0.35f, 0.40f, 0.48f, 1f), new Color(0.40f, 0.45f, 0.54f, 1f));
+            Texture2D btnHoverTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.31f, 0.36f, 0.44f, 1f), new Color(0.46f, 0.54f, 0.66f, 1f), new Color(0.52f, 0.60f, 0.72f, 1f));
+            Texture2D btnActiveTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.16f, 0.36f, 0.52f, 1f), new Color(0.34f, 0.68f, 0.94f, 1f), new Color(0.42f, 0.76f, 0.98f, 1f));
+            Texture2D ctaNormalTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.48f, 0.30f, 0.10f, 1f), new Color(0.84f, 0.56f, 0.20f, 1f), new Color(0.92f, 0.66f, 0.28f, 1f));
+            Texture2D ctaHoverTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.60f, 0.38f, 0.14f, 1f), new Color(0.95f, 0.68f, 0.28f, 1f));
+            Texture2D closeNormalTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.52f, 0.16f, 0.16f, 1f), new Color(0.68f, 0.25f, 0.25f, 1f));
+            Texture2D closeHoverTex = MceUiThemeKit.MakeBorderedTex(ownedStyleTextures, 12, new Color(0.68f, 0.22f, 0.22f, 1f), new Color(0.86f, 0.35f, 0.35f, 1f));
+
+            dividerTexture = new Texture2D(1, 1);
+            dividerTexture.SetPixel(0, 0, new Color(0.45f, 0.65f, 0.85f, 0.28f));
+            dividerTexture.Apply();
+            ownedStyleTextures.Add(dividerTexture);
+
+            windowStyle = MceUiThemeKit.CreateWindowStyle(isAi, frameTex);
+            windowTitleBarStyle = MceUiThemeKit.CreateTitleBarStyle();
+            headerBoxStyle = MceUiThemeKit.CreateBoxStyle(isAi, headerTex, new RectOffset(10, 10, 8, 8));
+            boxStyle = MceUiThemeKit.CreateBoxStyle(isAi, boxTex, new RectOffset(10, 10, 8, 8));
+            tierIdleBoxStyle = MceUiThemeKit.CreateBoxStyle(isAi, tierIdleTex, new RectOffset(4, 4, 4, 4));
+            tierActiveStyle = MceUiThemeKit.CreateBoxStyle(isAi, tierActiveTex, new RectOffset(4, 4, 4, 4));
+            if (!isAi)
+                tierActiveStyle.normal.background = HighLogic.Skin.button.onNormal.background;
+
+            buttonStyle = MceUiThemeKit.CreateButtonStyle(isAi, btnNormalTex, btnHoverTex, btnActiveTex, Color.white, new RectOffset(8, 8, 3, 3), 11);
+            buttonStyle.imagePosition = ImagePosition.ImageLeft;
+            buttonStyle.wordWrap = false;
+
+            activeBtnStyle = MceUiThemeKit.CreateButtonStyle(isAi, btnActiveTex, btnActiveTex, btnActiveTex, new Color(0.55f, 0.95f, 0.68f), new RectOffset(8, 8, 3, 3), 11);
+            activeBtnStyle.fontStyle = FontStyle.Bold;
+            if (!isAi)
             {
-                windowStyle.normal.background = windowBgTex;
-                windowStyle.onNormal.background = windowBgTex;
-                windowStyle.focused.background = windowBgTex;
-                windowStyle.onFocused.background = windowBgTex;
-                windowStyle.active.background = windowBgTex;
-                windowStyle.onActive.background = windowBgTex;
+                activeBtnStyle.normal.textColor = new Color(0.45f, 0.95f, 0.60f);
+                activeBtnStyle.hover.textColor = new Color(0.45f, 0.95f, 0.60f);
             }
 
-            boxStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
-                boxStyle.normal.background = boxBgTex;
-            boxStyle.padding = new RectOffset(10, 10, 8, 8);
-
-            headerBoxStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
-                headerBoxStyle.normal.background = headerBgTex;
-            headerBoxStyle.padding = new RectOffset(10, 10, 8, 8);
-
-            tierActiveStyle = new GUIStyle(GUI.skin.box);
-            if (theme == MceUiTheme.AiCodedUi)
-                tierActiveStyle.normal.background = tierActiveTex;
-            else if (theme == MceUiTheme.VanillaKspUi)
-                tierActiveStyle.normal.background = HighLogic.Skin.button.onNormal.background;
-            tierActiveStyle.padding = new RectOffset(4, 4, 4, 4);
-
-            mastheadStyle = new GUIStyle(GUI.skin.label)
+            primaryRevertBtnStyle = MceUiThemeKit.CreateButtonStyle(isAi, ctaNormalTex, ctaHoverTex, ctaHoverTex, Color.white, new RectOffset(8, 8, 4, 4), 12);
+            primaryRevertBtnStyle.fontStyle = FontStyle.Bold;
+            primaryRevertBtnStyle.imagePosition = ImagePosition.ImageLeft;
+            primaryRevertBtnStyle.wordWrap = false;
+            if (!isAi)
             {
-                fontStyle = FontStyle.Bold,
-                fontSize = 13,
-                normal = { textColor = Color.white }
-            };
+                primaryRevertBtnStyle.normal.textColor = new Color(1f, 0.86f, 0.36f);
+                primaryRevertBtnStyle.hover.textColor = new Color(1f, 0.92f, 0.52f);
+            }
+
+            closeXBtnStyle = MceUiThemeKit.CreateButtonStyle(isAi, closeNormalTex, closeHoverTex, closeHoverTex, Color.white, new RectOffset(4, 4, 2, 2), 12);
+            closeXBtnStyle.fontStyle = FontStyle.Bold;
 
             subtitleCyanStyle = new GUIStyle(GUI.skin.label)
             {
@@ -519,7 +533,7 @@ namespace MissionControllerEC
             {
                 fontSize = 10,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = new Color(0.55f, 0.62f, 0.70f) }
+                normal = { textColor = new Color(0.58f, 0.65f, 0.74f) }
             };
 
             tierHighlightStyle = new GUIStyle(GUI.skin.label)
@@ -536,72 +550,149 @@ namespace MissionControllerEC
                 margin = new RectOffset(2, 2, 5, 5),
                 fixedHeight = 1f
             };
+
+            BuildProceduralIcons(theme);
         }
 
-        private static Texture2D MakeTex(Texture2D existing, Color col)
+        private void DisposeStyleResources()
         {
-            if (existing != null)
-                return existing;
+            MceUiThemeKit.DisposeAll(ownedStyleTextures);
+            dividerTexture = null;
+            rollbackIcon = null;
+            launchpadIcon = null;
+            refreshIcon = null;
+            warnIcon = null;
+            stylesInitialized = false;
+        }
 
-            Texture2D tex = new Texture2D(1, 1);
-            tex.SetPixel(0, 0, col);
-            tex.Apply();
-            return tex;
+        private void BuildProceduralIcons(MceUiTheme theme)
+        {
+            MceUiThemeKit.Palette pal = new MceUiThemeKit.Palette(theme);
+            rollbackIcon = BuildRollbackIcon16(pal);
+            launchpadIcon = BuildLaunchpadIcon16(pal);
+            refreshIcon = BuildRefreshIcon16(pal);
+            warnIcon = BuildWarnIcon16(pal);
+        }
+
+        private Texture2D BuildRollbackIcon16(MceUiThemeKit.Palette pal)
+        {
+            const int s = 16;
+            Color[] p = new Color[s * s];
+            MceUiThemeKit.DrawArc(p, s, 8f, 7.5f, 4.8f, -45f, 225f, pal.Accent);
+            MceUiThemeKit.DrawFilledTriangle(p, s, new Vector2(2.5f, 6.5f), new Vector2(6.5f, 9f), new Vector2(5.5f, 4.5f), pal.Accent);
+            MceUiThemeKit.DrawDisc(p, s, 8f, 7.5f, 1.8f, pal.White);
+            return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedStyleTextures);
+        }
+
+        private Texture2D BuildLaunchpadIcon16(MceUiThemeKit.Palette pal)
+        {
+            const int s = 16;
+            Color[] p = new Color[s * s];
+            MceUiThemeKit.DrawRect(p, s, 2, 2, 12, 2, pal.Slate);
+            MceUiThemeKit.DrawRect(p, s, 6, 4, 4, 8, pal.White);
+            MceUiThemeKit.DrawFilledTriangle(p, s, new Vector2(8f, 15f), new Vector2(5.5f, 12f), new Vector2(10.5f, 12f), pal.Primary);
+            return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedStyleTextures);
+        }
+
+        private Texture2D BuildRefreshIcon16(MceUiThemeKit.Palette pal)
+        {
+            const int s = 16;
+            Color[] p = new Color[s * s];
+            MceUiThemeKit.DrawArc(p, s, 7.5f, 7.5f, 4.8f, 35f, 315f, pal.Primary);
+            MceUiThemeKit.DrawFilledTriangle(p, s, new Vector2(13f, 10f), new Vector2(9f, 11f), new Vector2(11f, 14f), pal.Primary);
+            return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedStyleTextures);
+        }
+
+        private Texture2D BuildWarnIcon16(MceUiThemeKit.Palette pal)
+        {
+            const int s = 16;
+            Color[] p = new Color[s * s];
+            MceUiThemeKit.DrawFilledTriangle(p, s, new Vector2(7.5f, 13.5f), new Vector2(1.5f, 2.5f), new Vector2(13.5f, 2.5f), pal.Danger);
+            MceUiThemeKit.DrawRect(p, s, 7, 6, 2, 4, pal.White);
+            MceUiThemeKit.DrawRect(p, s, 7, 3, 2, 2, pal.White);
+            return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedStyleTextures);
         }
 
         private void OnGUI()
         {
+            GUI.skin = HighLogic.Skin;
             InitStyles();
-            GUI.skin = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? null : HighLogic.Skin;
 
-            string title = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
-            if (string.IsNullOrEmpty(title))
-                title = "Mission Controller — Simulation Rollback";
+            bool isAi = ContractBuilderVisuals.CurrentUiTheme != MceUiTheme.VanillaKspUi;
+            string revertTitle = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
+            if (string.IsNullOrEmpty(revertTitle))
+                revertTitle = "Mission Controller \u2014 Simulation Rollback";
+            string activeTitle = showUiStyle ? "Mission Controller \u2014 UI Style" : revertTitle;
 
+            float w = Math.Min(WindowWidth, Math.Max(420f, Screen.width - 40f));
+            windowRect.width = w;
             windowRect = ClickThruBlocker.GUILayoutWindow(
                 WindowId,
                 windowRect,
                 showUiStyle ? (GUI.WindowFunction)DrawUiStyleView : DrawWindow,
-                showUiStyle ? "Mission Controller — UI Style" : title,
+                isAi ? string.Empty : activeTitle,
                 windowStyle,
-                GUILayout.Width(WindowWidth));
+                GUILayout.Width(w));
         }
 
         private void DrawUiStyleView(int id)
         {
-            using (new GUILayout.VerticalScope())
+            Color prevFadeColor = MceUiThemeKit.BeginWindowFadeIn(windowOpenedAt);
+            try
             {
-                using (new GUILayout.HorizontalScope(headerBoxStyle))
+                using (new GUILayout.VerticalScope())
                 {
-                    GUILayout.Label("Mission Controller — Choose UI Style", headerTitleStyle);
-                    GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("<- Back to Revert", GUILayout.Width(135f), GUILayout.Height(24f)))
-                        showUiStyle = false;
-                }
+                    using (new GUILayout.HorizontalScope(headerBoxStyle))
+                    {
+                        GUILayout.Label("Mission Controller \u2014 Choose UI Style", headerTitleStyle);
+                        GUILayout.FlexibleSpace();
+                        if (GUILayout.Button("<- Back to Revert", BtnStyle, GUILayout.Width(138f), GUILayout.Height(24f)))
+                            showUiStyle = false;
+                    }
+                    MceUiThemeKit.DrawMastheadScanline(GUILayoutUtility.GetLastRect(), new Color(0.32f, 0.86f, 1f));
 
-                GUILayout.Space(8f);
-                ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, headerTitleStyle, subLabelStyle, GUI.skin.button);
+                    GUILayout.Space(8f);
+                    ContractBuilderVisuals.DrawUiThemeSelector(boxStyle, headerTitleStyle, subLabelStyle, activeBtnStyle);
+                }
+            }
+            finally
+            {
+                GUI.color = prevFadeColor;
             }
 
+            MceUiThemeKit.DrawTitleBarOverlay(windowRect, "Mission Controller \u2014 UI Style", windowTitleBarStyle, closeXBtnStyle, Close);
             GUI.DragWindow();
         }
 
         private void DrawWindow(int id)
         {
-            using (new GUILayout.VerticalScope())
+            string revertTitle = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
+            if (string.IsNullOrEmpty(revertTitle))
+                revertTitle = "Mission Controller \u2014 Simulation Rollback";
+
+            Color prevFadeColor = MceUiThemeKit.BeginWindowFadeIn(windowOpenedAt);
+            try
             {
-                DrawMasthead();
-                GUILayout.Space(4f);
+                using (new GUILayout.VerticalScope())
+                {
+                    DrawMasthead();
+                    GUILayout.Space(5f);
 
-                DrawTelemetryAndTierStrip();
-                GUILayout.Space(4f);
+                    DrawTelemetryAndTierStrip();
+                    GUILayout.Space(5f);
 
-                DrawCostLedger();
-                GUILayout.Space(6f);
+                    DrawCostLedger();
+                    GUILayout.Space(6f);
 
-                DrawActions();
+                    DrawActions();
+                }
+            }
+            finally
+            {
+                GUI.color = prevFadeColor;
             }
 
+            MceUiThemeKit.DrawTitleBarOverlay(windowRect, revertTitle, windowTitleBarStyle, closeXBtnStyle, Close);
             GUI.DragWindow();
         }
 
@@ -613,8 +704,26 @@ namespace MissionControllerEC
                 {
                     Texture2D icon = GetRevertIcon();
                     Rect iconRect = GUILayoutUtility.GetRect(38f, 38f, GUILayout.Width(38f), GUILayout.Height(38f));
-                    if (icon != null)
-                        GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit);
+                    if (Event.current.type == EventType.Repaint)
+                    {
+                        Vector2 iconCenter = iconRect.center;
+                        float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 2.8f);
+                        MceUiThemeKit.DrawGlowRing(iconCenter, 40f + 3f * Mathf.Sin(Time.unscaledTime * 2.8f), new Color(0.30f, 0.85f, 1f, 0.38f * pulse));
+
+                        Matrix4x4 prevMatrix = GUI.matrix;
+                        if (icon == null || icon == rollbackIcon)
+                            GUIUtility.RotateAroundPivot(-Time.unscaledTime * 36f, iconCenter);
+                        else
+                            GUIUtility.RotateAroundPivot(Mathf.Sin(Time.unscaledTime * 2.4f) * 6f, iconCenter);
+
+                        if (icon != null)
+                            GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit);
+                        GUI.matrix = prevMatrix;
+
+                        float theta = Time.unscaledTime * 2.4f;
+                        Vector2 blipPos = iconCenter + new Vector2(Mathf.Cos(theta), Mathf.Sin(theta)) * 18.5f;
+                        MceUiThemeKit.DrawGlowDot(blipPos, 6f, new Color(0.45f, 0.94f, 1f, 0.85f));
+                    }
 
                     GUILayout.Space(8f);
 
@@ -628,6 +737,7 @@ namespace MissionControllerEC
                     }
                 }
             }
+            MceUiThemeKit.DrawMastheadScanline(GUILayoutUtility.GetLastRect(), new Color(0.32f, 0.86f, 1f));
         }
 
         private void DrawTelemetryAndTierStrip()
@@ -658,9 +768,14 @@ namespace MissionControllerEC
 
         private void DrawTierPill(string text, bool active)
         {
-            using (new GUILayout.VerticalScope(active ? tierActiveStyle : boxStyle))
+            using (new GUILayout.VerticalScope(active ? tierActiveStyle : tierIdleBoxStyle))
             {
                 GUILayout.Label(text, active ? tierHighlightStyle : tierIdleStyle);
+            }
+            if (active && Event.current.type == EventType.Repaint)
+            {
+                float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 3.4f);
+                MceUiThemeKit.DrawRectBorderGlow(GUILayoutUtility.GetLastRect(), new Color(0.98f, 0.78f, 0.28f, 0.85f * pulse), 1.5f);
             }
         }
 
@@ -721,8 +836,13 @@ namespace MissionControllerEC
 
                     if (afterFunds < 0)
                     {
-                        GUILayout.Space(2f);
-                        GUILayout.Label("Warning: Revert cost exceeds your available Funds!", warningStyle);
+                        GUILayout.Space(3f);
+                        using (new GUILayout.HorizontalScope())
+                        {
+                            MceUiThemeKit.DrawInlineIcon(warnIcon, 16f);
+                            GUILayout.Space(5f);
+                            GUILayout.Label("Warning: Revert cost exceeds your available Funds!", warningStyle);
+                        }
                     }
                 }
             }
@@ -732,11 +852,16 @@ namespace MissionControllerEC
         {
             if (!quote.CanRevert && !quote.CanRevertToLaunch)
             {
-                GUILayout.Label(
-                    "Revert is unavailable for this flight (already saved/reloaded or disabled).",
-                    warningStyle);
+                using (new GUILayout.HorizontalScope())
+                {
+                    MceUiThemeKit.DrawInlineIcon(warnIcon, 16f);
+                    GUILayout.Space(5f);
+                    GUILayout.Label(
+                        "Revert is unavailable for this flight (already saved/reloaded or disabled).",
+                        warningStyle);
+                }
                 GUILayout.Space(6f);
-                if (GUILayout.Button("Close", GUILayout.Height(30f)))
+                if (GUILayout.Button("Close", BtnStyle, GUILayout.Height(28f)))
                     Close();
                 return;
             }
@@ -756,28 +881,33 @@ namespace MissionControllerEC
             using (new GUILayout.HorizontalScope())
             {
                 GUI.enabled = quote.CanRevert;
-                if (GUILayout.Button(editorLabel, GUILayout.Height(32f)))
+                GUIContent editorContent = rollbackIcon != null ? new GUIContent(" " + editorLabel, rollbackIcon) : new GUIContent(editorLabel);
+                if (GUILayout.Button(editorContent, primaryRevertBtnStyle, GUILayout.Height(30f)))
                     ExecuteRevert(quote.LaunchFacility);
 
                 GUILayout.Space(6f);
 
                 GUI.enabled = quote.CanRevertToLaunch;
-                if (GUILayout.Button(launchLabel, GUILayout.Height(32f)))
+                GUIContent launchContent = launchpadIcon != null ? new GUIContent(" " + launchLabel, launchpadIcon) : new GUIContent(launchLabel);
+                if (GUILayout.Button(launchContent, primaryRevertBtnStyle, GUILayout.Height(30f)))
                     ExecuteRevertToLaunch();
                 GUI.enabled = true;
             }
 
-            GUILayout.Space(4f);
+            GUILayout.Space(5f);
 
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Refresh Quote", GUILayout.Width(115f), GUILayout.Height(26f)))
+                GUIContent refContent = refreshIcon != null ? new GUIContent(" Refresh Quote", refreshIcon) : new GUIContent("Refresh Quote");
+                if (GUILayout.Button(refContent, BtnStyle, GUILayout.Width(122f), GUILayout.Height(26f)))
                     RefreshQuote();
 
-                if (GUILayout.Button("UI Style...", GUILayout.Width(90f), GUILayout.Height(26f)))
+                GUILayout.Space(4f);
+                if (GUILayout.Button("UI Style...", BtnStyle, GUILayout.Width(88f), GUILayout.Height(26f)))
                     showUiStyle = true;
 
-                if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), GUILayout.Height(26f)))
+                GUILayout.Space(4f);
+                if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), BtnStyle, GUILayout.Height(26f)))
                     Close();
             }
         }

@@ -37,13 +37,6 @@ namespace MissionControllerEC
         private static readonly Color ClassicEmeraldAccent = new Color(0.38f, 0.92f, 0.56f, 1f);
         private static readonly Color ClassicSlateAccent = new Color(0.76f, 0.84f, 0.94f, 1f);
 
-        private static readonly Color RetroBgTile = new Color(0.22f, 0.24f, 0.21f, 1f);
-        private static readonly Color RetroBorderTile = new Color(0.45f, 0.48f, 0.42f, 1f);
-        private static readonly Color RetroCyanGlow = new Color(0.95f, 0.92f, 0.35f, 1f);
-        private static readonly Color RetroGoldAccent = new Color(0.95f, 0.85f, 0.20f, 1f);
-        private static readonly Color RetroEmeraldAccent = new Color(0.35f, 0.92f, 0.35f, 1f);
-        private static readonly Color RetroSlateAccent = new Color(0.85f, 0.86f, 0.82f, 1f);
-
         private static MceUiTheme lastTheme = MceUiTheme.AiCodedUi;
         private static MceUiTheme? fallbackTheme;
 
@@ -70,14 +63,14 @@ namespace MissionControllerEC
             EnsureThemeCache();
         }
 
-        // Renders the 3-card UI theme picker shared by Dossier, HAB Stage Recovery, and Flight Revert.
+        // Renders the 2-card UI theme picker shared by Dossier, HAB Stage Recovery, and Flight Revert.
         internal static void DrawUiThemeSelector(GUIStyle boxStyle, GUIStyle titleStyle, GUIStyle mutedStyle, GUIStyle activeBtnStyle)
         {
             MceUiTheme current = CurrentUiTheme;
 
             DrawThemeOptionCard(
                 "AI Coded UI (Default)",
-                "Sleek dark-navy MCE3 HUD windows, crisp slate boxes, and neon-cyan icon tiles.",
+                "Sleek dark-slate MCE3 HUD windows, crisp bordered cards, and neon-cyan icon accents.",
                 current == MceUiTheme.AiCodedUi,
                 () => SetUiTheme(MceUiTheme.AiCodedUi),
                 boxStyle, titleStyle, mutedStyle, activeBtnStyle);
@@ -89,15 +82,6 @@ namespace MissionControllerEC
                 "Native KSP HighLogic.Skin window/box colors with KSP charcoal-gray beveled icons & transparent header buttons.",
                 current == MceUiTheme.VanillaKspUi,
                 () => SetUiTheme(MceUiTheme.VanillaKspUi),
-                boxStyle, titleStyle, mutedStyle, activeBtnStyle);
-
-            GUILayout.Space(4f);
-
-            DrawThemeOptionCard(
-                "Malkuths Old Crappy Style UI",
-                "Classic 2014 Unity GUI.skin retro grey windows, chunky borders, and old-school green/yellow icon accents!",
-                current == MceUiTheme.MalkuthOldCrappyUi,
-                () => SetUiTheme(MceUiTheme.MalkuthOldCrappyUi),
                 boxStyle, titleStyle, mutedStyle, activeBtnStyle);
         }
 
@@ -142,12 +126,12 @@ namespace MissionControllerEC
             IconCache.Clear();
         }
 
-        private static Color BgTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBgTile : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroBgTile : ClassicBgTile);
-        private static Color BorderTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBorderTile : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroBorderTile : ClassicBorderTile);
-        private static Color CyanGlow => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspCyanGlow : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroCyanGlow : ClassicCyanGlow);
-        private static Color GoldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspGoldAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroGoldAccent : ClassicGoldAccent);
-        private static Color EmeraldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspEmeraldAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroEmeraldAccent : ClassicEmeraldAccent);
-        private static Color SlateAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspSlateAccent : (CurrentUiTheme == MceUiTheme.MalkuthOldCrappyUi ? RetroSlateAccent : ClassicSlateAccent);
+        private static Color BgTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBgTile : ClassicBgTile;
+        private static Color BorderTile => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspBorderTile : ClassicBorderTile;
+        private static Color CyanGlow => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspCyanGlow : ClassicCyanGlow;
+        private static Color GoldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspGoldAccent : ClassicGoldAccent;
+        private static Color EmeraldAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspEmeraldAccent : ClassicEmeraldAccent;
+        private static Color SlateAccent => CurrentUiTheme == MceUiTheme.VanillaKspUi ? KspSlateAccent : ClassicSlateAccent;
 
         internal static Texture2D GetMceEmblem()
         {
@@ -238,6 +222,71 @@ namespace MissionControllerEC
             return dst;
         }
 
+        internal static void DrawAnimatedBodyPreview(Rect previewSlot, CelestialBody body, bool showOrbit, double apoMeters, double incDeg)
+        {
+            Texture2D preview = GetBodyPreviewTexture(body, showOrbit, apoMeters, incDeg);
+            if (preview != null)
+                GUI.DrawTexture(previewSlot, preview, ScaleMode.ScaleToFit);
+
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            const float w = 112f;
+            const float h = 88f;
+            float cx = previewSlot.x + previewSlot.width * 0.5f;
+            float cy = previewSlot.y + previewSlot.height * 0.5f;
+            float scaleX = previewSlot.width / w;
+            float scaleY = previewSlot.height / h;
+
+            if (showOrbit)
+            {
+                float radius = 18.5f;
+                float orbitFactor = ComputeOrbitFactor(body, apoMeters);
+                float semiMajor = radius * orbitFactor;
+                float semiMinor = semiMajor * 0.44f;
+                float tiltRad = (float)(-incDeg * Mathf.Deg2Rad * 0.65);
+                float cosT = Mathf.Cos(tiltRad);
+                float sinT = Mathf.Sin(tiltRad);
+
+                float satAngle = -Time.unscaledTime * 1.15f;
+                float sx = semiMajor * Mathf.Cos(satAngle);
+                float sy = semiMinor * Mathf.Sin(satAngle);
+                float dxTex = sx * cosT - sy * sinT;
+                float dyTex = sx * sinT + sy * cosT;
+
+                // Planet disc occlusion when satellite passes behind the back arc (sy > 0 in texture coords).
+                float distToCenter = Mathf.Sqrt(dxTex * dxTex + dyTex * dyTex);
+                bool occluded = sy > 0f && distToCenter < radius;
+                if (!occluded)
+                {
+                    Vector2 satPos = new Vector2(cx + dxTex * scaleX, cy - dyTex * scaleY);
+                    float pulsePhase = (Time.unscaledTime * 1.4f) % 1f;
+                    float ringSize = Mathf.Lerp(8f, 20f, pulsePhase);
+                    Color ringCol = new Color(CyanGlow.r, CyanGlow.g, CyanGlow.b, (1f - pulsePhase) * 0.65f);
+                    MceUiThemeKit.DrawGlowRing(satPos, ringSize, ringCol);
+                    MceUiThemeKit.DrawGlowDot(satPos, 7.5f, GoldAccent);
+                }
+            }
+            else
+            {
+                // Subtle surface landing beacon pulse on sunlit hemisphere
+                Vector2 beaconPos = new Vector2(cx - 7f * scaleX, cy - 5f * scaleY);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.0f);
+                MceUiThemeKit.DrawGlowRing(beaconPos, Mathf.Lerp(10f, 17f, pulse), new Color(EmeraldAccent.r, EmeraldAccent.g, EmeraldAccent.b, (1f - pulse * 0.55f) * 0.70f));
+                MceUiThemeKit.DrawGlowDot(beaconPos, 5.5f, EmeraldAccent);
+            }
+        }
+
+        private static float ComputeOrbitFactor(CelestialBody body, double apoMeters)
+        {
+            if (body != null && body.Radius > 0)
+            {
+                double altRatio = Math.Max(0.05, apoMeters / Math.Max(100000.0, body.Radius));
+                return Mathf.Clamp(1.38f + (float)Math.Log10(1.0 + altRatio * 3.0) * 1.1f, 1.35f, 2.35f);
+            }
+            return 1.6f;
+        }
+
         internal static Texture2D GetBodyPreviewTexture(CelestialBody body, bool showOrbit, double apoMeters, double incDeg)
         {
             int bodyIdx = body != null ? body.flightGlobalsIndex : 1;
@@ -273,12 +322,7 @@ namespace MissionControllerEC
             float radius = showOrbit ? 18.5f : 27f;
 
             // Normalized orbit radius factor & tilt
-            float orbitFactor = 1.6f;
-            if (showOrbit && body != null && body.Radius > 0)
-            {
-                double altRatio = Math.Max(0.05, apoMeters / Math.Max(100000.0, body.Radius));
-                orbitFactor = Mathf.Clamp(1.38f + (float)Math.Log10(1.0 + altRatio * 3.0) * 1.1f, 1.35f, 2.35f);
-            }
+            float orbitFactor = showOrbit ? ComputeOrbitFactor(body, apoMeters) : 1.6f;
 
             float semiMajor = radius * orbitFactor;
             float semiMinor = semiMajor * 0.44f;
@@ -355,19 +399,6 @@ namespace MissionControllerEC
 
                     if (frontOrbit)
                         col = Color.Lerp(col, CyanGlow, 0.90f);
-
-                    // Satellite marker on front arc
-                    if (showOrbit)
-                    {
-                        float satAngle = -0.55f;
-                        float sx = semiMajor * Mathf.Cos(satAngle);
-                        float sy = semiMinor * Mathf.Sin(satAngle);
-                        float wx = cx + (sx * cosT - sy * sinT);
-                        float wy = cy + (sx * sinT + sy * cosT);
-                        float sDist = Mathf.Sqrt((x - wx) * (x - wx) + (y - wy) * (y - wy));
-                        if (sDist < 2.6f)
-                            col = GoldAccent;
-                    }
 
                     // Subtle border
                     if (x == 0 || y == 0 || x == w - 1 || y == h - 1)

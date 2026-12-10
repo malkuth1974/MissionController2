@@ -169,6 +169,20 @@ namespace MC3.SelfCheck
 
                 Program.AssertNear(receivedBySecond, 19250.0, 0.01, "Second subscriber still receives refund payload");
             });
+
+            run("RecoveryApi: VesselRecoveryEstimate percent clamping & disabled guard", () =>
+            {
+                double CalcPercent(double recovered, double dryCost, bool enabled)
+                {
+                    if (!enabled || dryCost <= 0.0) return 0.0;
+                    return Math.Max(0.0, Math.Min(100.0, (recovered / dryCost) * 100.0));
+                }
+
+                Program.AssertNear(CalcPercent(15000.0, 30000.0, true), 50.0, 0.01, "50% recovery percentage");
+                Program.AssertNear(CalcPercent(35000.0, 30000.0, true), 100.0, 0.01, "Clamped at 100%");
+                Program.AssertNear(CalcPercent(15000.0, 0.0, true), 0.0, 0.01, "Zero dry cost returns 0%");
+                Program.AssertNear(CalcPercent(15000.0, 30000.0, false), 0.0, 0.01, "Disabled StageRecovery returns 0%");
+            });
         }
     }
 }

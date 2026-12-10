@@ -117,7 +117,7 @@ namespace MissionControllerEC
         public static List<RepairPanel> RepairUIParts = new List<RepairPanel>();
 
         internal static ToolbarControl toolbarControl_MCEButton;
-        internal static ToolbarControl toolbarControl_MCERevert;
+        internal static ToolbarControl toolbarControl_MCEFlight;
         internal static ToolbarControl toolbarControl_MCEEditor;
 #if MC3_DEV
         // MC3-REVIEW: dev-only toolbar button for the test menu (compiled out of Release builds).
