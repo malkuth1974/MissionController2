@@ -1,11 +1,11 @@
 # Mission Controller 3 (MC3) — Session Handoff
 
-**Last Updated:** Dec 6, 2026  
-**Target Version:** `3.4.0.8RC4` (ready for release)
+**Last Updated:** Dec 10, 2026  
+**Target Version:** `3.4.1` (ready for release)
 
 ## Current Version & Release Status
 - `v3.4.0.8RC2` is live on GitHub and CKAN (PR #11973).
-- `v3.4.0.8RC4` implementation, pre-release audit fixes, release docs (`README.md`, `ChangeLog.txt`), `WhatsNewWindow.cs`, Debug/Release builds (0 errors), `SelfCheck` (9/9 passed), and `Missioncontroller-3.4.0.8RC4.zip` are complete and verified.
+- `v3.4.1` (non-RC release bump from `3.4.0.8RC4` so CKAN and KSP-AVC cleanly detect it as newer) is built and verified: `MissionController3.version` (`3.4.1.0`), `AssemblyVersion.cs` (`3.4.1.0`), `WhatsNewWindow.cs` (`3.4.1`), `buildRelease.bat`, Debug/Release builds (0 errors), `SelfCheck` (12/12 passed), and `MissionControllerEC\bin\release\Missioncontroller-3.4.1.zip`.
 
 ## Features Completed & Compiled (0 errors)
 1. **Stock KSP 1.12 Alarm Clock Fallback (`KACHelper.cs`):**
@@ -100,5 +100,5 @@
 
 ## Next Steps / Backlog
 - In-game playtest of One-Way Delivery and Crew Rotation (including returning outgoing crew in a previously docked return pod).
-- Commit, tag, and push `v3.4.0.8RC4` (with `MissionControllerEC\bin\release\Missioncontroller-3.4.0.8RC4.zip` ready for GitHub Releases).
+- Commit, tag, and push `v3.4.1` (with `MissionControllerEC\bin\release\Missioncontroller-3.4.1.zip` ready for GitHub Releases and CKAN).
 - **Future idea queued:** Station Repair tiers (`RepairPanel`).

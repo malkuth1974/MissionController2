@@ -9,7 +9,7 @@ if "%TARGET_FILE%"=="" set "TARGET_FILE=MissionControllerEC.dll"
 
 set "GAMEDIR=Missioncontroller"
 set "VERSIONFILE=%GAMEDIR%3.version"
-set "RELEASE_SUFFIX=RC4"
+set "RELEASE_SUFFIX="
 
 for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$v=(Get-Content '%VERSIONFILE%' -Raw | ConvertFrom-Json).VERSION; if ($v.BUILD -ne 0) { '{0}.{1}.{2}.{3}' -f $v.MAJOR,$v.MINOR,$v.PATCH,$v.BUILD } else { '{0}.{1}.{2}' -f $v.MAJOR,$v.MINOR,$v.PATCH }"`) do set "VERSION=%%V"
 

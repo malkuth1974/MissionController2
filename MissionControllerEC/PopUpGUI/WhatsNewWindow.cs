@@ -15,7 +15,7 @@ namespace MissionControllerEC.PopUpGUI
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     public class WhatsNewWindow : MonoBehaviour
     {
-        internal const string CurrentVersion = "3.4.0.8RC4";
+        internal const string CurrentVersion = "3.4.1";
 
         private static WhatsNewWindow instance;
         private static readonly int WindowId = 849302;
