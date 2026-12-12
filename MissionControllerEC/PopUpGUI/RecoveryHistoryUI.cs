@@ -43,6 +43,7 @@ namespace MissionControllerEC
         }
 
         private const string UnifiedAllTabId = "__unified_all__";
+        private const string MissionPayoutsTabId = "__mission_payouts__";
         private const string ExternalAllTabId = "__external_all__";
 
         private FilterMode filter = FilterMode.Launches;
@@ -51,6 +52,10 @@ namespace MissionControllerEC
         private int expandedLaunchIndex = -1;
         private bool confirmClear;
         private float confirmClearExpire;
+#if MC3_DEV
+        private string devImportStatus;
+        private float devImportStatusExpire;
+#endif
         private Vector2 scrollPos;
         private Vector2 customPillScrollPos;
 
@@ -65,7 +70,7 @@ namespace MissionControllerEC
         private GUIStyle pillActiveStyle, pillIdleStyle, actionBtnStyle, dangerBtnStyle;
 
         private Texture2D ledgerMastheadIcon;
-        private Texture2D tabAllIcon, tabStageIcon, tabAddonIcon;
+        private Texture2D tabAllIcon, tabMissionPayoutsIcon, tabStageIcon, tabAddonIcon;
         private Texture2D badgeIncomeIcon, badgeExpenseIcon, badgePoweredIcon, badgeParachuteIcon, badgeLostIcon, badgeLaunchIcon;
 
         internal Texture2D GetMastheadIcon()
@@ -153,6 +158,7 @@ namespace MissionControllerEC
             MceUiThemeKit.DisposeAll(ownedTextures);
             ledgerMastheadIcon = null;
             tabAllIcon = null;
+            tabMissionPayoutsIcon = null;
             tabStageIcon = null;
             tabAddonIcon = null;
             badgeIncomeIcon = null;
@@ -177,18 +183,21 @@ namespace MissionControllerEC
 
             MC3LedgerTab activeCustomTab = ResolveActiveCustomTab(customTabs, allExternal);
             bool viewingUnifiedAll = string.Equals(activeCustomTabId, UnifiedAllTabId, StringComparison.Ordinal);
+            bool viewingMissionPayouts = string.Equals(activeCustomTabId, MissionPayoutsTabId, StringComparison.Ordinal);
             bool viewingExternalAll = string.Equals(activeCustomTabId, ExternalAllTabId, StringComparison.Ordinal) && allExternal.Count > 0;
-            bool viewingCustom = viewingUnifiedAll || viewingExternalAll || activeCustomTab != null;
+            bool viewingCustom = viewingUnifiedAll || viewingMissionPayouts || viewingExternalAll || activeCustomTab != null;
 
             IReadOnlyList<MC3LedgerEntry> activeCustomEntries = null;
             if (viewingUnifiedAll)
-                activeCustomEntries = MC3Api.GetLedgerEntries(null);
+                activeCustomEntries = BuildUnifiedAllEntries(launches);
+            else if (viewingMissionPayouts)
+                activeCustomEntries = MC3Api.GetLedgerEntries(MC3LedgerService.MissionPayoutsCategory);
             else if (viewingExternalAll)
                 activeCustomEntries = allExternal;
             else if (activeCustomTab != null)
                 activeCustomEntries = MC3Api.GetLedgerEntries(activeCustomTab.CategoryOrModFilter);
 
-            KpiSnapshot kpi = ComputeKpiSnapshot(launches, allStages, viewingCustom, viewingUnifiedAll, viewingExternalAll, activeCustomTab, activeCustomEntries);
+            KpiSnapshot kpi = ComputeKpiSnapshot(launches, allStages, viewingCustom, viewingUnifiedAll, viewingMissionPayouts, viewingExternalAll, activeCustomTab, activeCustomEntries);
 
             // 1. Top 4-Card KPI Summary Strip
             DrawKpiStrip(kpi, availableWidth);
@@ -199,24 +208,31 @@ namespace MissionControllerEC
             {
                 using (new GUILayout.HorizontalScope())
                 {
-                    DrawPill("All", tabAllIcon, string.Equals(activeCustomTabId, UnifiedAllTabId, StringComparison.Ordinal), 64f, () =>
+                    DrawPill("All", tabAllIcon, viewingUnifiedAll, 54f, () =>
                     {
                         activeCustomTabId = UnifiedAllTabId;
                         expandedIndex = -1;
                         expandedLaunchIndex = -1;
                     });
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Launches", tabStageIcon, FilterMode.Launches, 90f);
+                    DrawPill("Mission Payouts", tabMissionPayoutsIcon, viewingMissionPayouts, 122f, () =>
+                    {
+                        activeCustomTabId = MissionPayoutsTabId;
+                        expandedIndex = -1;
+                        expandedLaunchIndex = -1;
+                    });
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Stages", tabStageIcon, FilterMode.All, 78f);
+                    DrawStageFilterPill("Launches", tabStageIcon, FilterMode.Launches, 84f);
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Recovered", badgeIncomeIcon, FilterMode.Recovered, 96f);
+                    DrawStageFilterPill("Stages", tabStageIcon, FilterMode.All, 72f);
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Powered", badgePoweredIcon, FilterMode.Powered, 88f);
+                    DrawStageFilterPill("Recovered", badgeIncomeIcon, FilterMode.Recovered, 88f);
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Parachute", badgeParachuteIcon, FilterMode.Parachute, 96f);
+                    DrawStageFilterPill("Powered", badgePoweredIcon, FilterMode.Powered, 82f);
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Lost", badgeLostIcon, FilterMode.Lost, 66f);
+                    DrawStageFilterPill("Parachute", badgeParachuteIcon, FilterMode.Parachute, 88f);
+                    GUILayout.Space(3f);
+                    DrawStageFilterPill("Lost", badgeLostIcon, FilterMode.Lost, 60f);
 
                     GUILayout.FlexibleSpace();
                     GUILayout.Label(
@@ -240,7 +256,9 @@ namespace MissionControllerEC
                 ? GUILayout.BeginScrollView(scrollPos, GUILayout.ExpandHeight(true))
                 : GUILayout.BeginScrollView(scrollPos, GUILayout.Height(listHeight));
 
-            if (viewingCustom)
+            if (viewingMissionPayouts)
+                DrawMissionPayoutsList(activeCustomEntries, availableWidth);
+            else if (viewingCustom)
                 DrawCustomLedgerList(activeCustomEntries, availableWidth);
             else if (filter == FilterMode.Launches)
                 DrawLaunchesList(launches, allStages, availableWidth);
@@ -252,7 +270,7 @@ namespace MissionControllerEC
             GUILayout.Space(4f);
 
             // 4. Sleek 1-Line Footer (Scope Hint + Two-Click Clear History + Optional Close)
-            DrawFooter(viewingCustom, viewingUnifiedAll, activeCustomTab, onClose);
+            DrawFooter(viewingCustom, viewingUnifiedAll, viewingMissionPayouts, activeCustomTab, onClose);
         }
 
         private KpiSnapshot ComputeKpiSnapshot(
@@ -260,6 +278,7 @@ namespace MissionControllerEC
             IReadOnlyList<RecoveryHistoryEntry> allStages,
             bool viewingCustom,
             bool viewingUnifiedAll,
+            bool viewingMissionPayouts,
             bool viewingExternalAll,
             MC3LedgerTab activeCustomTab,
             IReadOnlyList<MC3LedgerEntry> customEntries)
@@ -292,7 +311,11 @@ namespace MissionControllerEC
                 kpi.Net = kpi.Credits - kpi.Debits;
                 kpi.Count = count;
                 double avg = count > 0 ? kpi.Net / count : 0.0;
-                string scopeName = viewingUnifiedAll ? "All Records" : (viewingExternalAll ? "All Add-Ons" : (activeCustomTab != null ? activeCustomTab.TabTitle : "Category"));
+                string scopeName = viewingUnifiedAll
+                    ? "All Records"
+                    : (viewingMissionPayouts
+                        ? "Mission Payouts"
+                        : (viewingExternalAll ? "All Add-Ons" : (activeCustomTab != null ? activeCustomTab.TabTitle : "Category")));
                 kpi.CreditsSub = string.Format("{0} credit(s)", creditCount);
                 kpi.DebitsSub = string.Format("{0} debit(s)", debitCount);
                 kpi.NetSub = scopeName;
@@ -348,13 +371,14 @@ namespace MissionControllerEC
                 if (e.Recovered) okCount++;
                 else lostCount++;
 
+                // Bug fix — Lesson learned: NetRefund already has recovery fees deducted on recovered stages
+                // and already equals -TotalFees on lost stages; adding TotalFees here double-counted lost
+                // cleanup fees and broke Credits - Debits == Net on all stage-filtered tabs.
                 if (!double.IsNaN(e.NetRefund) && !double.IsInfinity(e.NetRefund))
                 {
                     if (e.NetRefund >= 0.0) kpi.Credits += e.NetRefund;
                     else kpi.Debits += -e.NetRefund;
                 }
-                if (!double.IsNaN(e.TotalFees) && !double.IsInfinity(e.TotalFees))
-                    kpi.Debits += Math.Max(0.0, e.TotalFees);
             }
 
             double sumNet = 0.0;
@@ -371,7 +395,7 @@ namespace MissionControllerEC
             kpi.Count = matched;
             double avgStage = matched > 0 ? sumNet / matched : 0.0;
             kpi.CreditsSub = string.Format("{0} recovered", okCount);
-            kpi.DebitsSub = "Fees & cleanup";
+            kpi.DebitsSub = "Lost stage cleanup";
             kpi.NetSub = string.Format("{0} ok / {1} lost", okCount, lostCount);
             kpi.CountSub = matched > 0 ? string.Format("Avg: {0}${1:N0}", avgStage >= 0 ? "+" : "-", Math.Abs(avgStage)) : "No stages";
             return kpi;
@@ -436,21 +460,52 @@ namespace MissionControllerEC
             }
         }
 
-        private void DrawFooter(bool viewingCustom, bool viewingUnifiedAll, MC3LedgerTab activeCustomTab, Action onClose)
+        private void DrawFooter(bool viewingCustom, bool viewingUnifiedAll, bool viewingMissionPayouts, MC3LedgerTab activeCustomTab, Action onClose)
         {
             if (confirmClear && Time.unscaledTime > confirmClearExpire)
                 confirmClear = false;
+#if MC3_DEV
+            if (!string.IsNullOrEmpty(devImportStatus) && Time.unscaledTime > devImportStatusExpire)
+                devImportStatus = null;
+#endif
 
             using (new GUILayout.HorizontalScope())
             {
                 string scopeHint = viewingUnifiedAll
-                    ? "Viewing unified ledger (Stage Recovery + all Add-Ons)."
-                    : (viewingCustom
-                        ? string.Format("Viewing {0} transactions.", activeCustomTab != null ? activeCustomTab.TabTitle : "Add-On")
-                        : "Click any Launch or Stage row to expand itemized recovery fees.");
+                    ? "Viewing unified ledger (Stage Recovery, Mission Payouts & Add-Ons)."
+                    : (viewingMissionPayouts
+                        ? "Viewing Mission Payouts (contract advances, milestones & completions)."
+                        : (viewingCustom
+                            ? string.Format("Viewing {0} transactions.", activeCustomTab != null ? activeCustomTab.TabTitle : "Add-On")
+                            : "Click any Launch or Stage row to expand itemized recovery fees."));
 
-                GUILayout.Label(confirmClear ? "Click again within 4s to confirm clearing history." : scopeHint, confirmClear ? warnStyle : smallMutedStyle);
+                string statusText = confirmClear
+                    ? "Click again within 4s to confirm clearing history."
+#if MC3_DEV
+                    : (!string.IsNullOrEmpty(devImportStatus) ? devImportStatus : scopeHint);
+#else
+                    : scopeHint;
+#endif
+                GUILayout.Label(statusText, confirmClear ? warnStyle : smallMutedStyle);
                 GUILayout.FlexibleSpace();
+
+#if MC3_DEV
+                if (GUILayout.Button("Import Finished Contracts", actionBtnStyle, GUILayout.Width(174f), GUILayout.Height(24f)))
+                {
+                    // Bug fix — Lesson learned: Manual backfill must immediately persist to MC3_FinanceLedger.cfg
+                    // so entries survive quitting without a subsequent scene transition.
+                    MC3ContractPayoutTracker.ResetSessionState();
+                    int imported = MC3ContractPayoutTracker.BackfillFinishedContracts();
+                    MC3LedgerService.FinishedContractsImported = true;
+                    MC3LedgerService.FinishedContractsImportVersion = MC3LedgerService.CurrentFinishedImportVersion;
+                    MC3LedgerService.SaveExternalFile();
+                    devImportStatus = imported > 0
+                        ? string.Format("Imported {0} finished contract(s).", imported)
+                        : "No new finished contracts to import.";
+                    devImportStatusExpire = Time.unscaledTime + 4.0f;
+                }
+                GUILayout.Space(6f);
+#endif
 
                 string clearLabel = confirmClear ? "Confirm Clear?" : "Clear History";
                 GUIStyle clearStyle = confirmClear ? dangerBtnStyle : actionBtnStyle;
@@ -467,10 +522,20 @@ namespace MissionControllerEC
                         {
                             MC3LedgerService.ClearExternalEntries();
                             StageRecoveryEngine.ClearHistory();
+                            MC3ContractPayoutTracker.SuppressAutoBackfillForSession();
+                            MC3LedgerService.SaveExternalFile();
+                        }
+                        else if (viewingMissionPayouts)
+                        {
+                            MC3LedgerService.ClearMissionPayouts();
+                            MC3ContractPayoutTracker.SuppressAutoBackfillForSession();
+                            MC3LedgerService.SaveExternalFile();
                         }
                         else if (viewingCustom)
                         {
                             MC3LedgerService.ClearExternalEntries();
+                            MC3ContractPayoutTracker.SuppressAutoBackfillForSession();
+                            MC3LedgerService.SaveExternalFile();
                         }
                         else
                         {
@@ -617,22 +682,74 @@ namespace MissionControllerEC
                 onClick?.Invoke();
         }
 
+        // Bug fix — Lesson learned: The unified All tab must include vehicle launch expenses
+        // alongside Mission Payouts, Stage Recovery events, and Add-On P&L so Credits - Debits == Net.
+        private static IReadOnlyList<MC3LedgerEntry> BuildUnifiedAllEntries(IReadOnlyList<LaunchHistoryEntry> launches)
+        {
+            IReadOnlyList<MC3LedgerEntry> baseEntries = MC3Api.GetLedgerEntries(null);
+            List<MC3LedgerEntry> combined = new List<MC3LedgerEntry>(baseEntries.Count + (launches != null ? launches.Count : 0));
+            for (int i = 0; i < baseEntries.Count; i++)
+            {
+                if (baseEntries[i] != null)
+                    combined.Add(baseEntries[i]);
+            }
+
+            if (launches != null)
+            {
+                for (int i = 0; i < launches.Count; i++)
+                {
+                    LaunchHistoryEntry l = launches[i];
+                    if (l == null || double.IsNaN(l.LaunchCost) || double.IsInfinity(l.LaunchCost) || l.LaunchCost <= 0.0)
+                        continue;
+
+                    string craft = string.IsNullOrWhiteSpace(l.CraftName) ? "Vessel" : l.CraftName.Trim();
+                    string desc = string.IsNullOrWhiteSpace(l.LaunchSite)
+                        ? craft
+                        : string.Format("{0} ({1})", craft, l.LaunchSite.Trim());
+                    double ut = l.UtSeconds > 0.0 ? l.UtSeconds : l.LaunchUt;
+
+                    combined.Add(new MC3LedgerEntry
+                    {
+                        EntryId = "launch_" + i,
+                        ModId = MC3LedgerService.DefaultCoreModId,
+                        Category = "Launch",
+                        Description = desc,
+                        DeltaFunds = -l.LaunchCost,
+                        UT = ut > 0.0 ? ut : 0.0,
+                        IsStageRecovery = false
+                    });
+                }
+            }
+
+            combined.Sort((a, b) => b.UT.CompareTo(a.UT));
+            return combined;
+        }
+
         private static IReadOnlyList<MC3LedgerEntry> GetExternalOnlyEntries()
         {
             IReadOnlyList<MC3LedgerEntry> all = MC3Api.GetLedgerEntries(null);
             List<MC3LedgerEntry> ext = new List<MC3LedgerEntry>();
             for (int i = 0; i < all.Count; i++)
             {
-                if (all[i] != null && !all[i].IsStageRecovery)
-                    ext.Add(all[i]);
+                MC3LedgerEntry entry = all[i];
+                if (entry != null &&
+                    !entry.IsStageRecovery &&
+                    !string.Equals(entry.Category, MC3LedgerService.MissionPayoutsCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    ext.Add(entry);
+                }
             }
             return ext;
         }
 
         private MC3LedgerTab ResolveActiveCustomTab(IReadOnlyList<MC3LedgerTab> tabs, IReadOnlyList<MC3LedgerEntry> allExternal)
         {
-            if (string.IsNullOrEmpty(activeCustomTabId) || string.Equals(activeCustomTabId, UnifiedAllTabId, StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(activeCustomTabId) ||
+                string.Equals(activeCustomTabId, UnifiedAllTabId, StringComparison.Ordinal) ||
+                string.Equals(activeCustomTabId, MissionPayoutsTabId, StringComparison.Ordinal))
+            {
                 return null;
+            }
 
             if (string.Equals(activeCustomTabId, ExternalAllTabId, StringComparison.Ordinal))
             {
@@ -751,6 +868,68 @@ namespace MissionControllerEC
                 GUILayout.EndScrollView();
         }
 
+        private void DrawMissionPayoutsList(IReadOnlyList<MC3LedgerEntry> entries, float availableWidth)
+        {
+            if (entries == null || entries.Count == 0)
+            {
+                using (new GUILayout.VerticalScope(rowStyle))
+                {
+                    GUILayout.Label("No mission payouts recorded yet in this career save.", mutedStyle);
+                }
+                return;
+            }
+
+            bool compact = availableWidth < 720f;
+            float typeWidth = compact ? 124f : 152f;
+            float dateWidth = compact ? 66f : 78f;
+            float deltaWidth = compact ? 94f : 112f;
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                MC3LedgerEntry e = entries[i];
+                if (e == null) continue;
+
+                string payoutType = "Mission Payout";
+                string contractTitle = e.Description ?? string.Empty;
+                int sepIdx = contractTitle.IndexOf(" \u2014 ", StringComparison.Ordinal);
+                if (sepIdx > 0)
+                {
+                    payoutType = contractTitle.Substring(0, sepIdx).Trim();
+                    contractTitle = contractTitle.Substring(sepIdx + 3).Trim();
+                }
+
+                bool positive = e.DeltaFunds >= 0.0;
+                GUIStyle typeStyle = string.Equals(payoutType, MC3ContractPayoutTracker.PayoutTypeCompletion, StringComparison.OrdinalIgnoreCase)
+                    ? okStyle
+                    : (string.Equals(payoutType, MC3ContractPayoutTracker.PayoutTypeMilestone, StringComparison.OrdinalIgnoreCase)
+                        ? goldStyle
+                        : cyanStyle);
+                Texture2D rowIcon = string.Equals(payoutType, MC3ContractPayoutTracker.PayoutTypeCompletion, StringComparison.OrdinalIgnoreCase)
+                    ? badgeIncomeIcon
+                    : tabMissionPayoutsIcon;
+
+                string dateText = FormatKspDate(e.UT);
+                string deltaText = string.Format("{0}${1:N0}", positive ? "+" : "-", Math.Abs(e.DeltaFunds));
+
+                using (new GUILayout.VerticalScope(rowStyle))
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        MceUiThemeKit.DrawInlineIcon(rowIcon, 16f);
+                        GUILayout.Space(5f);
+                        GUILayout.Label(payoutType.ToUpperInvariant(), typeStyle, GUILayout.Width(typeWidth));
+                        GUILayout.Label(contractTitle, headerStyle, GUILayout.ExpandWidth(true));
+                        GUILayout.Space(6f);
+                        GUILayout.Label(dateText, rightDateStyle, GUILayout.Width(dateWidth));
+                        GUILayout.Space(6f);
+                        GUILayout.Label(deltaText, positive ? rightAmountOkStyle : rightAmountRedStyle, GUILayout.Width(deltaWidth));
+                    }
+                }
+
+                GUILayout.Space(3f);
+            }
+        }
+
         private void DrawCustomLedgerList(IReadOnlyList<MC3LedgerEntry> entries, float availableWidth)
         {
             if (entries == null || entries.Count == 0)
@@ -773,11 +952,18 @@ namespace MissionControllerEC
                 if (e == null) continue;
 
                 bool positive = e.DeltaFunds >= 0.0;
-                Texture2D badge = e.IsStageRecovery
-                    ? (positive ? badgeParachuteIcon : badgeLostIcon)
-                    : (positive ? badgeIncomeIcon : badgeExpenseIcon);
+                bool isLaunch = string.Equals(e.Category, "Launch", StringComparison.OrdinalIgnoreCase);
+                Texture2D badge = isLaunch
+                    ? badgeLaunchIcon
+                    : (e.IsStageRecovery
+                        ? (positive ? badgeParachuteIcon : badgeLostIcon)
+                        : (positive ? badgeIncomeIcon : badgeExpenseIcon));
 
-                string catLabel = string.IsNullOrEmpty(e.Category) ? "GENERAL" : e.Category.ToUpperInvariant();
+                string catLabel = string.IsNullOrEmpty(e.Category)
+                    ? "GENERAL"
+                    : (string.Equals(e.Category, MC3LedgerService.MissionPayoutsCategory, StringComparison.OrdinalIgnoreCase)
+                        ? "MISSION PAYOUT"
+                        : e.Category.ToUpperInvariant());
                 string dateText = FormatKspDate(e.UT);
                 string deltaText = string.Format("{0}${1:N0}", positive ? "+" : "-", Math.Abs(e.DeltaFunds));
 
@@ -898,6 +1084,7 @@ namespace MissionControllerEC
             MceUiThemeKit.Palette pal = new MceUiThemeKit.Palette(theme);
             ledgerMastheadIcon = BuildLedger18(pal);
             tabAllIcon = BuildTabAll16(pal);
+            tabMissionPayoutsIcon = BuildTabMissionPayouts16(pal);
             tabStageIcon = BuildTabStage16(pal);
             tabAddonIcon = BuildTabAddon16(pal);
             badgeIncomeIcon = BuildBadgeIncome16(pal);
@@ -927,6 +1114,17 @@ namespace MissionControllerEC
             MceUiThemeKit.DrawRect(p, s, 2, 10, 12, 2, pal.Primary);
             MceUiThemeKit.DrawRect(p, s, 2, 6, 12, 2, pal.Success);
             MceUiThemeKit.DrawRect(p, s, 2, 2, 12, 2, pal.Accent);
+            return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedTextures);
+        }
+
+        private Texture2D BuildTabMissionPayouts16(MceUiThemeKit.Palette pal)
+        {
+            const int s = 16;
+            Color[] p = new Color[s * s];
+            MceUiThemeKit.DrawDisc(p, s, 7.5f, 7.5f, 6.0f, pal.Accent);
+            MceUiThemeKit.DrawDisc(p, s, 7.5f, 7.5f, 3.8f, pal.Success);
+            MceUiThemeKit.DrawRect(p, s, 7, 5, 2, 6, pal.White);
+            MceUiThemeKit.DrawRect(p, s, 5, 7, 6, 2, pal.White);
             return MceUiThemeKit.FinalizeIcon(s, p, pal.UseOutline, ownedTextures);
         }
 

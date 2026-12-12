@@ -111,6 +111,7 @@
     <Compile Include="API\MC3Api.cs" />
     <Compile Include="API\MC3ApiModels.cs" />
     <Compile Include="API\MC3LedgerService.cs" />
+    <Compile Include="API\MC3ContractPayoutTracker.cs" />
     <Compile Include="API\MC3ResourceCatalog.cs" />
     <Compile Include="API\MC3ResourceMapBridge.cs" />
     <Compile Include="API\MC3TelemetryTracker.cs" />

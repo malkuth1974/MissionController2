@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Contracts;
 using Contracts.Parameters;
 using FinePrint.Contracts.Parameters;
@@ -55,6 +56,7 @@ namespace MissionControllerEC.MCEContracts
         private bool rushDeadline = false;
         private bool overCapacityBonus = false;
         private bool overCapacityAwarded = false;
+        private bool hasReachedOrbit = false;
         private int awardedExtraSeats = 0;
         private double awardedBonusFunds = 0;
         private float awardedBonusRep = 0f;
@@ -194,6 +196,10 @@ namespace MissionControllerEC.MCEContracts
                     double deviationWindow = tightOrbit ? 3.0 : (useSatSpec || usePhase ? 5.0 : 10.0);
                     ContractParameter specOrbit = AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
                         orbitType, inc, ecc, semiMajorAxis, lan, argPe, 0.0, 0.0, targetBody, deviationWindow), null);
+                    // Bug fix — Lesson learned: Never set DisableOnStateChange = true on SpecificOrbitParameter while Incomplete;
+                    // ContractParameter.SetIncomplete() also checks DisableOnStateChange and will permanently disable the parameter
+                    // before it can ever complete. Lock and disable it only after it transitions to Complete.
+                    specOrbit.DisableOnStateChange = false;
                     specOrbit.SetFunds(3500f * payMult, targetBody);
                     specOrbit.SetReputation(2f, targetBody);
                 }
@@ -502,17 +508,100 @@ namespace MissionControllerEC.MCEContracts
             maxRep = (float)Math.Round(baseRep * 1.5f * repMult, 1);
         }
 
+        private static readonly MethodInfo ContractParamSetCompleteMethod =
+            typeof(ContractParameter).GetMethod("SetComplete", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        private static void ForceRestoreOrbitComplete(ContractParameter cp)
+        {
+            if (cp == null)
+                return;
+
+            cp.DisableOnStateChange = true;
+            if (cp.State != ParameterState.Complete && ContractParamSetCompleteMethod != null)
+                ContractParamSetCompleteMethod.Invoke(cp, null);
+            if (cp.Enabled)
+                cp.Disable();
+        }
+
+        protected override void OnRegister()
+        {
+            base.OnRegister();
+            LockReachedOrbitParameters();
+        }
+
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            if (ContractState != State.Active)
+                return;
+
+            LockReachedOrbitParameters();
+            if (!hasReachedOrbit)
+                return;
+
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                ContractParameter cp = GetParameter(i);
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete && !(cp is SpecificOrbitParameter))
+                    return;
+            }
+            Complete();
+        }
+
+        private void LockReachedOrbitParameters()
+        {
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                ContractParameter cp = GetParameter(i);
+                if (!(cp is SpecificOrbitParameter))
+                    continue;
+
+                if (cp.State == ParameterState.Complete)
+                {
+                    hasReachedOrbit = true;
+                    ForceRestoreOrbitComplete(cp);
+                }
+                else if (hasReachedOrbit)
+                {
+                    // Bug fix — Lesson learned: If docking, vessel switching, or an earlier build reset SpecificOrbitParameter
+                    // after orbit was already reached, restore its Complete state and disable it so the checkmark stays green.
+                    ForceRestoreOrbitComplete(cp);
+                }
+                else
+                {
+                    // Bug fix — Lesson learned: If a prior build set DisableOnStateChange = true while Incomplete,
+                    // SetIncomplete() disabled the parameter permanently. Keep it enabled and unlocked until it completes.
+                    cp.DisableOnStateChange = false;
+                    if (!cp.Enabled)
+                        cp.Enable();
+                }
+            }
+        }
+
         // MC3-REVIEW: Complete as soon as all mandatory parameters are Complete (handles Kerbin recovery when optional bonuses are skipped).
         protected override void OnParameterStateChange(ContractParameter p)
         {
             base.OnParameterStateChange(p);
+            if (p is SpecificOrbitParameter)
+            {
+                if (p.State == ParameterState.Complete)
+                {
+                    hasReachedOrbit = true;
+                    ForceRestoreOrbitComplete(p);
+                }
+                else if (hasReachedOrbit)
+                {
+                    ForceRestoreOrbitComplete(p);
+                }
+            }
+
             if (ContractState != State.Active)
                 return;
 
             for (int i = 0; i < ParameterCount; i++)
             {
                 ContractParameter cp = GetParameter(i);
-                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete)
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete && !(cp is SpecificOrbitParameter && hasReachedOrbit))
                     return;
             }
             Debug.Log("[MCE Modular] All mandatory parameters Complete for '" + contractTitle + "' -> completing contract.");
@@ -685,6 +774,8 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref rushDeadline, false, rushDeadline, "rushDeadline");
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
             Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
+            Tools.ContractLoadCheck(node, ref hasReachedOrbit, false, hasReachedOrbit, "hasReachedOrbit");
+            LockReachedOrbitParameters();
 
             activeExtensionModuleIds.Clear();
             extensionModuleStates.Clear();
@@ -759,6 +850,7 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("rushDeadline", rushDeadline);
             node.AddValue("overCapacityBonus", overCapacityBonus);
             node.AddValue("overCapacityAwarded", overCapacityAwarded);
+            node.AddValue("hasReachedOrbit", hasReachedOrbit);
 
             for (int i = 0; i < activeExtensionModuleIds.Count; i++)
             {

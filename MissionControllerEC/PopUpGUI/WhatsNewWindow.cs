@@ -15,7 +15,7 @@ namespace MissionControllerEC.PopUpGUI
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     public class WhatsNewWindow : MonoBehaviour
     {
-        internal const string CurrentVersion = "3.4.0.8RC4";
+        internal const string CurrentVersion = "3.4.5";
 
         private static WhatsNewWindow instance;
         private static readonly int WindowId = 849302;
@@ -172,7 +172,7 @@ namespace MissionControllerEC.PopUpGUI
                     using (new GUILayout.VerticalScope())
                     {
                         GUILayout.Label("WHAT'S NEW IN MISSION CONTROLLER 3 — v" + CurrentVersion, titleStyle);
-                        GUILayout.Label("EVA Repair Kits, Paid Revert Interception & Guided Missions", subtitleStyle);
+                        GUILayout.Label("Modern 2-Theme UI, Flight Contracts Reader, Resource API & Finance Ledger", subtitleStyle);
                     }
                 }
             }
@@ -180,6 +180,22 @@ namespace MissionControllerEC.PopUpGUI
             GUILayout.Space(6f);
 
             scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.ExpandHeight(true));
+
+            DrawHighlightSection(
+                "New in v3.4.5: 2-Theme Modern UI Overhaul",
+                "• Overhauled all Mission Controller windows with a unified dark-slate Modern UI theme (alongside the classic KSP Vanilla theme), crisp procedural icons, subtle animations, and a full-width Custom & Modular Mission Builder.");
+
+            DrawHighlightSection(
+                "New in v3.4.5: Flight Command Active Contracts Reader",
+                "• Clicking the MCE toolbar button in Flight now opens a read-only Active Contracts Reader with agency logos, live deadline countdowns, collapsible objective trees, and quick access to the Finance Ledger and Paid Revert quotes.");
+
+            DrawHighlightSection(
+                "New in v3.4.5: Resource Hotspot Targeting & MC3Api v3.4.5",
+                "• Mark mining hotspots directly on M700-scanned planets in Map View & Tracking Station using a unified stock and modded resource catalog, backed by the new MC3Api v3.4.5 SDK for add-on mods, Stage Recovery hooks, and pre-launch recovery estimates.");
+
+            DrawHighlightSection(
+                "New in v3.4.5: Finance Ledger Mission Payouts & External Save Storage",
+                "• Added a dedicated Mission Payouts tab to the Finance Ledger tracking advances, milestones, and completions, persisted per-save in an external MC3_FinanceLedger.cfg file that stays safe across quickloads and reverts.");
 
             DrawHighlightSection(
                 "New in RC4: Stock EVA Repair Kits & Native Repair Panel",

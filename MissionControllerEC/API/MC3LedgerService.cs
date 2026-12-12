@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using UnityEngine;
 
 namespace MissionControllerEC
 {
@@ -12,10 +14,17 @@ namespace MissionControllerEC
     {
         internal const string DefaultCoreModId = "MC3";
         internal const string DefaultStageRecoveryCategory = "StageRecovery";
+        internal const string MissionPayoutsCategory = "mission_payouts";
 
         private const string LedgerNodeName = "MCE_LEDGER_ENTRIES";
         private const string RefundsNodeName = "MCE_RECOVERY_REFUNDS";
-        private const int MaxExternalLedgerEntries = 300;
+        private const string ExternalFileName = "MC3_FinanceLedger.cfg";
+        private const string ExternalRootNodeName = "MC3_FINANCE_LEDGER";
+        private const string FinishedContractsImportedKey = "finishedContractsImported";
+        private const string FinishedContractsImportVersionKey = "finishedContractsImportVersion";
+        internal const int CurrentFinishedImportVersion = 2;
+        private const double QuickloadPruneToleranceSeconds = 1.0;
+        private const int MaxExternalLedgerEntries = 500;
         private const int MaxRefundRecords = 500;
 
         private sealed class RefundRecord
@@ -34,6 +43,10 @@ namespace MissionControllerEC
         private static double lastStockRecoveryUt = -1.0;
         private static bool loggedLedgerTabOverflowWarning;
 
+        internal static bool FinishedContractsImported { get; set; }
+        internal static int FinishedContractsImportVersion { get; set; }
+        internal static bool IsLoaded { get; private set; }
+
         internal static bool HasExternalLedgerContent =>
             ExternalEntries.Count > 0 || RegisteredTabs.Count > 0;
 
@@ -42,10 +55,34 @@ namespace MissionControllerEC
             ExternalEntries.Clear();
         }
 
+        internal static bool HasMissionPayoutEntries()
+        {
+            for (int i = 0; i < ExternalEntries.Count; i++)
+            {
+                MC3LedgerEntry e = ExternalEntries[i];
+                if (e != null && string.Equals(e.Category, MissionPayoutsCategory, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static void ClearMissionPayouts()
+        {
+            for (int i = ExternalEntries.Count - 1; i >= 0; i--)
+            {
+                MC3LedgerEntry e = ExternalEntries[i];
+                if (e != null && string.Equals(e.Category, MissionPayoutsCategory, StringComparison.OrdinalIgnoreCase))
+                    ExternalEntries.RemoveAt(i);
+            }
+        }
+
         internal static void ClearAllForTestsOrReset()
         {
             ExternalEntries.Clear();
             RefundRecords.Clear();
+            FinishedContractsImported = false;
+            FinishedContractsImportVersion = 0;
+            IsLoaded = false;
             lastStockRecoveryKey = string.Empty;
             lastStockRecoveryUt = -1.0;
         }
@@ -55,8 +92,60 @@ namespace MissionControllerEC
         // =====================================================================
         internal static void RecordEntry(string modId, string category, string description, double deltaFunds, double ut)
         {
+            RecordEntryWithId(null, modId, category, description, deltaFunds, ut, false);
+        }
+
+        internal static bool RecordEntryIfAbsent(string entryId, string modId, string category, string description, double deltaFunds, double ut)
+        {
+            return RecordEntryWithId(entryId, modId, category, description, deltaFunds, ut, true);
+        }
+
+        internal static bool HasEntryById(string entryId)
+        {
+            if (string.IsNullOrWhiteSpace(entryId))
+                return false;
+
+            string target = entryId.Trim();
+            for (int i = 0; i < ExternalEntries.Count; i++)
+            {
+                MC3LedgerEntry e = ExternalEntries[i];
+                if (e != null && string.Equals(e.EntryId, target, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static bool HasMissionPayoutCompletion(string contractTitle, double utSeconds)
+        {
+            if (string.IsNullOrWhiteSpace(contractTitle))
+                return false;
+
+            string cleanTitle = contractTitle.Trim();
+            for (int i = 0; i < ExternalEntries.Count; i++)
+            {
+                MC3LedgerEntry e = ExternalEntries[i];
+                if (e == null || !string.Equals(e.Category, MissionPayoutsCategory, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (Math.Abs(e.UT - utSeconds) < 1.0 &&
+                    e.Description != null &&
+                    e.Description.StartsWith("Contract Completion", StringComparison.Ordinal) &&
+                    e.Description.IndexOf(cleanTitle, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool RecordEntryWithId(string entryId, string modId, string category, string description, double deltaFunds, double ut, bool deduplicateById)
+        {
             if (double.IsNaN(deltaFunds) || double.IsInfinity(deltaFunds))
-                return;
+                return false;
+
+            string cleanId = string.IsNullOrWhiteSpace(entryId) ? Guid.NewGuid().ToString("N") : entryId.Trim();
+            if (deduplicateById && HasEntryById(cleanId))
+                return false;
 
             string safeModId = string.IsNullOrWhiteSpace(modId) ? "External" : modId.Trim();
             string safeCategory = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim();
@@ -68,7 +157,7 @@ namespace MissionControllerEC
 
             MC3LedgerEntry entry = new MC3LedgerEntry
             {
-                EntryId = Guid.NewGuid().ToString("N"),
+                EntryId = cleanId,
                 ModId = safeModId,
                 Category = safeCategory,
                 Description = safeDesc,
@@ -80,6 +169,7 @@ namespace MissionControllerEC
             ExternalEntries.Insert(0, entry);
             if (ExternalEntries.Count > MaxExternalLedgerEntries)
                 ExternalEntries.RemoveRange(MaxExternalLedgerEntries, ExternalEntries.Count - MaxExternalLedgerEntries);
+            return true;
         }
 
         internal static void RegisterTab(string tabId, string tabTitle, string categoryOrModFilter)
@@ -251,28 +341,73 @@ namespace MissionControllerEC
         }
 
         // =====================================================================
-        // ScenarioModule Persistence (Revert-Safe)
+        // Per-Save External Ledger Storage & ScenarioModule Persistence
         // =====================================================================
-        internal static void Save(ConfigNode rootNode)
+        internal static string GetExternalLedgerPath()
         {
-            if (rootNode == null)
+            if (string.IsNullOrWhiteSpace(KSPUtil.ApplicationRootPath) || string.IsNullOrWhiteSpace(HighLogic.SaveFolder))
+                return null;
+
+            return Path.Combine(KSPUtil.ApplicationRootPath, "saves", HighLogic.SaveFolder, ExternalFileName);
+        }
+
+        internal static void SaveExternalFile(string overridePath = null)
+        {
+            // Bug fix — Lesson learned: ScenarioModule.OnSave can fire during transitional states or
+            // before OnLoad completes; never overwrite MC3_FinanceLedger.cfg unless loaded in an active game.
+            if (string.IsNullOrEmpty(overridePath))
+            {
+                if (!IsLoaded || HighLogic.CurrentGame == null || HighLogic.LoadedScene == GameScenes.MAINMENU)
+                    return;
+            }
+
+            string path = string.IsNullOrEmpty(overridePath) ? GetExternalLedgerPath() : overridePath;
+            if (string.IsNullOrEmpty(path))
                 return;
 
-            ConfigNode ledgerNode = rootNode.AddNode(LedgerNodeName);
-            for (int i = 0; i < ExternalEntries.Count; i++)
+            try
             {
-                MC3LedgerEntry e = ExternalEntries[i];
-                if (e == null)
-                    continue;
+                ConfigNode wrapper = new ConfigNode();
+                ConfigNode root = wrapper.AddNode(ExternalRootNodeName);
+                root.AddValue(FinishedContractsImportedKey, FinishedContractsImported);
+                root.AddValue(FinishedContractsImportVersionKey, FinishedContractsImportVersion);
 
-                ConfigNode en = ledgerNode.AddNode("ENTRY");
-                en.AddValue("id", e.EntryId ?? string.Empty);
-                en.AddValue("modId", e.ModId ?? "External");
-                en.AddValue("category", e.Category ?? "General");
-                en.AddValue("description", e.Description ?? string.Empty);
-                en.AddValue("deltaFunds", e.DeltaFunds.ToString("R", CultureInfo.InvariantCulture));
-                en.AddValue("ut", e.UT.ToString("R", CultureInfo.InvariantCulture));
+                ConfigNode ledgerNode = root.AddNode(LedgerNodeName);
+                for (int i = 0; i < ExternalEntries.Count; i++)
+                {
+                    MC3LedgerEntry e = ExternalEntries[i];
+                    if (e == null)
+                        continue;
+
+                    ConfigNode en = ledgerNode.AddNode("ENTRY");
+                    en.AddValue("id", e.EntryId ?? string.Empty);
+                    en.AddValue("modId", e.ModId ?? "External");
+                    en.AddValue("category", e.Category ?? "General");
+                    en.AddValue("description", e.Description ?? string.Empty);
+                    en.AddValue("deltaFunds", e.DeltaFunds.ToString("R", CultureInfo.InvariantCulture));
+                    en.AddValue("ut", e.UT.ToString("R", CultureInfo.InvariantCulture));
+                }
+
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                wrapper.Save(path);
             }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MC3Ledger] Failed to save external finance ledger: " + ex.Message);
+            }
+        }
+
+        internal static void Save(ConfigNode rootNode)
+        {
+            // Persist Finance Ledger entries and import flag outside persistent.sfs
+            // so KSP automatically strips legacy MCE_LEDGER_ENTRIES bloat on save.
+            SaveExternalFile();
+
+            if (rootNode == null)
+                return;
 
             ConfigNode refundsNode = rootNode.AddNode(RefundsNodeName);
             for (int i = 0; i < RefundRecords.Count; i++)
@@ -288,53 +423,134 @@ namespace MissionControllerEC
             }
         }
 
+        private static void ReadLedgerEntriesFromNode(ConfigNode ledgerNode, List<MC3LedgerEntry> target, HashSet<string> seenIds)
+        {
+            if (ledgerNode == null || target == null)
+                return;
+
+            ConfigNode[] nodes = ledgerNode.GetNodes("ENTRY");
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                ConfigNode en = nodes[i];
+                if (en == null)
+                    continue;
+
+                double delta;
+                if (!double.TryParse(en.GetValue("deltaFunds"), NumberStyles.Float, CultureInfo.InvariantCulture, out delta) ||
+                    double.IsNaN(delta) || double.IsInfinity(delta))
+                    continue;
+
+                double ut = 0.0;
+                double.TryParse(en.GetValue("ut"), NumberStyles.Float, CultureInfo.InvariantCulture, out ut);
+                if (double.IsNaN(ut) || double.IsInfinity(ut) || ut < 0.0)
+                    ut = 0.0;
+
+                string modId = en.GetValue("modId");
+                string category = en.GetValue("category");
+                string desc = en.GetValue("description");
+                string id = en.GetValue("id");
+                string cleanId = string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString("N") : id.Trim();
+
+                if (seenIds != null && !seenIds.Add(cleanId))
+                    continue;
+
+                target.Add(new MC3LedgerEntry
+                {
+                    EntryId = cleanId,
+                    ModId = string.IsNullOrWhiteSpace(modId) ? "External" : modId,
+                    Category = string.IsNullOrWhiteSpace(category) ? "General" : category,
+                    Description = desc ?? string.Empty,
+                    DeltaFunds = delta,
+                    UT = ut,
+                    IsStageRecovery = false
+                });
+            }
+        }
+
         internal static void Load(ConfigNode rootNode)
         {
+            MC3ContractPayoutTracker.ResetSessionState();
             ExternalEntries.Clear();
             RefundRecords.Clear();
+            FinishedContractsImported = false;
+            FinishedContractsImportVersion = 0;
+            IsLoaded = false;
             lastStockRecoveryKey = string.Empty;
             lastStockRecoveryUt = -1.0;
 
-            if (rootNode == null)
-                return;
+            HashSet<string> seenIds = new HashSet<string>(StringComparer.Ordinal);
 
-            ConfigNode ledgerNode = rootNode.GetNode(LedgerNodeName);
-            if (ledgerNode != null)
+            // 1. Load per-save external ledger file (saves/<SaveFolder>/MC3_FinanceLedger.cfg).
+            string extPath = GetExternalLedgerPath();
+            if (!string.IsNullOrEmpty(extPath) && File.Exists(extPath))
             {
-                ConfigNode[] nodes = ledgerNode.GetNodes("ENTRY");
-                for (int i = 0; i < nodes.Length && ExternalEntries.Count < MaxExternalLedgerEntries; i++)
+                try
                 {
-                    ConfigNode en = nodes[i];
-                    if (en == null)
-                        continue;
-
-                    double delta;
-                    if (!double.TryParse(en.GetValue("deltaFunds"), NumberStyles.Float, CultureInfo.InvariantCulture, out delta) ||
-                        double.IsNaN(delta) || double.IsInfinity(delta))
-                        continue;
-
-                    double ut = 0.0;
-                    double.TryParse(en.GetValue("ut"), NumberStyles.Float, CultureInfo.InvariantCulture, out ut);
-                    if (double.IsNaN(ut) || double.IsInfinity(ut) || ut < 0.0)
-                        ut = 0.0;
-
-                    string modId = en.GetValue("modId");
-                    string category = en.GetValue("category");
-                    string desc = en.GetValue("description");
-                    string id = en.GetValue("id");
-
-                    ExternalEntries.Add(new MC3LedgerEntry
+                    ConfigNode fileRoot = ConfigNode.Load(extPath);
+                    ConfigNode extNode = fileRoot != null ? fileRoot.GetNode(ExternalRootNodeName) : null;
+                    if (extNode != null)
                     {
-                        EntryId = string.IsNullOrEmpty(id) ? Guid.NewGuid().ToString("N") : id,
-                        ModId = string.IsNullOrWhiteSpace(modId) ? "External" : modId,
-                        Category = string.IsNullOrWhiteSpace(category) ? "General" : category,
-                        Description = desc ?? string.Empty,
-                        DeltaFunds = delta,
-                        UT = ut,
-                        IsStageRecovery = false
-                    });
+                        bool imported;
+                        if (bool.TryParse(extNode.GetValue(FinishedContractsImportedKey), out imported))
+                            FinishedContractsImported = imported;
+
+                        int importVersion;
+                        if (int.TryParse(extNode.GetValue(FinishedContractsImportVersionKey), out importVersion))
+                            FinishedContractsImportVersion = importVersion;
+
+                        ReadLedgerEntriesFromNode(extNode.GetNode(LedgerNodeName), ExternalEntries, seenIds);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[MC3Ledger] Failed to load external finance ledger: " + ex.Message);
                 }
             }
+
+            // 2. Merge any legacy MCE_LEDGER_ENTRIES still present in persistent.sfs.
+            if (rootNode != null)
+                ReadLedgerEntriesFromNode(rootNode.GetNode(LedgerNodeName), ExternalEntries, seenIds);
+
+            // 3. Prune future-timeline entries on F9 Quickload / flight revert.
+            // Bug fix — Lesson learned: Planetarium.GetUniversalTime() can be 0.0 during early OnLoad
+            // before the scene clock syncs; pruning against UT <= 0 wipes all historical entries while
+            // leaving FinishedContractsImportVersion set. Skip pruning when currentUt <= 0, and reset
+            // the import version if pruning removed any entries so remaining contracts can re-backfill.
+            bool prunedAny = false;
+            if (Planetarium.fetch != null)
+            {
+                double currentUt = Planetarium.GetUniversalTime();
+                if (!double.IsNaN(currentUt) && !double.IsInfinity(currentUt) && currentUt > 0.0)
+                {
+                    double maxValidUt = currentUt + QuickloadPruneToleranceSeconds;
+                    for (int i = ExternalEntries.Count - 1; i >= 0; i--)
+                    {
+                        MC3LedgerEntry e = ExternalEntries[i];
+                        if (e == null || e.UT > maxValidUt)
+                        {
+                            ExternalEntries.RemoveAt(i);
+                            prunedAny = true;
+                        }
+                    }
+                }
+            }
+
+            if (prunedAny && !HasMissionPayoutEntries())
+            {
+                FinishedContractsImported = false;
+                FinishedContractsImportVersion = 0;
+            }
+
+            ExternalEntries.Sort((a, b) => b.UT.CompareTo(a.UT));
+            if (ExternalEntries.Count > MaxExternalLedgerEntries)
+                ExternalEntries.RemoveRange(MaxExternalLedgerEntries, ExternalEntries.Count - MaxExternalLedgerEntries);
+
+            // Bug fix — Lesson learned: Mark the external ledger loaded before returning (even if rootNode
+            // is null) so deferred contract backfill knows whether save-file state has been read.
+            IsLoaded = true;
+
+            if (rootNode == null)
+                return;
 
             ConfigNode refundsNode = rootNode.GetNode(RefundsNodeName);
             if (refundsNode != null)

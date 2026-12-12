@@ -62,6 +62,7 @@ namespace MissionControllerEC
             StageRecoveryEngine.LoadHistory(node);
             MC3Api.LoadLedgerAndRefunds(node);
             MC3Api.LoadResourceTarget(node);
+            MC3ContractPayoutTracker.TryAutoBackfillFinishedContracts();
         }
 
         void OnDestroy()
@@ -142,6 +143,7 @@ namespace MissionControllerEC
                 return;
 
             Log.Info("MissionControllerEC.Start()");
+            MC3ContractPayoutTracker.TryAutoBackfillFinishedContracts();
 
             if (HighLogic.CurrentGame == null)
                 return;
@@ -202,6 +204,7 @@ namespace MissionControllerEC
             GameEvents.Contract.onAccepted.Add(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onCompleted.Add(this.OnContractCompleted);
+            GameEvents.Contract.onParameterChange.Add(this.OnContractParameterChange);
             GameEvents.Contract.onCancelled.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Add(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Add(this.OnGameSettingsApplied);
@@ -238,6 +241,7 @@ namespace MissionControllerEC
         private void OnContractAccepted(Contracts.Contract contract)
         {
             KACHelper.CreateStockContractDeadlineAlarm(contract);
+            MC3ContractPayoutTracker.RecordContractAccepted(contract);
         }
 
         // MC3-REVIEW: Re-apply contract filters and clean up any Stock Alarm Clock reminders when a contract leaves the board.
@@ -250,7 +254,13 @@ namespace MissionControllerEC
         private void OnContractCompleted(Contracts.Contract contract)
         {
             MC3TelemetryTracker.OnContractCompleted(contract);
+            MC3ContractPayoutTracker.RecordContractCompleted(contract);
             OnContractFilterRefresh(contract);
+        }
+
+        private void OnContractParameterChange(Contracts.Contract contract, Contracts.ContractParameter parameter)
+        {
+            MC3ContractPayoutTracker.RecordParameterCompleted(contract, parameter);
         }
 
         private void OnVesselRecovered(ProtoVessel pv, bool quick)
@@ -340,6 +350,7 @@ namespace MissionControllerEC
             GameEvents.Contract.onAccepted.Remove(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onCompleted.Remove(this.OnContractCompleted);
+            GameEvents.Contract.onParameterChange.Remove(this.OnContractParameterChange);
             GameEvents.Contract.onCancelled.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Remove(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Remove(this.OnGameSettingsApplied);

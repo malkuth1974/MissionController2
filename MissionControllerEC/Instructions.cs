@@ -224,6 +224,7 @@ namespace MissionControllerEC
         public void onContractLoaded()
         {
             KACHelper.RequestOrphanSweep();
+            MC3ContractPayoutTracker.TryAutoBackfillFinishedContracts();
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
             {
                 ContractFilterManager.ResetForGameLoad();

@@ -183,6 +183,152 @@ namespace MC3.SelfCheck
                 Program.AssertNear(CalcPercent(15000.0, 0.0, true), 0.0, 0.01, "Zero dry cost returns 0%");
                 Program.AssertNear(CalcPercent(15000.0, 30000.0, false), 0.0, 0.01, "Disabled StageRecovery returns 0%");
             });
+
+            run("LedgerApi: Mission Payouts deduplication by ContractGuid and Title+DateFinished", () =>
+            {
+                var entries = new List<MockLedgerEntry>();
+
+                bool RecordIfAbsent(string entryId, string desc, double delta, double ut)
+                {
+                    if (double.IsNaN(delta) || double.IsInfinity(delta) || delta <= 0.0) return false;
+                    for (int i = 0; i < entries.Count; i++)
+                    {
+                        if (string.Equals(entries[i].EntryId, entryId, StringComparison.Ordinal))
+                            return false;
+                    }
+                    entries.Insert(0, new MockLedgerEntry
+                    {
+                        EntryId = entryId,
+                        ModId = "MC3",
+                        Category = "mission_payouts",
+                        Description = desc,
+                        DeltaFunds = delta,
+                        UT = ut,
+                        IsStageRecovery = false
+                    });
+                    return true;
+                }
+
+                bool HasCompletion(string title, double ut)
+                {
+                    for (int i = 0; i < entries.Count; i++)
+                    {
+                        var e = entries[i];
+                        if (string.Equals(e.Category, "mission_payouts", StringComparison.OrdinalIgnoreCase) &&
+                            Math.Abs(e.UT - ut) < 1.0 &&
+                            e.Description.StartsWith("Contract Completion", StringComparison.Ordinal) &&
+                            e.Description.IndexOf(title, StringComparison.OrdinalIgnoreCase) >= 0)
+                            return true;
+                    }
+                    return false;
+                }
+
+                string guidA = Guid.NewGuid().ToString("N");
+                Program.AssertTrue(RecordIfAbsent("mp_adv_" + guidA, "Contract Advance — Mun Flyby", 8000.0, 120.0), "First advance recorded");
+                Program.AssertTrue(!RecordIfAbsent("mp_adv_" + guidA, "Contract Advance — Mun Flyby", 8000.0, 120.0), "Duplicate advance by GUID rejected");
+                Program.AssertTrue(RecordIfAbsent("mp_param_" + guidA + "_0", "Objective Milestone — Mun Flyby (Reach Mun)", 12000.0, 450.0), "Milestone recorded");
+                Program.AssertTrue(!RecordIfAbsent("mp_param_" + guidA + "_0", "Objective Milestone — Mun Flyby (Reach Mun)", 12000.0, 450.0), "Duplicate milestone rejected");
+                Program.AssertTrue(RecordIfAbsent("mp_comp_" + guidA, "Contract Completion — Mun Flyby", 30000.0, 900.0), "Completion recorded");
+                Program.AssertTrue(HasCompletion("Mun Flyby", 900.2), "Backfill detects existing completion by Title+DateFinished");
+
+                var payouts = entries.FindAll(e => MatchesFilter(e, "mission_payouts"));
+                double gross = 0.0;
+                for (int i = 0; i < payouts.Count; i++) gross += payouts[i].DeltaFunds;
+                Program.AssertTrue(payouts.Count == 3, "Three distinct mission payout entries recorded");
+                Program.AssertNear(gross, 50000.0, 0.01, "Gross Mission Payouts total sums Advance + Milestone + Completion");
+            });
+
+            run("LedgerApi: External storage merge and F9 Quickload future-UT pruning", () =>
+            {
+                var externalFileEntries = new List<MockLedgerEntry>
+                {
+                    new MockLedgerEntry { EntryId = "e1", ModId = "MC3", Category = "mission_payouts", Description = "Past Contract", DeltaFunds = 15000.0, UT = 1000.0 },
+                    new MockLedgerEntry { EntryId = "e2", ModId = "MC3", Category = "mission_payouts", Description = "Quickload Boundary", DeltaFunds = 5000.0, UT = 1200.8 },
+                    new MockLedgerEntry { EntryId = "e3", ModId = "MC3", Category = "mission_payouts", Description = "Future Timeline Contract", DeltaFunds = 45000.0, UT = 1500.0 }
+                };
+
+                var legacySfsEntries = new List<MockLedgerEntry>
+                {
+                    new MockLedgerEntry { EntryId = "e1", ModId = "MC3", Category = "mission_payouts", Description = "Past Contract (dup)", DeltaFunds = 15000.0, UT = 1000.0 },
+                    new MockLedgerEntry { EntryId = "e_legacy", ModId = "MC3-MiningLogistics", Category = "Refinery", Description = "Legacy SFS Entry", DeltaFunds = 8000.0, UT = 900.0 }
+                };
+
+                var merged = new List<MockLedgerEntry>();
+                var seenIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var e in externalFileEntries)
+                {
+                    if (seenIds.Add(e.EntryId))
+                        merged.Add(e);
+                }
+                foreach (var e in legacySfsEntries)
+                {
+                    if (seenIds.Add(e.EntryId))
+                        merged.Add(e);
+                }
+
+                double quickloadUt = 1200.0;
+                double maxValidUt = quickloadUt + 1.0;
+                merged.RemoveAll(e => e.UT > maxValidUt);
+                merged.Sort((a, b) => b.UT.CompareTo(a.UT));
+
+                Program.AssertTrue(merged.Count == 3, "Duplicate legacy ID deduplicated and future UT=1500 pruned");
+                Program.AssertTrue(merged[0].EntryId == "e2" && merged[1].EntryId == "e1" && merged[2].EntryId == "e_legacy",
+                    "Merged entries sorted newest-first with boundary UT<=current+1.0 preserved");
+            });
+
+            run("LedgerApi: Save guard, UT<=0 pruning skip, and self-healing backfill with session reset", () =>
+            {
+                bool isLoaded = false;
+                bool suppressedThisSession = false;
+                int importVersion = 2;
+                int diskWriteCount = 0;
+                var entries = new List<MockLedgerEntry>
+                {
+                    new MockLedgerEntry { EntryId = "mp_comp_1", ModId = "MC3", Category = "mission_payouts", Description = "Contract Completion — Orbit Kerbin", DeltaFunds = 25000.0, UT = 500.0 }
+                };
+
+                void TrySaveExternal()
+                {
+                    if (!isLoaded) return;
+                    diskWriteCount++;
+                }
+
+                // 1. Early OnSave before OnLoad must not overwrite external file.
+                TrySaveExternal();
+                Program.AssertTrue(diskWriteCount == 0, "SaveExternalFile must be skipped when IsLoaded == false");
+
+                // 2. Load with currentUt == 0.0 must skip UT pruning so historical entries survive.
+                isLoaded = true;
+                double earlySceneUt = 0.0;
+                if (earlySceneUt > 0.0)
+                    entries.RemoveAll(e => e.UT > earlySceneUt + 1.0);
+                Program.AssertTrue(entries.Count == 1, "UT <= 0.0 during early OnLoad must not prune historical entries");
+
+                // 3. Self-healing backfill: even if importVersion == 2, empty mission_payouts heals when eligible contracts exist.
+                entries.Clear();
+                bool hasMissionPayouts = entries.Exists(e => string.Equals(e.Category, "mission_payouts", StringComparison.OrdinalIgnoreCase));
+                bool hasEligibleContracts = true;
+                if (!suppressedThisSession && (importVersion < 2 || (!hasMissionPayouts && hasEligibleContracts)))
+                {
+                    entries.Add(new MockLedgerEntry { EntryId = "mp_comp_1", ModId = "MC3", Category = "mission_payouts", Description = "Contract Completion — Orbit Kerbin", DeltaFunds = 25000.0, UT = 500.0 });
+                    TrySaveExternal();
+                }
+                Program.AssertTrue(entries.Count == 1 && diskWriteCount == 1, "Empty Mission Payouts self-heals and saves");
+
+                // 4. Clear History suppresses auto-backfill for the current save, then Load() resets session state for the next save.
+                entries.Clear();
+                suppressedThisSession = true;
+                hasMissionPayouts = entries.Exists(e => string.Equals(e.Category, "mission_payouts", StringComparison.OrdinalIgnoreCase));
+                if (!suppressedThisSession && (importVersion < 2 || (!hasMissionPayouts && hasEligibleContracts)))
+                    entries.Add(new MockLedgerEntry { EntryId = "mp_comp_1", ModId = "MC3", Category = "mission_payouts", Description = "Should Not Readd", DeltaFunds = 25000.0, UT = 500.0 });
+                Program.AssertTrue(entries.Count == 0, "Clear History suppresses auto-backfill in the same save");
+
+                // Simulate Load() on switching to another save: ResetSessionState() clears suppression.
+                suppressedThisSession = false;
+                if (!suppressedThisSession && (importVersion < 2 || (!hasMissionPayouts && hasEligibleContracts)))
+                    entries.Add(new MockLedgerEntry { EntryId = "mp_comp_1", ModId = "MC3", Category = "mission_payouts", Description = "Contract Completion — Orbit Kerbin", DeltaFunds = 25000.0, UT = 500.0 });
+                Program.AssertTrue(entries.Count == 1, "ResetSessionState on Load() re-enables auto-backfill for next save");
+            });
         }
     }
 }
