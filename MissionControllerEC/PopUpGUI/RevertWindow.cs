@@ -64,6 +64,7 @@ namespace MissionControllerEC
         private RevertQuote quote;
         private bool stylesInitialized;
         private bool showUiStyle;
+        private string pendingTooltip = string.Empty;
         private MceUiTheme lastStyleTheme;
         private readonly List<Texture2D> ownedStyleTextures = new List<Texture2D>();
         private Texture2D dividerTexture;
@@ -171,6 +172,7 @@ namespace MissionControllerEC
         {
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
             DisposeStyleResources();
+            MceUiThemeKit.Dispose();
 
             if (instance == this)
                 instance = null;
@@ -402,6 +404,7 @@ namespace MissionControllerEC
                 return;
 
             DisposeStyleResources();
+            MceUiThemeKit.Dispose();
 
             stylesInitialized = true;
             lastStyleTheme = theme;
@@ -617,6 +620,7 @@ namespace MissionControllerEC
         {
             GUI.skin = HighLogic.Skin;
             InitStyles();
+            MceUiThemeKit.BeginTooltipPass(ref pendingTooltip);
 
             bool isAi = ContractBuilderVisuals.CurrentUiTheme != MceUiTheme.VanillaKspUi;
             string revertTitle = Localizer.Format("#autoLOC_MCE_MissionControllerRevertLabel");
@@ -633,6 +637,7 @@ namespace MissionControllerEC
                 isAi ? string.Empty : activeTitle,
                 windowStyle,
                 GUILayout.Width(w));
+            MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, WindowId);
         }
 
         private void DrawUiStyleView(int id)
@@ -661,6 +666,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(windowRect, "Mission Controller \u2014 UI Style", windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -693,6 +699,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(windowRect, revertTitle, windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -881,14 +888,28 @@ namespace MissionControllerEC
             using (new GUILayout.HorizontalScope())
             {
                 GUI.enabled = quote.CanRevert;
-                GUIContent editorContent = rollbackIcon != null ? new GUIContent(" " + editorLabel, rollbackIcon) : new GUIContent(editorLabel);
+                string editorTip = quote.CanRevert
+                    ? (isSph
+                        ? "Roll back the simulation to the Spaceplane Hangar and deduct the quoted fee."
+                        : "Roll back the simulation to the Vehicle Assembly Building and deduct the quoted fee.")
+                    : "Reverting to the editor is unavailable for this flight.";
+                GUIContent editorContent = rollbackIcon != null
+                    ? new GUIContent(" " + editorLabel, rollbackIcon, editorTip)
+                    : new GUIContent(editorLabel, editorTip);
                 if (GUILayout.Button(editorContent, primaryRevertBtnStyle, GUILayout.Height(30f)))
                     ExecuteRevert(quote.LaunchFacility);
 
                 GUILayout.Space(6f);
 
                 GUI.enabled = quote.CanRevertToLaunch;
-                GUIContent launchContent = launchpadIcon != null ? new GUIContent(" " + launchLabel, launchpadIcon) : new GUIContent(launchLabel);
+                string launchTip = quote.CanRevertToLaunch
+                    ? (isSph
+                        ? "Roll back the simulation to the Runway and deduct the quoted fee."
+                        : "Roll back the simulation to the Launchpad and deduct the quoted fee.")
+                    : "Reverting to launch is unavailable for this flight.";
+                GUIContent launchContent = launchpadIcon != null
+                    ? new GUIContent(" " + launchLabel, launchpadIcon, launchTip)
+                    : new GUIContent(launchLabel, launchTip);
                 if (GUILayout.Button(launchContent, primaryRevertBtnStyle, GUILayout.Height(30f)))
                     ExecuteRevertToLaunch();
                 GUI.enabled = true;
@@ -898,16 +919,19 @@ namespace MissionControllerEC
 
             using (new GUILayout.HorizontalScope())
             {
-                GUIContent refContent = refreshIcon != null ? new GUIContent(" Refresh Quote", refreshIcon) : new GUIContent("Refresh Quote");
+                string refreshTip = "Recalculate the rollback quote using your vessel's current altitude, speed, and flight situation.";
+                GUIContent refContent = refreshIcon != null
+                    ? new GUIContent(" Refresh Quote", refreshIcon, refreshTip)
+                    : new GUIContent("Refresh Quote", refreshTip);
                 if (GUILayout.Button(refContent, BtnStyle, GUILayout.Width(122f), GUILayout.Height(26f)))
                     RefreshQuote();
 
                 GUILayout.Space(4f);
-                if (GUILayout.Button("UI Style...", BtnStyle, GUILayout.Width(88f), GUILayout.Height(26f)))
+                if (GUILayout.Button(new GUIContent("UI Style...", "Switch between Modern Dark and Classic KSP window themes."), BtnStyle, GUILayout.Width(88f), GUILayout.Height(26f)))
                     showUiStyle = true;
 
                 GUILayout.Space(4f);
-                if (GUILayout.Button(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), BtnStyle, GUILayout.Height(26f)))
+                if (GUILayout.Button(new GUIContent(Localizer.Format("#autoLOC_MCE_Exit_Button_WithoutReverting"), "Close this window and continue the current flight without reverting."), BtnStyle, GUILayout.Height(26f)))
                     Close();
             }
         }

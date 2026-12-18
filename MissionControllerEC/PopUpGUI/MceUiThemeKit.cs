@@ -566,5 +566,217 @@ namespace MissionControllerEC
         }
 
         #endregion
+
+        #region Floating Hover Tooltip
+
+        private static Texture2D tooltipDarkBgTex;
+        private static Texture2D tooltipVanillaBgTex;
+        private static GUIStyle tooltipWindowDarkStyle;
+        private static GUIStyle tooltipWindowVanillaStyle;
+        private static GUIStyle tooltipTextDarkStyle;
+        private static GUIStyle tooltipTextVanillaStyle;
+
+        private static Vector2 activeTooltipScreenPos;
+        private static Rect activeTooltipRect;
+        private static string activeTooltipText;
+        private static GUIStyle activeTooltipTextStyle;
+
+        internal static void Dispose()
+        {
+            if (tooltipDarkBgTex != null)
+            {
+                UnityEngine.Object.Destroy(tooltipDarkBgTex);
+                tooltipDarkBgTex = null;
+            }
+            if (tooltipVanillaBgTex != null)
+            {
+                UnityEngine.Object.Destroy(tooltipVanillaBgTex);
+                tooltipVanillaBgTex = null;
+            }
+            tooltipWindowDarkStyle = null;
+            tooltipWindowVanillaStyle = null;
+            tooltipTextDarkStyle = null;
+            tooltipTextVanillaStyle = null;
+            activeTooltipText = null;
+            activeTooltipTextStyle = null;
+        }
+
+        internal static void BeginTooltipPass(ref string pendingTooltip)
+        {
+            if (Event.current != null && Event.current.type == EventType.Repaint)
+                pendingTooltip = string.Empty;
+        }
+
+        internal static void CaptureWindowTooltip(ref string pendingTooltip)
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint)
+                return;
+
+            if (!string.IsNullOrEmpty(GUI.tooltip))
+            {
+                pendingTooltip = GUI.tooltip;
+                // Bug fix — Lesson learned: Event.current.mousePosition inside a GUI.Window callback
+                // is relative to the window's GUI group. Convert it to true screen coordinates here.
+                activeTooltipScreenPos = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+            }
+        }
+
+        internal static void DrawFloatingTooltip(string tooltipText, int ownerWindowId = 900000)
+        {
+            if (string.IsNullOrEmpty(tooltipText) || Event.current == null)
+                return;
+
+            bool isVanilla = ContractBuilderVisuals.CurrentUiTheme == MceUiTheme.VanillaKspUi;
+            GUIStyle windowStyle = GetTooltipWindowStyle(isVanilla);
+            GUIStyle textStyle = GetTooltipTextStyle(isVanilla);
+
+            GUIContent content = new GUIContent(tooltipText);
+            float tipWidth = Mathf.Min(280f, Mathf.Max(140f, textStyle.CalcSize(content).x + 4f));
+            float tipHeight = Mathf.Max(26f, Mathf.Ceil(textStyle.CalcHeight(content, tipWidth)));
+
+            float x = activeTooltipScreenPos.x + 14f;
+            float y = activeTooltipScreenPos.y + 18f;
+
+            if (x + tipWidth > Screen.width - 8f)
+                x = activeTooltipScreenPos.x - tipWidth - 10f;
+            if (y + tipHeight > Screen.height - 8f)
+                y = activeTooltipScreenPos.y - tipHeight - 10f;
+
+            x = Mathf.Clamp(x, 8f, Mathf.Max(8f, Screen.width - tipWidth - 8f));
+            y = Mathf.Clamp(y, 8f, Mathf.Max(8f, Screen.height - tipHeight - 8f));
+
+            activeTooltipRect = new Rect(x, y, tipWidth, tipHeight);
+            activeTooltipText = tooltipText;
+            activeTooltipTextStyle = textStyle;
+
+            // Bug fix — Lesson learned: GUI.Box always renders in the base IMGUI layer behind all
+            // GUI.Window / GUILayoutWindow calls regardless of GUI.depth. Rendering the tooltip as its
+            // own GUI.Window + BringWindowToFront across all event types keeps it above parent windows.
+            int tooltipWindowId = ownerWindowId + 1000;
+            int prevDepth = GUI.depth;
+            try
+            {
+                GUI.depth = -100;
+                GUI.color = Color.white;
+                GUI.Window(tooltipWindowId, activeTooltipRect, DrawTooltipWindowInternal, GUIContent.none, windowStyle);
+                GUI.BringWindowToFront(tooltipWindowId);
+            }
+            finally
+            {
+                GUI.depth = prevDepth;
+                GUI.color = Color.white;
+            }
+        }
+
+        private static void DrawTooltipWindowInternal(int id)
+        {
+            if (!string.IsNullOrEmpty(activeTooltipText) && activeTooltipTextStyle != null)
+                GUI.Label(new Rect(0f, 0f, activeTooltipRect.width, activeTooltipRect.height), activeTooltipText, activeTooltipTextStyle);
+        }
+
+        private static Texture2D MakeSolidTex1x1(Color color)
+        {
+            Texture2D tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.SetPixel(0, 0, color);
+            tex.Apply();
+            return tex;
+        }
+
+        private static GUIStyle GetTooltipWindowStyle(bool isVanilla)
+        {
+            if (isVanilla)
+            {
+                if (tooltipVanillaBgTex == null)
+                    tooltipVanillaBgTex = MakeSolidTex1x1(new Color(0.14f, 0.15f, 0.17f, 1f));
+
+                if (tooltipWindowVanillaStyle == null || tooltipWindowVanillaStyle.normal.background != tooltipVanillaBgTex)
+                {
+                    tooltipWindowVanillaStyle = new GUIStyle
+                    {
+                        border = new RectOffset(0, 0, 0, 0),
+                        margin = new RectOffset(0, 0, 0, 0),
+                        padding = new RectOffset(0, 0, 0, 0),
+                        overflow = new RectOffset(0, 0, 0, 0),
+                        contentOffset = Vector2.zero,
+                        normal = { background = tooltipVanillaBgTex },
+                        onNormal = { background = tooltipVanillaBgTex },
+                        focused = { background = tooltipVanillaBgTex },
+                        onFocused = { background = tooltipVanillaBgTex },
+                        active = { background = tooltipVanillaBgTex },
+                        onActive = { background = tooltipVanillaBgTex }
+                    };
+                }
+                return tooltipWindowVanillaStyle;
+            }
+
+            if (tooltipDarkBgTex == null)
+                tooltipDarkBgTex = MakeSolidTex1x1(new Color(0.08f, 0.10f, 0.14f, 1f));
+
+            if (tooltipWindowDarkStyle == null || tooltipWindowDarkStyle.normal.background != tooltipDarkBgTex)
+            {
+                tooltipWindowDarkStyle = new GUIStyle
+                {
+                    border = new RectOffset(0, 0, 0, 0),
+                    margin = new RectOffset(0, 0, 0, 0),
+                    padding = new RectOffset(0, 0, 0, 0),
+                    overflow = new RectOffset(0, 0, 0, 0),
+                    contentOffset = Vector2.zero,
+                    normal = { background = tooltipDarkBgTex },
+                    onNormal = { background = tooltipDarkBgTex },
+                    focused = { background = tooltipDarkBgTex },
+                    onFocused = { background = tooltipDarkBgTex },
+                    active = { background = tooltipDarkBgTex },
+                    onActive = { background = tooltipDarkBgTex }
+                };
+            }
+            return tooltipWindowDarkStyle;
+        }
+
+        private static GUIStyle GetTooltipTextStyle(bool isVanilla)
+        {
+            if (isVanilla)
+            {
+                if (tooltipTextVanillaStyle == null)
+                {
+                    tooltipTextVanillaStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 11,
+                        fontStyle = FontStyle.Normal,
+                        alignment = TextAnchor.MiddleLeft,
+                        wordWrap = true,
+                        richText = false,
+                        padding = new RectOffset(8, 8, 6, 6),
+                        normal =
+                        {
+                            background = null,
+                            textColor = new Color(0.95f, 0.96f, 0.98f, 1f)
+                        }
+                    };
+                }
+                return tooltipTextVanillaStyle;
+            }
+
+            if (tooltipTextDarkStyle == null)
+            {
+                tooltipTextDarkStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 11,
+                    fontStyle = FontStyle.Normal,
+                    alignment = TextAnchor.MiddleLeft,
+                    wordWrap = true,
+                    richText = false,
+                    padding = new RectOffset(8, 8, 6, 6),
+                    normal =
+                    {
+                        background = null,
+                        textColor = new Color(0.94f, 0.97f, 1.00f, 1f)
+                    }
+                };
+            }
+            return tooltipTextDarkStyle;
+        }
+
+        #endregion
     }
 }

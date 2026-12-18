@@ -163,6 +163,8 @@
     <Compile Include="MCEParameters\PhaseAngleParameter.cs" />
     <Compile Include="MCEParameters\RecoverSurfaceSample.cs" />
     <Compile Include="MCEParameters\ResourcesParameters.cs" />
+    <Compile Include="MCEParameters\StationExpansionMath.cs" />
+    <Compile Include="MCEParameters\StationExpansionParameter.cs" />
     <Compile Include="MCEParameters\TimedParameters.cs" />
     <Compile Include="MCEParameters\VesselMustSurvive.cs" />
     <Compile Include="PartModules\MCELanderResearch.cs" />

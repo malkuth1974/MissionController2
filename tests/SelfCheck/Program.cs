@@ -42,6 +42,7 @@ namespace MC3.SelfCheck
             ResourceApiTests.Register(Run);
             LedgerAndRecoveryApiTests.Register(Run);
             UiStressTests.Register(Run);
+            StationExpansionTests.Register(Run);
 
             sw.Stop();
             Console.WriteLine();

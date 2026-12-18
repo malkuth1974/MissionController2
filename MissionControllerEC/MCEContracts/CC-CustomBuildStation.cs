@@ -26,6 +26,9 @@ namespace MissionControllerEC.MCEContracts
         private int awardedExtraSeats = 0;
         private double awardedBonusFunds = 0;
         private float awardedBonusRep = 0f;
+        private bool expandMode = false;
+        private string expandTargetName = string.Empty;
+        private string expandSummary = string.Empty;
         ContractParameter Orbit1, crew1;
 
         protected override bool LegacyPendingFlag
@@ -53,6 +56,66 @@ namespace MissionControllerEC.MCEContracts
 
             SaveInfo.EnsureBuildSpaceStationDefaults();
             ContractPlayerName = SaveInfo.BuildSpaceStationName;
+            expandMode = SaveInfo.BuildStationExpandMode;
+
+            if (expandMode)
+            {
+                if (!SaveInfo.HasAnyStationExpansionDelta() || string.IsNullOrEmpty(SaveInfo.BuildStationTargetVesselId))
+                {
+                    Log.Warning("[MCE Station] Expand mode selected without valid target station or expansion deltas.");
+                    return false;
+                }
+
+                Vessel station = CrewTransferVesselHelper.FindStationVessel(
+                    0, 0, SaveInfo.BuildStationTargetVesselId, SaveInfo.BuildStationTargetVesselName);
+                if (station == null)
+                {
+                    Log.Warning("[MCE Station] Could not locate target station for expansion: " + SaveInfo.BuildStationTargetVesselName);
+                    return false;
+                }
+
+                targetBody = station.mainBody ?? Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
+                if (targetBody == null)
+                    return false;
+
+                expandTargetName = CrewTransferVesselHelper.CleanVesselName(station.vesselName);
+                StationExpansionMath.ExpansionRequirements req = new StationExpansionMath.ExpansionRequirements
+                {
+                    CrewSeats = SaveInfo.BuildStationExpandCrewSeats,
+                    SolarGenerators = SaveInfo.BuildStationExpandSolarCount,
+                    EcCapacity = SaveInfo.BuildStationExpandEcCapacity,
+                    DockingPorts = SaveInfo.BuildStationExpandDockingPorts,
+                    FuelCapacity = SaveInfo.BuildStationExpandFuelCapacity,
+                    SpecialtyType = (int)SaveInfo.BuildStationExpandSpecialty
+                };
+                expandSummary = StationExpansionMath.BuildRequirementSummary(req);
+
+                ContractParameter dockParam = AddParameter(new TargetDockingGoal(station.id.ToString(), expandTargetName), null);
+                dockParam.DisableOnStateChange = true;
+                dockParam.SetFunds(4500f * GetPayoutMultiplier(), targetBody);
+                dockParam.SetReputation(2f, targetBody);
+
+                ContractParameter expandParam = AddParameter(
+                    new StationExpansionParameter(station, station.id.ToString(), expandTargetName, req), null);
+                expandParam.SetFunds(6500f * GetPayoutMultiplier(), targetBody);
+                expandParam.SetReputation(4f, targetBody);
+
+                StationExpansionMath.ComputeExpansionEconomy(
+                    req,
+                    GetPayoutMultiplier(),
+                    out double adv,
+                    out double comp,
+                    out double fail,
+                    out float minRep,
+                    out float maxRep);
+
+                base.SetExpiry(15f, 40f);
+                base.SetDeadlineYears(700, targetBody);
+                base.SetReputation(minRep, maxRep, targetBody);
+                base.SetFunds((float)adv, (float)comp, (float)fail, targetBody);
+                return true;
+            }
+
             EmptycrewAmount = Math.Max(1, SaveInfo.BuildSpaceStationCrewAmount);
             
             // MC3-REVIEW: Use InOrbitGoal + StationCrewCapacityGoal so older stations or pad vessels never auto-complete the contract.
@@ -75,8 +138,23 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
+        protected override void OnCustomAccepted()
+        {
+            base.OnCustomAccepted();
+            if (!expandMode)
+                return;
+
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                if (GetParameter(i) is StationExpansionParameter expParam)
+                    expParam.RefreshBaselineOnAccepted();
+            }
+        }
+
         protected override string GetHashString()
         {
+            if (expandMode)
+                return "Expand Space Station " + expandTargetName + " " + (targetBody != null ? targetBody.bodyName : "") + " " + this.MissionSeed;
             return "Build Space Station In Orbit Of " + targetBody.bodyName + " " + this.MissionSeed;
         }
         protected override string GetTitle()
@@ -89,10 +167,20 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetNotes()
         {
+            if (expandMode)
+                return string.Format("Dock new expansion modules to {0} ({1}). Multi-launch assembly is supported: {2}.",
+                    string.IsNullOrEmpty(expandTargetName) ? "the target station" : expandTargetName,
+                    targetBody != null ? targetBody.bodyName : "Target",
+                    expandSummary);
             return Localizer.Format("Build Space Station In Orbit Of " + targetBody.bodyName + " That can support " + EmptycrewAmount + " crew! Bringing extra crew capacity pays an Over-Capacity Bonus (+$5,000 Funds & +1 Rep per extra seat, scaled by planet weight, up to 2x required seats).");
         }
         protected override string GetSynopsys()
         {
+            if (expandMode)
+                return string.Format("Expand {0} around {1} by adding: {2}. Progress is measured as net additions above the station's baseline at acceptance.",
+                    string.IsNullOrEmpty(expandTargetName) ? "the target station" : expandTargetName,
+                    targetBody != null ? targetBody.bodyName : "Target",
+                    expandSummary);
             return Localizer.Format("We have accepted your contract to build a space station that can support " + EmptycrewAmount + " crew in orbit of " + targetBody.bodyName + ". Extra habitation modules beyond " + EmptycrewAmount + " seats earn an Over-Capacity Bonus (capped at +" + (EmptycrewAmount * 2) + " extra seats).");
         }
 
@@ -100,7 +188,7 @@ namespace MissionControllerEC.MCEContracts
         protected override void OnCompleted()
         {
             base.OnCompleted();
-            if (overCapacityAwarded)
+            if (overCapacityAwarded || expandMode)
                 return;
 
             Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
@@ -161,6 +249,9 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref EmptycrewAmount, 1, EmptycrewAmount, "crew");
             Tools.ContractLoadCheck(node, ref CTitle, "Defaults Loaded Error", CTitle, "ctitle");
             Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
+            Tools.ContractLoadCheck(node, ref expandMode, false, expandMode, "expandMode");
+            Tools.ContractLoadCheck(node, ref expandTargetName, string.Empty, expandTargetName, "expandTargetName");
+            Tools.ContractLoadCheck(node, ref expandSummary, string.Empty, expandSummary, "expandSummary");
         }
         protected override void OnSave(ConfigNode node)
         {
@@ -171,6 +262,9 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("crew", EmptycrewAmount);
             node.AddValue("ctitle", CTitle);
             node.AddValue("overCapacityAwarded", overCapacityAwarded);
+            node.AddValue("expandMode", expandMode);
+            node.AddValue("expandTargetName", expandTargetName ?? string.Empty);
+            node.AddValue("expandSummary", expandSummary ?? string.Empty);
         }
     }
     #endregion

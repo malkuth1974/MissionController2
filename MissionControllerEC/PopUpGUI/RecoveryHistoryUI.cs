@@ -213,26 +213,26 @@ namespace MissionControllerEC
                         activeCustomTabId = UnifiedAllTabId;
                         expandedIndex = -1;
                         expandedLaunchIndex = -1;
-                    });
+                    }, "Show all Career income and expenses: Stage Recovery, Mission Payouts, launch costs, and add-ons.");
                     GUILayout.Space(3f);
                     DrawPill("Mission Payouts", tabMissionPayoutsIcon, viewingMissionPayouts, 122f, () =>
                     {
                         activeCustomTabId = MissionPayoutsTabId;
                         expandedIndex = -1;
                         expandedLaunchIndex = -1;
-                    });
+                    }, "Show contract advances, milestone rewards, and completion payouts.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Launches", tabStageIcon, FilterMode.Launches, 84f);
+                    DrawStageFilterPill("Launches", tabStageIcon, FilterMode.Launches, 84f, "Show vessel launch costs and linked stage recovery events grouped by flight.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Stages", tabStageIcon, FilterMode.All, 72f);
+                    DrawStageFilterPill("Stages", tabStageIcon, FilterMode.All, 72f, "Show all individual booster and stage recovery events.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Recovered", badgeIncomeIcon, FilterMode.Recovered, 88f);
+                    DrawStageFilterPill("Recovered", badgeIncomeIcon, FilterMode.Recovered, 88f, "Show only stages that were successfully recovered.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Powered", badgePoweredIcon, FilterMode.Powered, 82f);
+                    DrawStageFilterPill("Powered", badgePoweredIcon, FilterMode.Powered, 82f, "Show stages recovered using powered landing engines.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Parachute", badgeParachuteIcon, FilterMode.Parachute, 88f);
+                    DrawStageFilterPill("Parachute", badgeParachuteIcon, FilterMode.Parachute, 88f, "Show stages recovered using parachutes.");
                     GUILayout.Space(3f);
-                    DrawStageFilterPill("Lost", badgeLostIcon, FilterMode.Lost, 60f);
+                    DrawStageFilterPill("Lost", badgeLostIcon, FilterMode.Lost, 60f, "Show stages that burned up or crashed without recovery.");
 
                     GUILayout.FlexibleSpace();
                     GUILayout.Label(
@@ -490,7 +490,7 @@ namespace MissionControllerEC
                 GUILayout.FlexibleSpace();
 
 #if MC3_DEV
-                if (GUILayout.Button("Import Finished Contracts", actionBtnStyle, GUILayout.Width(174f), GUILayout.Height(24f)))
+                if (GUILayout.Button(new GUIContent("Import Finished Contracts", "Scan completed contracts in this Career save and backfill any missing Mission Payouts."), actionBtnStyle, GUILayout.Width(174f), GUILayout.Height(24f)))
                 {
                     // Bug fix — Lesson learned: Manual backfill must immediately persist to MC3_FinanceLedger.cfg
                     // so entries survive quitting without a subsequent scene transition.
@@ -508,8 +508,11 @@ namespace MissionControllerEC
 #endif
 
                 string clearLabel = confirmClear ? "Confirm Clear?" : "Clear History";
+                string clearTip = confirmClear
+                    ? "Click again now to permanently clear entries from the active ledger view."
+                    : "Clear entries from the currently selected ledger view (asks for confirmation).";
                 GUIStyle clearStyle = confirmClear ? dangerBtnStyle : actionBtnStyle;
-                if (GUILayout.Button(clearLabel, clearStyle, GUILayout.Width(116f), GUILayout.Height(24f)))
+                if (GUILayout.Button(new GUIContent(clearLabel, clearTip), clearStyle, GUILayout.Width(116f), GUILayout.Height(24f)))
                 {
                     if (!confirmClear)
                     {
@@ -550,7 +553,7 @@ namespace MissionControllerEC
                 if (onClose != null)
                 {
                     GUILayout.Space(6f);
-                    if (GUILayout.Button("Close", actionBtnStyle, GUILayout.Width(82f), GUILayout.Height(24f)))
+                    if (GUILayout.Button(new GUIContent("Close", "Close the Career Finance Ledger window."), actionBtnStyle, GUILayout.Width(82f), GUILayout.Height(24f)))
                         onClose();
                 }
             }
@@ -663,7 +666,7 @@ namespace MissionControllerEC
             }
         }
 
-        private void DrawStageFilterPill(string label, Texture2D icon, FilterMode mode, float width)
+        private void DrawStageFilterPill(string label, Texture2D icon, FilterMode mode, float width, string tooltip = null)
         {
             bool active = string.IsNullOrEmpty(activeCustomTabId) && filter == mode;
             DrawPill(label, icon, active, width, () =>
@@ -672,12 +675,15 @@ namespace MissionControllerEC
                 filter = mode;
                 expandedIndex = -1;
                 expandedLaunchIndex = -1;
-            });
+            }, tooltip);
         }
 
-        private void DrawPill(string label, Texture2D icon, bool active, float width, Action onClick)
+        private void DrawPill(string label, Texture2D icon, bool active, float width, Action onClick, string tooltip = null)
         {
-            GUIContent content = icon != null ? new GUIContent(" " + label, icon) : new GUIContent(label);
+            string text = icon != null ? " " + label : label;
+            GUIContent content = string.IsNullOrEmpty(tooltip)
+                ? (icon != null ? new GUIContent(text, icon) : new GUIContent(text))
+                : new GUIContent(text, icon, tooltip);
             if (GUILayout.Button(content, active ? pillActiveStyle : pillIdleStyle, GUILayout.MinWidth(width), GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
                 onClick?.Invoke();
         }

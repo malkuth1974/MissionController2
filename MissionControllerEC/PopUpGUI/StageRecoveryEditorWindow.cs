@@ -50,6 +50,7 @@ namespace MissionControllerEC
         private Vector2 inspectorScrollPos;
         private Vector2 reqScrollPos;
         private Vector2 guideScrollPos;
+        private string pendingTooltip = string.Empty;
 
         private bool stylesInitialized;
         private MceUiTheme lastStyleTheme;
@@ -143,6 +144,7 @@ namespace MissionControllerEC
             GameEvents.onEditorLoad.Remove(OnEditorLoad);
             historyUI.DestroyTextures();
             DisposeStyleResources();
+            MceUiThemeKit.Dispose();
             if (instance == this)
                 instance = null;
         }
@@ -532,6 +534,7 @@ namespace MissionControllerEC
         {
             GUI.skin = HighLogic.Skin;
             InitStyles();
+            MceUiThemeKit.BeginTooltipPass(ref pendingTooltip);
 
             if (progression == null)
                 RefreshAnalysis();
@@ -561,6 +564,7 @@ namespace MissionControllerEC
                 windowStyle,
                 GUILayout.Width(w),
                 GUILayout.Height(h));
+            MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, MainWindowId);
         }
 
         private string GetActiveWindowTitle()
@@ -599,6 +603,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(mainRect, GetActiveWindowTitle(), windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1222,6 +1227,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(mainRect, GetActiveWindowTitle(), windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1252,6 +1258,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(mainRect, GetActiveWindowTitle(), windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1324,6 +1331,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(mainRect, GetActiveWindowTitle(), windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1434,6 +1442,7 @@ namespace MissionControllerEC
             }
 
             MceUiThemeKit.DrawTitleBarOverlay(mainRect, GetActiveWindowTitle(), windowTitleBarStyle, closeXBtnStyle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 

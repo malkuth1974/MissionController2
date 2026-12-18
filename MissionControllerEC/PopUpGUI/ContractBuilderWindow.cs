@@ -88,6 +88,10 @@ namespace MissionControllerEC
         private string comSatAltInput = string.Empty;
         private string supplyAmountInput = string.Empty;
         private string modularAltInput = string.Empty;
+        private bool latchedStationExpandMode;
+        private bool latchedStationHasDelta;
+        private bool latchedStationHasTarget;
+        private string pendingTooltip = string.Empty;
         private string modularPresetName = "My Preset";
         private List<ModularMissionPresetStore.PresetEntry> modularPresets;
         private int modularPresetIdx;
@@ -224,6 +228,7 @@ namespace MissionControllerEC
             GameEvents.onGameSceneSwitchRequested.Remove(OnSceneSwitchRequested);
             historyUI.DestroyTextures();
             DisposeStyleResources();
+            MceUiThemeKit.Dispose();
             if (instance == this)
                 instance = null;
         }
@@ -318,11 +323,12 @@ namespace MissionControllerEC
                 return;
             }
 
-            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
-            string activeId = (activeTabIndex >= 0 && activeTabIndex < defs.Count) ? defs[activeTabIndex].Id : string.Empty;
+            string activeId = GetActiveContractTabId();
             string matchId = string.Equals(activeId, "ResourceSupply", StringComparison.Ordinal)
                 ? SaveInfo.SupplyVesId
-                : SaveInfo.crewVesid;
+                : (string.Equals(activeId, "SpaceStation", StringComparison.Ordinal)
+                    ? SaveInfo.BuildStationTargetVesselId
+                    : SaveInfo.crewVesid);
             int foundIdx = vessels.FindIndex(v => v.vesselId == matchId);
             selectedVesselIndex = foundIdx >= 0 ? foundIdx : Math.Min(selectedVesselIndex, vessels.Count - 1);
             ApplySelectedVesselToSaveInfo();
@@ -401,6 +407,12 @@ namespace MissionControllerEC
             }
         }
 
+        private static string GetActiveContractTabId()
+        {
+            IReadOnlyList<CustomContractDefinition> defs = CustomContractRegistry.Definitions;
+            return (activeTabIndex >= 0 && activeTabIndex < defs.Count) ? defs[activeTabIndex].Id : string.Empty;
+        }
+
         private void ApplySelectedVesselToSaveInfo()
         {
             if (vessels.Count == 0 || selectedVesselIndex < 0 || selectedVesselIndex >= vessels.Count)
@@ -408,14 +420,29 @@ namespace MissionControllerEC
 
             SupplyVesselList sel = vessels[selectedVesselIndex];
             int bodyIdx = sel.body != null ? sel.body.flightGlobalsIndex : 1;
+            string activeId = GetActiveContractTabId();
 
-            SaveInfo.crewVesName = sel.vesselName;
-            SaveInfo.crewVesid = sel.vesselId;
-            SaveInfo.crewBodyIDX = bodyIdx;
-
-            SaveInfo.SupplyVesName = sel.vesselName;
-            SaveInfo.SupplyVesId = sel.vesselId;
-            SaveInfo.SupplyBodyIDX = bodyIdx;
+            // Bug fix — Lesson learned: scope vessel selection writes to the active builder tab
+            // so cycling a target in one tab never overwrites another tab's saved target.
+            if (string.Equals(activeId, "CrewTransfer", StringComparison.Ordinal))
+            {
+                SaveInfo.crewVesName = sel.vesselName;
+                SaveInfo.crewVesid = sel.vesselId;
+                SaveInfo.crewBodyIDX = bodyIdx;
+            }
+            else if (string.Equals(activeId, "ResourceSupply", StringComparison.Ordinal))
+            {
+                SaveInfo.SupplyVesName = sel.vesselName;
+                SaveInfo.SupplyVesId = sel.vesselId;
+                SaveInfo.SupplyBodyIDX = bodyIdx;
+            }
+            else if (string.Equals(activeId, "SpaceStation", StringComparison.Ordinal))
+            {
+                SaveInfo.BuildStationTargetVesselName = sel.vesselName;
+                SaveInfo.BuildStationTargetVesselId = sel.vesselId;
+                if (SaveInfo.BuildStationExpandMode)
+                    SaveInfo.BuildSpaceStationIDX = bodyIdx;
+            }
         }
 
         private void SyncResourceIndex()
@@ -847,6 +874,7 @@ namespace MissionControllerEC
 
             GUI.skin = HighLogic.Skin;
             InitStyles();
+            MceUiThemeKit.BeginTooltipPass(ref pendingTooltip);
             bool isAi = ContractBuilderVisuals.CurrentUiTheme != MceUiTheme.VanillaKspUi;
 
             if (showLedgerWindow)
@@ -865,6 +893,7 @@ namespace MissionControllerEC
                     windowStyle,
                     GUILayout.Width(lw),
                     GUILayout.Height(lh));
+                MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, WindowId);
                 return;
             }
 
@@ -880,6 +909,7 @@ namespace MissionControllerEC
                     windowStyle,
                     GUILayout.Width(styleW),
                     GUILayout.Height(styleH));
+                MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, WindowId);
                 return;
             }
 
@@ -900,6 +930,7 @@ namespace MissionControllerEC
                 windowStyle,
                 GUILayout.Width(w),
                 GUILayout.Height(h));
+            MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, WindowId);
         }
 
         private void DrawTitleBarOverlay(Rect rect, string title, Action onClose)
@@ -948,6 +979,7 @@ namespace MissionControllerEC
                 showLedgerWindow = false;
                 Close();
             });
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -974,6 +1006,7 @@ namespace MissionControllerEC
                 showUiStyleWindow = false;
                 Close();
             });
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1046,6 +1079,7 @@ namespace MissionControllerEC
                 ? "Mission Controller \u2014 Flight Command & Active Contracts (Read-Only)"
                 : "Mission Controller \u2014 Custom Mission Dossier";
             DrawTitleBarOverlay(windowRect, overlayTitle, Close);
+            MceUiThemeKit.CaptureWindowTooltip(ref pendingTooltip);
             GUI.DragWindow();
         }
 
@@ -1409,9 +1443,10 @@ namespace MissionControllerEC
                 if (CanShowFlightRevertButton())
                 {
                     Texture2D revertTex = dossierIcons != null ? dossierIcons.GetMastheadIcon("Revert") : null;
+                    string revertTip = "Open the paid simulation rollback quote window to revert to Launch or VAB/SPH.";
                     GUIContent revertContent = revertTex != null
-                        ? new GUIContent(" Revert Quote...", revertTex)
-                        : new GUIContent("Revert Quote...");
+                        ? new GUIContent(" Revert Quote...", revertTex, revertTip)
+                        : new GUIContent("Revert Quote...", revertTip);
                     if (GUILayout.Button(revertContent, BtnStyle, GUILayout.Width(122f), GUILayout.Height(24f)))
                         RevertWindow.Open(null);
                     GUILayout.Space(6f);
@@ -1766,6 +1801,39 @@ namespace MissionControllerEC
 
         internal void DrawSpaceStationFields()
         {
+            // Bug fix — Lesson learned: latch IMGUI branch booleans on EventType.Layout so
+            // Layout and MouseUp passes always emit an identical GUILayout control tree.
+            if (Event.current == null || Event.current.type == EventType.Layout)
+                latchedStationExpandMode = SaveInfo.BuildStationExpandMode;
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Station Mode:", sectionTitleStyle, GUILayout.Width(105f));
+                    if (GUILayout.Button(new GUIContent("New Station", "Build and launch a brand-new orbital station around the selected world."), !SaveInfo.BuildStationExpandMode ? (activeToggleBtnStyle ?? BtnStyle) : BtnStyle, GUILayout.Width(130f), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandMode = false;
+                    }
+                    GUILayout.Space(6f);
+                    if (GUILayout.Button(new GUIContent("Expand Existing Station (Add-On)", "Attach new crew modules, solar power, fuel tanks, or docking ports to an existing station."), SaveInfo.BuildStationExpandMode ? (activeToggleBtnStyle ?? BtnStyle) : BtnStyle, GUILayout.Width(235f), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandMode = true;
+                        RefreshVessels();
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+            }
+
+            if (latchedStationExpandMode)
+            {
+                DrawSpaceStationExpandFields();
+                DrawTitleDescSection(
+                    ref SaveInfo.BuildSpaceStationName,
+                    ref SaveInfo.BuildSpaceStationDesc);
+                return;
+            }
+
             CelestialBody body = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
 
             using (new GUILayout.VerticalScope(boxStyle))
@@ -1773,11 +1841,11 @@ namespace MissionControllerEC
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
-                    if (GUILayout.Button("4-Crew Outpost", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
+                    if (GUILayout.Button(new GUIContent("4-Crew Outpost", "Set station capacity to 4 crew seats for a compact starter outpost."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
                     GUILayout.Space(4f);
-                    if (GUILayout.Button("8-Crew Research Hub", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
+                    if (GUILayout.Button(new GUIContent("8-Crew Research Hub", "Set station capacity to 8 crew seats for an orbital science hub."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
                     GUILayout.Space(4f);
-                    if (GUILayout.Button("12-Crew Gateway", BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                    if (GUILayout.Button(new GUIContent("12-Crew Gateway", "Set station capacity to 12 crew seats for a heavy deep-space gateway."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
                     GUILayout.FlexibleSpace();
                 }
             }
@@ -1816,10 +1884,10 @@ namespace MissionControllerEC
                     using (new GUILayout.HorizontalScope())
                     {
                         GUILayout.Label("Quick Size:", smallMutedStyle, GUILayout.Width(115f));
-                        if (GUILayout.Button("2", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 2;
-                        if (GUILayout.Button("4", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
-                        if (GUILayout.Button("8", BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
-                        if (GUILayout.Button("12", BtnStyle, GUILayout.Width(38f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
+                        if (GUILayout.Button(new GUIContent("2", "Set minimum station crew capacity to 2."), BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 2;
+                        if (GUILayout.Button(new GUIContent("4", "Set minimum station crew capacity to 4."), BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 4;
+                        if (GUILayout.Button(new GUIContent("8", "Set minimum station crew capacity to 8."), BtnStyle, GUILayout.Width(36f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 8;
+                        if (GUILayout.Button(new GUIContent("12", "Set minimum station crew capacity to 12."), BtnStyle, GUILayout.Width(38f), GUILayout.Height(22f))) SaveInfo.BuildSpaceStationCrewAmount = 12;
                         GUILayout.FlexibleSpace();
                     }
 
@@ -1831,6 +1899,153 @@ namespace MissionControllerEC
             DrawTitleDescSection(
                 ref SaveInfo.BuildSpaceStationName,
                 ref SaveInfo.BuildSpaceStationDesc);
+        }
+
+        private void DrawSpaceStationExpandFields()
+        {
+            Vessel targetStation = global::MissionControllerEC.MCEParameters.CrewTransferVesselHelper.FindStationVessel(
+                0, 0, SaveInfo.BuildStationTargetVesselId, SaveInfo.BuildStationTargetVesselName);
+
+            // Bug fix — Lesson learned: latch conditional UI flags on EventType.Layout so
+            // preset/stepper/vessel-cycle clicks during MouseUp never alter the GUILayout tree.
+            if (Event.current == null || Event.current.type == EventType.Layout)
+            {
+                latchedStationHasDelta = SaveInfo.HasAnyStationExpansionDelta();
+                latchedStationHasTarget = targetStation != null;
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("Quick Presets:", smallMutedStyle, GUILayout.Width(92f));
+                    if (GUILayout.Button(new GUIContent("Habitation (+4 Seats, +2 Ports)", "Configure an expansion adding 4 crew seats and 2 docking ports."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandCrewSeats = 4;
+                        SaveInfo.BuildStationExpandDockingPorts = 2;
+                        SaveInfo.BuildStationExpandSolarCount = 0;
+                        SaveInfo.BuildStationExpandEcCapacity = 0;
+                        SaveInfo.BuildStationExpandFuelCapacity = 0;
+                        SaveInfo.BuildStationExpandSpecialty = SaveInfo.StationSpecialtyType.None;
+                    }
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(new GUIContent("Power (+4 Solar, +4k EC)", "Configure an expansion adding 4 solar generators, 4,000 battery capacity, and 1 docking port."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandCrewSeats = 0;
+                        SaveInfo.BuildStationExpandDockingPorts = 1;
+                        SaveInfo.BuildStationExpandSolarCount = 4;
+                        SaveInfo.BuildStationExpandEcCapacity = 4000;
+                        SaveInfo.BuildStationExpandFuelCapacity = 0;
+                        SaveInfo.BuildStationExpandSpecialty = SaveInfo.StationSpecialtyType.None;
+                    }
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(new GUIContent("Fuel Depot (+2k Fuel, +2 Ports)", "Configure an expansion adding 2,000 units of fuel storage and 2 docking ports."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandCrewSeats = 0;
+                        SaveInfo.BuildStationExpandDockingPorts = 2;
+                        SaveInfo.BuildStationExpandSolarCount = 0;
+                        SaveInfo.BuildStationExpandEcCapacity = 0;
+                        SaveInfo.BuildStationExpandFuelCapacity = 2000;
+                        SaveInfo.BuildStationExpandSpecialty = SaveInfo.StationSpecialtyType.None;
+                    }
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button(new GUIContent("Science (+Lab, +2 Seats)", "Configure an expansion adding a Science Lab module, 2 crew seats, solar power, and a docking port."), BtnStyle, GUILayout.ExpandWidth(false), GUILayout.Height(24f)))
+                    {
+                        SaveInfo.BuildStationExpandCrewSeats = 2;
+                        SaveInfo.BuildStationExpandDockingPorts = 1;
+                        SaveInfo.BuildStationExpandSolarCount = 2;
+                        SaveInfo.BuildStationExpandEcCapacity = 2000;
+                        SaveInfo.BuildStationExpandFuelCapacity = 0;
+                        SaveInfo.BuildStationExpandSpecialty = SaveInfo.StationSpecialtyType.ScienceLab;
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Target Station / Base", sectionTitleStyle);
+                DrawVesselSelectorCard(false);
+
+                if (latchedStationHasTarget)
+                {
+                    string baselineText = "Current Baseline: resolving...";
+                    if (targetStation != null)
+                    {
+                        var m = global::MissionControllerEC.MCEParameters.StationExpansionParameter.MeasureVesselMetrics(
+                            targetStation, (int)SaveInfo.BuildStationExpandSpecialty);
+                        baselineText = string.Format("Current Baseline: {0} Seats  \u2022  {1} Power/Solar  \u2022  {2:N0} EC  \u2022  {3} Ports  \u2022  {4:N0} Fuel Cap",
+                            m.CrewSeats, m.SolarGenerators, m.EcCapacity, m.DockingPorts, m.FuelCapacity);
+                    }
+                    GUILayout.Space(3f);
+                    GUILayout.Label(baselineText, smallMutedStyle);
+                }
+            }
+
+            using (new GUILayout.VerticalScope(boxStyle))
+            {
+                GUILayout.Label("Required Expansion Additions (Net Delta, Multi-Launch Supported)", sectionTitleStyle);
+
+                using (new GUILayout.HorizontalScope())
+                {
+                    using (new GUILayout.VerticalScope(GUILayout.Width(420f)))
+                    {
+                        DrawExpandIntStepper("+ Crew Seats:", ref SaveInfo.BuildStationExpandCrewSeats, 0, 16, 1);
+                        DrawExpandIntStepper("+ Solar / Power:", ref SaveInfo.BuildStationExpandSolarCount, 0, 12, 1);
+                        DrawExpandIntStepper("+ Docking Ports:", ref SaveInfo.BuildStationExpandDockingPorts, 0, 8, 1);
+                    }
+                    GUILayout.Space(12f);
+                    using (new GUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+                    {
+                        DrawExpandIntStepper("+ Battery (EC):", ref SaveInfo.BuildStationExpandEcCapacity, 0, 16000, 1000);
+                        DrawExpandIntStepper("+ Fuel Capacity:", ref SaveInfo.BuildStationExpandFuelCapacity, 0, 16000, 500);
+                    }
+                }
+
+                GUILayout.Space(4f);
+                using (new GUILayout.HorizontalScope())
+                {
+                    GUILayout.Label("+ Specialty Module:", mutedLabelStyle, GUILayout.Width(135f));
+                    DrawSpecialtyButton("None", SaveInfo.StationSpecialtyType.None, 64f);
+                    GUILayout.Space(4f);
+                    DrawSpecialtyButton("Science Lab", SaveInfo.StationSpecialtyType.ScienceLab, 98f);
+                    GUILayout.Space(4f);
+                    DrawSpecialtyButton("ISRU Converter", SaveInfo.StationSpecialtyType.IsruConverter, 118f);
+                    GUILayout.Space(4f);
+                    DrawSpecialtyButton("Cupola", SaveInfo.StationSpecialtyType.CupolaObservation, 74f);
+                    GUILayout.FlexibleSpace();
+                }
+
+                if (!latchedStationHasDelta)
+                {
+                    GUILayout.Space(4f);
+                    GUILayout.Label("Select at least one expansion addition (> 0 or a Specialty Module) to enable contract generation.", warningStyle);
+                }
+            }
+        }
+
+        private void DrawExpandIntStepper(string label, ref int value, int min, int max, int step)
+        {
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label(label, mutedLabelStyle, GUILayout.Width(130f));
+                if (GUILayout.Button(new GUIContent("-", string.Format("Decrease {0} requirement by {1:N0}.", label.TrimEnd(':'), step)), BtnStyle, GUILayout.Width(30f), GUILayout.Height(22f)))
+                    value = Math.Max(min, value - step);
+                GUILayout.Label(value.ToString("N0"), valueLabelStyle, GUILayout.Width(58f));
+                if (GUILayout.Button(new GUIContent("+", string.Format("Increase {0} requirement by {1:N0}.", label.TrimEnd(':'), step)), BtnStyle, GUILayout.Width(30f), GUILayout.Height(22f)))
+                    value = Math.Min(max, value + step);
+                GUILayout.FlexibleSpace();
+            }
+        }
+
+        private void DrawSpecialtyButton(string label, SaveInfo.StationSpecialtyType type, float width)
+        {
+            bool active = SaveInfo.BuildStationExpandSpecialty == type;
+            string tip = type == SaveInfo.StationSpecialtyType.None
+                ? "Do not require a special station module for this expansion."
+                : string.Format("Require adding a {0} module to the target station.", label);
+            if (GUILayout.Button(new GUIContent(label, tip), active ? (activeToggleBtnStyle ?? BtnStyle) : BtnStyle, GUILayout.Width(width), GUILayout.Height(22f)))
+                SaveInfo.BuildStationExpandSpecialty = type;
         }
 
         internal void DrawCrewTransferFields()
@@ -2965,7 +3180,14 @@ namespace MissionControllerEC
                         }
 
                         GUI.enabled = canSolicit;
-                        if (GUILayout.Button("Request Agency Bids...", primaryActionBtnStyle, GUILayout.Width(186f), GUILayout.Height(28f)))
+                        string solicitTip = canSolicit
+                            ? "Request competing contract bids from Kerbal Space Program agencies for this custom mission."
+                            : (!careerAvailable
+                                ? "Custom contracts can only be solicited in Career mode."
+                                : (!techReady
+                                    ? "Required technologies for this mission are not unlocked yet."
+                                    : "Complete all required mission parameters before requesting agency bids."));
+                        if (GUILayout.Button(new GUIContent("Request Agency Bids...", solicitTip), primaryActionBtnStyle, GUILayout.Width(186f), GUILayout.Height(28f)))
                         {
                             BodySelection.CloseIfOpen();
                             ContractBidWindow.Open(

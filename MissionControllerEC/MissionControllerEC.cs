@@ -930,6 +930,15 @@ namespace MissionControllerEC
         [Persistent] public int BuildSpaceStationCrewAmount = 4;
         [Persistent] public string BuildSpaceStationName = "Orbital Station Construction";
         [Persistent] public string BuildSpaceStationDesc = "Construct and place a new space station into orbit around the target body with sufficient crew capacity.";
+        [Persistent] public bool BuildStationExpandMode = false;
+        [Persistent] public string BuildStationTargetVesselId = string.Empty;
+        [Persistent] public string BuildStationTargetVesselName = "None Selected";
+        [Persistent] public int BuildStationExpandCrewSeats = 2;
+        [Persistent] public int BuildStationExpandSolarCount = 0;
+        [Persistent] public int BuildStationExpandEcCapacity = 0;
+        [Persistent] public int BuildStationExpandDockingPorts = 1;
+        [Persistent] public int BuildStationExpandFuelCapacity = 0;
+        [Persistent] public int BuildStationExpandSpecialty = 0;
 
         [Persistent] public bool SampleReturnOn = false;
         [Persistent] public bool SampleReturnAutomated = false;
@@ -993,6 +1002,16 @@ namespace MissionControllerEC
             SaveInfo.BuildSpaceStationCrewAmount = BuildSpaceStationCrewAmount;
             SaveInfo.BuildSpaceStationName = BuildSpaceStationName;
             SaveInfo.BuildSpaceStationDesc = BuildSpaceStationDesc;
+            SaveInfo.BuildStationExpandMode = BuildStationExpandMode;
+            SaveInfo.BuildStationTargetVesselId = BuildStationTargetVesselId ?? string.Empty;
+            SaveInfo.BuildStationTargetVesselName = BuildStationTargetVesselName ?? "None Selected";
+            SaveInfo.BuildStationExpandCrewSeats = BuildStationExpandCrewSeats;
+            SaveInfo.BuildStationExpandSolarCount = BuildStationExpandSolarCount;
+            SaveInfo.BuildStationExpandEcCapacity = BuildStationExpandEcCapacity;
+            SaveInfo.BuildStationExpandDockingPorts = BuildStationExpandDockingPorts;
+            SaveInfo.BuildStationExpandFuelCapacity = BuildStationExpandFuelCapacity;
+            int clampedSpec = Math.Max(0, Math.Min(3, BuildStationExpandSpecialty));
+            SaveInfo.BuildStationExpandSpecialty = (SaveInfo.StationSpecialtyType)clampedSpec;
 
             SaveInfo.SampleReturnOn = SampleReturnOn;
             SaveInfo.SampleReturnAutomated = SampleReturnAutomated;
@@ -1062,6 +1081,15 @@ namespace MissionControllerEC
             BuildSpaceStationCrewAmount = SaveInfo.BuildSpaceStationCrewAmount;
             BuildSpaceStationName = SaveInfo.BuildSpaceStationName;
             BuildSpaceStationDesc = SaveInfo.BuildSpaceStationDesc;
+            BuildStationExpandMode = SaveInfo.BuildStationExpandMode;
+            BuildStationTargetVesselId = SaveInfo.BuildStationTargetVesselId ?? string.Empty;
+            BuildStationTargetVesselName = SaveInfo.BuildStationTargetVesselName ?? "None Selected";
+            BuildStationExpandCrewSeats = SaveInfo.BuildStationExpandCrewSeats;
+            BuildStationExpandSolarCount = SaveInfo.BuildStationExpandSolarCount;
+            BuildStationExpandEcCapacity = SaveInfo.BuildStationExpandEcCapacity;
+            BuildStationExpandDockingPorts = SaveInfo.BuildStationExpandDockingPorts;
+            BuildStationExpandFuelCapacity = SaveInfo.BuildStationExpandFuelCapacity;
+            BuildStationExpandSpecialty = (int)SaveInfo.BuildStationExpandSpecialty;
 
             SampleReturnOn = SaveInfo.SampleReturnOn;
             SampleReturnAutomated = SaveInfo.SampleReturnAutomated;

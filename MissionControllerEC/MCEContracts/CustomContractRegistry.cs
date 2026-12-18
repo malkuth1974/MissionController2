@@ -271,6 +271,57 @@ namespace MissionControllerEC.MCEContracts
                 ResetDefaults = SaveInfo.ResetBuildSpaceStationDefaults,
                 BuildPreview = () =>
                 {
+                    if (SaveInfo.BuildStationExpandMode)
+                    {
+                        Vessel station = CrewTransferVesselHelper.FindStationVessel(
+                            0, 0, SaveInfo.BuildStationTargetVesselId, SaveInfo.BuildStationTargetVesselName);
+                        CelestialBody stationBody = station != null && station.mainBody != null
+                            ? station.mainBody
+                            : Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
+
+                        StationExpansionMath.ExpansionRequirements req = new StationExpansionMath.ExpansionRequirements
+                        {
+                            CrewSeats = SaveInfo.BuildStationExpandCrewSeats,
+                            SolarGenerators = SaveInfo.BuildStationExpandSolarCount,
+                            EcCapacity = SaveInfo.BuildStationExpandEcCapacity,
+                            DockingPorts = SaveInfo.BuildStationExpandDockingPorts,
+                            FuelCapacity = SaveInfo.BuildStationExpandFuelCapacity,
+                            SpecialtyType = (int)SaveInfo.BuildStationExpandSpecialty
+                        };
+
+                        StationExpansionMath.ComputeExpansionEconomy(
+                            req, 1f, out double adv, out double comp, out double fail, out float minRep, out float maxRep);
+
+                        bool hasTarget = !string.IsNullOrEmpty(SaveInfo.BuildStationTargetVesselId) && station != null;
+                        bool hasDelta = StationExpansionMath.HasAnyRequirement(req);
+                        bool validExpand = hasTarget && hasDelta && SaveInfo.BuildSpaceStationValid;
+                        string invalidReason = !hasTarget
+                            ? "Select an existing Station or Base in flight to expand."
+                            : (!hasDelta
+                                ? "Configure at least one expansion delta (+Seats, +Power, +EC, +Ports, +Fuel, or Specialty)."
+                                : "Enter a contract title and description.");
+
+                        return new CustomContractPreview
+                        {
+                            PlayerTitle = SaveInfo.BuildSpaceStationName,
+                            TargetBody = stationBody,
+                            BaseAdvance = adv,
+                            BaseCompletion = comp,
+                            BaseFailure = fail,
+                            BaseScience = 0f,
+                            RepRange = string.Format("{0:0.#} - {1:0.#}", minRep, maxRep),
+                            Summary = string.Format(
+                                "• Expand existing station: {0} ({1})\n" +
+                                "• Required Net Additions: {2}\n" +
+                                "• Supports multi-launch docking; measured as net gain above baseline",
+                                hasTarget ? CrewTransferVesselHelper.CleanVesselName(station.vesselName) : (SaveInfo.BuildStationTargetVesselName ?? "None Selected"),
+                                stationBody != null ? stationBody.bodyName : "Target",
+                                StationExpansionMath.BuildRequirementSummary(req)),
+                            IsValid = validExpand,
+                            InvalidReason = invalidReason
+                        };
+                    }
+
                     CelestialBody body = Tools.GetSafeBody(SaveInfo.BuildSpaceStationIDX);
                     return new CustomContractPreview
                     {
@@ -293,7 +344,8 @@ namespace MissionControllerEC.MCEContracts
                         InvalidReason = "Enter a contract title and description."
                     };
                 },
-                DrawConfigUI = ui => ui.DrawSpaceStationFields()
+                DrawConfigUI = ui => ui.DrawSpaceStationFields(),
+                OnTabSelected = ui => ui.RefreshVesselsFromRegistry()
             });
 
             Register(new CustomContractDefinition

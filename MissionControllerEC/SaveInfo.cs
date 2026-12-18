@@ -64,6 +64,24 @@ namespace MissionControllerEC
         public static bool BuildSpaceStationOn = false;
         public static int BuildSpaceStationCrewAmount = 4;
 
+        public enum StationSpecialtyType
+        {
+            None = 0,
+            ScienceLab = 1,
+            IsruConverter = 2,
+            CupolaObservation = 3
+        }
+
+        public static bool BuildStationExpandMode = false;
+        public static string BuildStationTargetVesselId = string.Empty;
+        public static string BuildStationTargetVesselName = "None Selected";
+        public static int BuildStationExpandCrewSeats = 2;
+        public static int BuildStationExpandSolarCount = 0;
+        public static int BuildStationExpandEcCapacity = 0;
+        public static int BuildStationExpandDockingPorts = 1;
+        public static int BuildStationExpandFuelCapacity = 0;
+        public static StationSpecialtyType BuildStationExpandSpecialty = StationSpecialtyType.None;
+
         public static bool SampleReturnOn = false;
         public static bool SampleReturnAutomated = false;
         public static int SampleReturnBodyIDX = 2;
@@ -192,9 +210,26 @@ namespace MissionControllerEC
             get { return !string.IsNullOrWhiteSpace(LandingOrbitName) && !string.IsNullOrWhiteSpace(LandingOrbitDesc); }
         }
 
+        public static bool HasAnyStationExpansionDelta()
+        {
+            return BuildStationExpandCrewSeats > 0
+                || BuildStationExpandSolarCount > 0
+                || BuildStationExpandEcCapacity > 0
+                || BuildStationExpandDockingPorts > 0
+                || BuildStationExpandFuelCapacity > 0
+                || BuildStationExpandSpecialty != StationSpecialtyType.None;
+        }
+
         public static bool BuildSpaceStationValid
         {
-            get { return !string.IsNullOrWhiteSpace(BuildSpaceStationName) && !string.IsNullOrWhiteSpace(BuildSpaceStationDesc); }
+            get
+            {
+                if (string.IsNullOrWhiteSpace(BuildSpaceStationName) || string.IsNullOrWhiteSpace(BuildSpaceStationDesc))
+                    return false;
+                if (BuildStationExpandMode)
+                    return !string.IsNullOrEmpty(BuildStationTargetVesselId) && HasAnyStationExpansionDelta();
+                return true;
+            }
         }
 
         public static bool SampleReturnValid
@@ -306,11 +341,27 @@ namespace MissionControllerEC
             BuildSpaceStationIDX = Tools.GetSafeBodyIndex(BuildSpaceStationIDX);
             CelestialBody body = Tools.GetSafeBody(BuildSpaceStationIDX);
             BuildSpaceStationCrewAmount = Math.Max(1, BuildSpaceStationCrewAmount);
+            BuildStationExpandCrewSeats = Math.Max(0, Math.Min(16, BuildStationExpandCrewSeats));
+            BuildStationExpandSolarCount = Math.Max(0, Math.Min(12, BuildStationExpandSolarCount));
+            BuildStationExpandEcCapacity = Math.Max(0, BuildStationExpandEcCapacity);
+            BuildStationExpandDockingPorts = Math.Max(0, Math.Min(8, BuildStationExpandDockingPorts));
+            BuildStationExpandFuelCapacity = Math.Max(0, BuildStationExpandFuelCapacity);
+            int specInt = (int)BuildStationExpandSpecialty;
+            if (specInt < 0 || specInt > 3)
+                BuildStationExpandSpecialty = StationSpecialtyType.None;
+            if (BuildStationTargetVesselId == null)
+                BuildStationTargetVesselId = string.Empty;
+            if (string.IsNullOrEmpty(BuildStationTargetVesselName))
+                BuildStationTargetVesselName = "None Selected";
 
             if (IsMissingText(BuildSpaceStationName))
-                BuildSpaceStationName = (body != null ? body.bodyName + " " : "") + "Orbital Station";
+                BuildSpaceStationName = (body != null ? body.bodyName + " " : "") + (BuildStationExpandMode ? "Station Expansion" : "Orbital Station");
             if (IsMissingText(BuildSpaceStationDesc))
-                BuildSpaceStationDesc = "Launch and place a new space station around " + (body != null ? body.bodyName : "the target body") + ".";
+            {
+                BuildSpaceStationDesc = BuildStationExpandMode
+                    ? "Launch and dock expansion modules to upgrade the target station."
+                    : "Launch and place a new space station around " + (body != null ? body.bodyName : "the target body") + ".";
+            }
         }
 
         public static void ResetBuildSpaceStationDefaults()
@@ -318,6 +369,15 @@ namespace MissionControllerEC
             BuildSpaceStationOn = false;
             BuildSpaceStationIDX = Planetarium.fetch != null ? Planetarium.fetch.Home.flightGlobalsIndex : 1;
             BuildSpaceStationCrewAmount = 4;
+            BuildStationExpandMode = false;
+            BuildStationTargetVesselId = string.Empty;
+            BuildStationTargetVesselName = "None Selected";
+            BuildStationExpandCrewSeats = 2;
+            BuildStationExpandSolarCount = 0;
+            BuildStationExpandEcCapacity = 0;
+            BuildStationExpandDockingPorts = 1;
+            BuildStationExpandFuelCapacity = 0;
+            BuildStationExpandSpecialty = StationSpecialtyType.None;
             CelestialBody body = Tools.GetSafeBody(BuildSpaceStationIDX);
             BuildSpaceStationName = (body != null ? body.bodyName + " " : "") + "Orbital Station";
             BuildSpaceStationDesc = "Launch and place a new space station around " + (body != null ? body.bodyName : "the target body") + ".";
