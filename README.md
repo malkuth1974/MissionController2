@@ -9,7 +9,7 @@
 
 # Mission Controller 3 (`MissionControllerEC`)
 
-**Mission Controller 3 (MC3)** is a career, science, and stage-recovery expansion for **Kerbal Space Program 1.12.x**. Built on top of KSP's stock contract system, it lets you design custom missions—including a **Modular Mix-and-Match** builder—and put them out for competing KSP agencies to bid on. It also features a full **Stage Recovery** suite (parachute and SpaceX-style powered booster landings, orbital auto-deorbit, a live VAB/SPH HAB Planner with 3D part highlighting, and a Career Savings Ledger), **Constellation Phasing**, **Kessler Orbital Debris Cleanup**, **Universal Target Markers**, **Interactive Research Scan Zones**, live stock/mod contract filtering, and a paid "Non-Cheat" Revert simulator.
+**Mission Controller 3 (MC3)** is a career, science, and stage-recovery expansion for **Kerbal Space Program 1.12.5 and KSP 1.13.0 Retooled**. Built on top of KSP's stock contract system, it lets you design custom missions—including a **Modular Mix-and-Match** builder—and put them out for competing KSP agencies to bid on. It also features a full **Stage Recovery** suite (parachute and SpaceX-style powered booster landings, orbital auto-deorbit, a live VAB/SPH HAB Planner with 3D part highlighting, and a Career Savings & Mission Payouts Ledger), **Constellation Phasing**, **Kessler Orbital Debris Cleanup**, **Universal Target Markers**, **Interactive Research Scan Zones**, a **Flight Command Active Contracts Reader**, live stock/mod contract filtering, and a paid "Non-Cheat" Revert simulator.
 
 > **Author's Note on Coding & AI (Malkuth):**  
 > Mission Controller Extended 2 was originally 100% coded by me after KSP contracts came out (with a few helping hands along the way)—and if any real programmer ever looked at the old source code, they could tell right away I was an amateur who learned C# from forum posts and YouTube videos. The core of the mod is still that original MCE foundation; I just used modern AI tools to help clean up the rough edges and build out the newer, more complex systems I couldn't figure out on my own.
@@ -61,7 +61,7 @@ Click the **MCE** button on the Space Center toolbar to open the **Custom Missio
 ### What Missions Can You Build?
 - **ComSat:** Launch a satellite into a specific orbit (Altitude & Inclination) around any stock or modded planet/moon, complete with a **Map-View target orbit ring**, optional **2–15 day ComSat hold timers**, and **Constellation Phasing** support.
 - **Landing / Orbit:** Land on a selected planet/moon or hold orbit for a timed countdown. (Kerbin missions can also earn optional Suborbital, Orbit, and High Orbit bonus payouts.)
-- **Space Station:** Build and launch an orbital station with custom crew capacity and docking requirements. (Launching with extra crew seats beyond the contract minimum earns an over-capacity bonus.)
+- **Space Station (New Station or Expand Existing):** Build and launch a brand-new orbital station with custom crew capacity and docking requirements (extra crew seats earn an over-capacity bonus), **or** switch to **Expand Existing Station (`Add-On` mode)** to launch and dock new modules onto a station already in orbit—reliably tracking your station's structure even as ships dock and undock.
 - **Crew Transfer:** Fly Kerbals—or up to 6 tourists—to an existing orbital Station or Base.
 - **Sample Return:** Land on any non-home solid planet or moon in either **Crewed Lander** mode or cheaper **Automated Probe** mode, gather a surface sample (Goo / Science Jr. / EVA report), and **recover** the craft back at Kerbin. (Transmitting does not count.)
 - **Resource Supply:** Deliver custom amounts of fuel or resources (`LiquidFuel`, `Oxidizer`, `MonoPropellant`, etc.) to an existing Station or Base.
@@ -69,7 +69,8 @@ Click the **MCE** button on the Space Center toolbar to open the **Custom Missio
 
 At the top-right of the window, you also have quick buttons for:
 - **Filters:** Turn Stock KSP, Mission Controller, and other mod contract types on or off live without restarting KSP.
-- **Ledger:** View your Career **Stage Recovery History** and net launch/recovery numbers.
+- **Ledger:** View your Career **Stage Recovery History**, **Mission Payouts**, and net launch/recovery numbers.
+- **Add-Ons:** Quick-access menu for compatible companion expansions.
 - **What's New:** Re-read the latest release highlights anytime.
 
 ![All-Mod Contract Filters](docs/images/contract_filters.jpg)
@@ -126,6 +127,15 @@ Combine up to **4 objectives** in a single mission (incompatible combos are auto
 - **Challenge Modifiers:** Crank up the difficulty—and the payout—with **Tight Orbit Tolerance** (`+25%` Funds/Rep), **Rush Deadline** (`+20%` Funds/Rep in half the time), or **Over-Capacity Bonus** for bringing extra crew seats.
 - **Reusable User Presets:** Save your favorite custom mission setups right to `GameData/Missioncontroller/PluginData/ModularMissionPresets.cfg` and reload them anytime.
 - **Built-In Player Guide:** Click **`How It Works / Guide...`** inside the Modular tab anytime for a quick in-game reference.
+
+---
+
+## NEW in v3.4.5: Modern UI, Flight Command, Station Expansion & Mission Payouts
+
+- **Dual-Theme Modern UI & Tooltips:** Clean, unified window chrome with two selectable themes (**MC3 Modern** and **Classic Dark**), crisp custom icons across tabs and objective cards, subtle animations, and non-blocking hover tooltips.
+- **Flight Command (Active Contracts Reader) & Add-Ons Menu:** Click the **MCE** toolbar button in Flight to open a read-only **Active Contracts Reader** showing all active contracts, live deadline countdowns, checkmarks for completed objectives, and a quick **Revert Quote** button—plus an **Add-Ons** extension menu for companion mods.
+- **Expand Existing Station (`Add-On` Mode):** Launch new crew, lab, or power modules to expand an existing orbital station, with structural anchor tracking that stays locked onto the right station through docking and undocking.
+- **Quickload-Safe Mission Payouts Ledger & Companion Mod Support:** The Career Ledger now includes a **Mission Payouts** tab that automatically tracks contract advances, objective milestones, and completions in a dedicated per-save ledger file that stays accurate across quickloads and reverts, alongside new extension hooks for companion expansions.
 
 ---
 
@@ -240,10 +250,10 @@ Your refund starts with the **cost of the dry parts + any leftover fuel**, then 
 
 ![Career Recovery History Ledger](docs/images/recovery_ledger.jpg)
 
-Track how much money your reusable rockets are actually saving you across your Career save (persisted in your save file, storing up to 150 stages). You can open the **Ledger** from either the top-right **Ledger** button in the Space Center **Custom Mission Dossier** or inside the VAB/SPH **HAB Stage Recovery Planner**:
+Track how much money your rockets and contracts are making and saving you across your Career save (with Stage Recovery storing up to 150 stages and Mission Payouts stored safely per save so quickloads and reverts never leave stale entries). You can open the **Ledger** from either the top-right **Ledger** button in the Space Center / Flight **Custom Mission Dossier** or inside the VAB/SPH **HAB Stage Recovery Planner**:
 
-- **Top Summary Strip:** Shows your total **Launches**, **Gross Launch Spend**, total **Recovered** Funds, and overall **Savings %** (plus a two-click **Clear History** button).
-- **Filter Pills:** Switch between **Launches** (grouped by flight, comparing launch cost against recovered stages for net mission cost), **All Stages**, **Recovered**, **Powered** (SpaceX), **Parachute**, and **Lost**.
+- **Top Summary Strip:** Shows your total **Credits / Revenue**, **Expenses**, **Net Profit / Loss**, and **Recorded Entries** (plus a two-click **Clear History** button).
+- **Filter Pills:** Switch between **All**, **Stage Recovery** (plus **Launches**, **All Stages**, **Recovered**, **Powered**, **Parachute**, and **Lost**), **Mission Payouts** (contract advances, objective milestones, and completions), and any installed **Add-On** tabs.
 - **Expandable Rows:** Click any launch or stage entry to expand the full breakdown—landing method, distance from KSC, itemized fees, re-entry heat damage, and net refund.
 
 ---
@@ -285,7 +295,7 @@ Open KSP **Settings -> Difficulty Options** and check the **MissionControllerEC*
 - Non-Cheat Revert % fee
 - Stage Recovery toggle, range cleanup fees, and failure alerts
 - Active Target HUD pointer toggle
-- Dedicated **MCE UI Style** tab with 3 selectable themes (**AI Coded UI**, **Vanilla KSP UI**, and **Malkuths Old Crappy Style UI**)
+- Dedicated **MCE UI Style** tab with 2 selectable themes (**MC3 Modern** and **Classic Dark**)
 
 ---
 
