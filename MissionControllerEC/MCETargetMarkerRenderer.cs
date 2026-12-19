@@ -46,6 +46,7 @@ namespace MissionControllerEC
         private sealed class ActiveTargetInfo
         {
             public Vessel Vessel;
+            public ITargetable RawTarget;
             public string DisplayName;
             public string CategoryLabel;
             public Color AccentColor;
@@ -53,6 +54,8 @@ namespace MissionControllerEC
             public uint RepairPanelFlightId;
             public bool IsDebris;
             public bool IsContractTarget = true;
+            public bool ShowInMapView = true;
+            public bool ShowInFlightHud = true;
         }
 
         // =====================================================================
@@ -70,6 +73,7 @@ namespace MissionControllerEC
         // Reusable list refreshed each LateUpdate to avoid per-frame GC churn.
         private readonly List<ActiveTargetInfo> activeTargets = new List<ActiveTargetInfo>();
         private readonly HashSet<uint> seenPersistentIds = new HashSet<uint>();
+        private bool uiHidden;
 
         // =====================================================================
         // Unity Lifecycle & Resource Cleanup
@@ -98,11 +102,15 @@ namespace MissionControllerEC
 
             // Subscribe to Camera.onPreCull so ScaledSpace LineRenderers update after PlanetariumCamera and ScaledSpace finish LateUpdate.
             Camera.onPreCull += OnCameraPreCull;
+            GameEvents.onHideUI.Add(OnHideUI);
+            GameEvents.onShowUI.Add(OnShowUI);
         }
 
         private void OnDestroy()
         {
             Camera.onPreCull -= OnCameraPreCull;
+            GameEvents.onHideUI.Remove(OnHideUI);
+            GameEvents.onShowUI.Remove(OnShowUI);
 
             for (int i = 0; i < debrisOrbitLines.Count; i++)
             {
@@ -129,6 +137,17 @@ namespace MissionControllerEC
             }
         }
 
+        private void OnHideUI()
+        {
+            uiHidden = true;
+            HideAllOrbitLines();
+        }
+
+        private void OnShowUI()
+        {
+            uiHidden = false;
+        }
+
         // =====================================================================
         // Per-Frame Target Discovery & Map-View Orbit Line Updates
         // =====================================================================
@@ -145,6 +164,7 @@ namespace MissionControllerEC
 
             CollectActiveContractTargets();
             CollectPlayerSelectedTarget();
+            CollectExternalApiTargets();
 
             // Only draw ScaledSpace debris orbit lines while Map View is open (updated in OnCameraPreCull).
             if (!MapView.MapIsEnabled || PlanetariumCamera.Camera == null)
@@ -158,7 +178,8 @@ namespace MissionControllerEC
             if (cam == null || cam != PlanetariumCamera.Camera)
                 return;
 
-            if (!HighLogic.LoadedSceneIsFlight ||
+            if (uiHidden ||
+                !HighLogic.LoadedSceneIsFlight ||
                 FlightGlobals.ActiveVessel == null ||
                 !MapView.MapIsEnabled)
             {
@@ -237,7 +258,7 @@ namespace MissionControllerEC
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null || activeTargets.Count == 0)
+            if (uiHidden || !HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null || activeTargets.Count == 0)
                 return;
 
             EnsureGuiStyles();
@@ -263,8 +284,10 @@ namespace MissionControllerEC
             for (int i = 0; i < activeTargets.Count; i++)
             {
                 ActiveTargetInfo target = activeTargets[i];
-                // Skip non-contract targets in Map View since stock Map View already draws its own green target box.
-                if (!target.IsContractTarget)
+                // Bug fix — Lesson learned: Gating Map View on !target.IsContractTarget hid
+                // player-selected VesselTarget markers even when ShowActiveTargetHUD was enabled;
+                // gate on ShowInMapView instead so enabled targets render with body occlusion.
+                if (!target.ShowInMapView)
                     continue;
 
                 Vessel v = target.Vessel;
@@ -309,6 +332,13 @@ namespace MissionControllerEC
 
         private void DrawFlightHudMarkers()
         {
+            // Respect F4 vessel-label toggle and IVA camera mode in Flight/EVA view.
+            if (!GameSettings.FLT_VESSEL_LABELS)
+                return;
+
+            if (CameraManager.Instance != null && CameraManager.Instance.currentCameraMode == CameraManager.CameraMode.IVA)
+                return;
+
             if (FlightCamera.fetch == null || FlightCamera.fetch.mainCamera == null)
                 return;
 
@@ -320,8 +350,10 @@ namespace MissionControllerEC
             for (int i = 0; i < activeTargets.Count; i++)
             {
                 ActiveTargetInfo target = activeTargets[i];
-                // Skip non-contract targets in Map View since stock Map View already draws its own green target box.
-                if (!target.IsContractTarget)
+                // Bug fix — Lesson learned: A copy-pasted !target.IsContractTarget guard from Map View
+                // silently dropped player-selected VesselTarget markers in Flight/EVA; gate strictly on
+                // ShowInFlightHud so the 3D diamond and off-screen edge arrow render reliably.
+                if (!target.ShowInFlightHud)
                     continue;
 
                 Vessel v = target.Vessel;
@@ -329,7 +361,7 @@ namespace MissionControllerEC
                     continue;
 
                 bool usingRepairPanel = false;
-                Vector3d targetWorldPos = ResolveFlightTargetWorldPos(v, target.PreferRepairPanel, target.RepairPanelFlightId, out usingRepairPanel);
+                Vector3d targetWorldPos = ResolveFlightTargetWorldPos(v, target.RawTarget, target.PreferRepairPanel, target.RepairPanelFlightId, out usingRepairPanel);
 
                 // Don't draw a HUD marker on the player's own active vessel unless it's specifically
                 // pinpointing a RepairPanel part on that vessel.
@@ -434,24 +466,66 @@ namespace MissionControllerEC
             if (settings == null || !settings.ShowActiveTargetHUD)
                 return;
 
-            Vessel targetVessel = FlightGlobals.fetch?.VesselTarget?.GetVessel();
+            ITargetable rawTarget = FlightGlobals.fetch?.VesselTarget;
+            Vessel targetVessel = rawTarget?.GetVessel();
             if (targetVessel == null || targetVessel == FlightGlobals.ActiveVessel)
                 return;
 
             // Deduplicate against active MCE contract targets so contract targets never appear twice.
-            if (!seenPersistentIds.Add(targetVessel.persistentId))
+            if (targetVessel.persistentId != 0 && !seenPersistentIds.Add(targetVessel.persistentId))
                 return;
+
+            string cleanName = string.IsNullOrEmpty(targetVessel.vesselName)
+                ? "Target Vessel"
+                : targetVessel.vesselName.Replace("(unloaded)", "").Replace("(Repair)", "").Trim();
 
             activeTargets.Add(new ActiveTargetInfo
             {
                 Vessel = targetVessel,
-                DisplayName = targetVessel.vesselName,
+                RawTarget = rawTarget,
+                DisplayName = cleanName,
                 CategoryLabel = "Target",
                 AccentColor = new Color(0.25f, 0.88f, 1.0f, 0.96f),
                 PreferRepairPanel = false,
                 IsDebris = false,
-                IsContractTarget = false
+                IsContractTarget = false,
+                ShowInMapView = true,
+                ShowInFlightHud = true
             });
+        }
+
+        private void CollectExternalApiTargets()
+        {
+            IReadOnlyList<MC3TargetMarker> markers = MC3Api.GetRegisteredTargetMarkers();
+            for (int i = 0; i < markers.Count; i++)
+            {
+                MC3TargetMarker m = markers[i];
+                if (m == null || m.IsSurfaceCoordinate)
+                    continue;
+
+                Vessel v = m.TargetVessel;
+                if (v == null && m.VesselPersistentId != 0)
+                    v = PhaseAngleParameter.FindVesselByPersistentId(m.VesselPersistentId);
+
+                if (v == null || v.persistentId == 0)
+                    continue;
+
+                if (!seenPersistentIds.Add(v.persistentId))
+                    continue;
+
+                activeTargets.Add(new ActiveTargetInfo
+                {
+                    Vessel = v,
+                    DisplayName = string.IsNullOrEmpty(m.DisplayName) ? v.vesselName : m.DisplayName,
+                    CategoryLabel = string.IsNullOrEmpty(m.CategoryLabel) ? "Target" : m.CategoryLabel,
+                    AccentColor = m.AccentColor,
+                    PreferRepairPanel = false,
+                    IsDebris = v.vesselType == VesselType.Debris,
+                    IsContractTarget = true,
+                    ShowInMapView = m.ShowInMapView,
+                    ShowInFlightHud = m.ShowInFlightHud
+                });
+            }
         }
 
         private void CollectActiveContractTargets()
@@ -598,7 +672,7 @@ namespace MissionControllerEC
             return RepairPanelPartCheck.FindVesselByPartFlightId(repairPanelFlightId);
         }
 
-        private static Vector3d ResolveFlightTargetWorldPos(Vessel v, bool preferRepairPanel, uint repairPanelFlightId, out bool foundRepairPanel)
+        private static Vector3d ResolveFlightTargetWorldPos(Vessel v, ITargetable rawTarget, bool preferRepairPanel, uint repairPanelFlightId, out bool foundRepairPanel)
         {
             foundRepairPanel = false;
             if (preferRepairPanel && v.loaded && v.Parts != null)
@@ -626,6 +700,19 @@ namespace MissionControllerEC
                     return fallbackPanel.transform.position;
                 }
             }
+
+            // When the player targets a specific docking port on a loaded craft, pinpoint that port.
+            if (v.loaded && rawTarget != null && !(rawTarget is Vessel))
+            {
+                UnityEngine.Object targetObj = rawTarget as UnityEngine.Object;
+                if (targetObj != null)
+                {
+                    Transform targetTf = rawTarget.GetTransform();
+                    if (targetTf != null)
+                        return targetTf.position;
+                }
+            }
+
             return v.GetWorldPos3D();
         }
 

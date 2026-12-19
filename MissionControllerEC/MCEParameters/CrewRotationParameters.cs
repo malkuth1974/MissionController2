@@ -325,12 +325,12 @@ namespace MissionControllerEC.MCEParameters
             return null;
         }
 
-        private static string CleanVesselName(string rawName)
+        internal static string CleanVesselName(string rawName)
         {
             return string.IsNullOrEmpty(rawName) ? string.Empty : rawName.Replace("(unloaded)", "").Trim();
         }
 
-        private static bool ProtoPartHasModule(ProtoPartSnapshot ps, string moduleName)
+        internal static bool ProtoPartHasModule(ProtoPartSnapshot ps, string moduleName)
         {
             if (ps?.modules == null || string.IsNullOrEmpty(moduleName))
                 return false;

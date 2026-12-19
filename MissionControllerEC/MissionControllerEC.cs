@@ -23,8 +23,15 @@ namespace MissionControllerEC
         // used TacLife Support by Taranis Elsu way of loading Components for the MissionControllerEC Component 
         private readonly List<Component> mcechildren = new List<Component>();
 
+        private bool stockRecoverySubscribed;
+
         public override void OnAwake()
         {
+            if (!stockRecoverySubscribed)
+            {
+                GameEvents.onVesselRecoveryProcessingComplete.Add(OnStockVesselRecoveryComplete);
+                stockRecoverySubscribed = true;
+            }
 
             if (HighLogic.LoadedScene == GameScenes.SPACECENTER || HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.EDITOR)
             {
@@ -42,6 +49,8 @@ namespace MissionControllerEC
             MCE_DataStorage mceData = new MCE_DataStorage();
             node.AddNode(mceData.AsConfigNode());
             StageRecoveryEngine.SaveHistory(node);
+            MC3Api.SaveLedgerAndRefunds(node);
+            MC3Api.SaveResourceTarget(node);
         }
         public override void OnLoad(ConfigNode node)
         {
@@ -51,15 +60,56 @@ namespace MissionControllerEC
             if (CN != null)
                 ConfigNode.LoadObjectFromConfig(mceData, CN);
             StageRecoveryEngine.LoadHistory(node);
+            MC3Api.LoadLedgerAndRefunds(node);
+            MC3Api.LoadResourceTarget(node);
+            MC3ContractPayoutTracker.TryAutoBackfillFinishedContracts();
         }
 
         void OnDestroy()
         {
+            // Bug fix — Lesson learned: Reset MC3LedgerService loaded state on scenario teardown so
+            // exiting to Main Menu or switching saves cannot leak or overwrite another save's ledger.
+            MC3LedgerService.OnScenarioDestroyed();
+            if (stockRecoverySubscribed)
+            {
+                GameEvents.onVesselRecoveryProcessingComplete.Remove(OnStockVesselRecoveryComplete);
+                stockRecoverySubscribed = false;
+            }
             foreach (Component c in mcechildren)
             {
                 Destroy(c);
             }
             mcechildren.Clear();
+        }
+
+        private void OnStockVesselRecoveryComplete(ProtoVessel pv, KSP.UI.Screens.MissionRecoveryDialog dialog, float recoveryFactor)
+        {
+            if (HighLogic.CurrentGame == null || HighLogic.CurrentGame.Mode != Game.Modes.CAREER)
+                return;
+            if (dialog == null || double.IsNaN(dialog.fundsEarned) || double.IsInfinity(dialog.fundsEarned) || dialog.fundsEarned <= 0.0)
+                return;
+
+            double ut = Planetarium.fetch != null ? Planetarium.GetUniversalTime() : 0.0;
+            string vesselKey = pv != null ? pv.vesselID.ToString() : (dialog.GetInstanceID().ToString());
+            if (!MC3LedgerService.TryClaimStockRecovery(vesselKey, ut))
+                return;
+
+            string name = pv != null && !string.IsNullOrEmpty(pv.vesselName) ? pv.vesselName : "Recovered Vessel";
+            double pct = Math.Max(0.0, Math.Min(100.0, recoveryFactor * 100.0));
+            double gross = recoveryFactor > 0.0001f ? dialog.fundsEarned / recoveryFactor : dialog.fundsEarned;
+
+            MC3Api.NotifyStageRecovered(new StageRecoveryRefundInfo
+            {
+                VesselName = name,
+                StageName = name,
+                RecoveredFunds = dialog.fundsEarned,
+                GrossValue = gross,
+                RecoveryPercent = pct,
+                RecoveryMethod = "StockRecovery",
+                IsStockRecovery = true,
+                UT = ut,
+                DistanceKm = 0.0
+            });
         }
         #endregion
     }
@@ -71,7 +121,7 @@ namespace MissionControllerEC
         public static List<RepairPanel> RepairUIParts = new List<RepairPanel>();
 
         internal static ToolbarControl toolbarControl_MCEButton;
-        internal static ToolbarControl toolbarControl_MCERevert;
+        internal static ToolbarControl toolbarControl_MCEFlight;
         internal static ToolbarControl toolbarControl_MCEEditor;
 #if MC3_DEV
         // MC3-REVIEW: dev-only toolbar button for the test menu (compiled out of Release builds).
@@ -96,6 +146,7 @@ namespace MissionControllerEC
                 return;
 
             Log.Info("MissionControllerEC.Start()");
+            MC3ContractPayoutTracker.TryAutoBackfillFinishedContracts();
 
             if (HighLogic.CurrentGame == null)
                 return;
@@ -155,7 +206,8 @@ namespace MissionControllerEC
             GameEvents.Contract.onContractsLoaded.Add(this.onContractLoaded);
             GameEvents.Contract.onAccepted.Add(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Add(this.OnContractFilterRefresh);
-            GameEvents.Contract.onCompleted.Add(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Add(this.OnContractCompleted);
+            GameEvents.Contract.onParameterChange.Add(this.OnContractParameterChange);
             GameEvents.Contract.onCancelled.Add(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Add(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Add(this.OnGameSettingsApplied);
@@ -192,6 +244,7 @@ namespace MissionControllerEC
         private void OnContractAccepted(Contracts.Contract contract)
         {
             KACHelper.CreateStockContractDeadlineAlarm(contract);
+            MC3ContractPayoutTracker.RecordContractAccepted(contract);
         }
 
         // MC3-REVIEW: Re-apply contract filters and clean up any Stock Alarm Clock reminders when a contract leaves the board.
@@ -199,6 +252,18 @@ namespace MissionControllerEC
         {
             KACHelper.RemoveStockContractAlarms(contract);
             ContractFilterManager.ApplyFilters();
+        }
+
+        private void OnContractCompleted(Contracts.Contract contract)
+        {
+            MC3TelemetryTracker.OnContractCompleted(contract);
+            MC3ContractPayoutTracker.RecordContractCompleted(contract);
+            OnContractFilterRefresh(contract);
+        }
+
+        private void OnContractParameterChange(Contracts.Contract contract, Contracts.ContractParameter parameter)
+        {
+            MC3ContractPayoutTracker.RecordParameterCompleted(contract, parameter);
         }
 
         private void OnVesselRecovered(ProtoVessel pv, bool quick)
@@ -227,6 +292,7 @@ namespace MissionControllerEC
         {
             Vessel v = FlightGlobals.ActiveVessel ?? (report != null && report.origin != null ? report.origin.vessel : null);
             StageRecoveryEngine.RecordLaunch(v);
+            MC3TelemetryTracker.RecordVesselLaunch(v);
         }
 
         private void OnVesselWillDestroy(Vessel vessel)
@@ -286,7 +352,8 @@ namespace MissionControllerEC
             GameEvents.Contract.onContractsLoaded.Remove(this.onContractLoaded);
             GameEvents.Contract.onAccepted.Remove(this.OnContractAccepted);
             GameEvents.Contract.onDeclined.Remove(this.OnContractFilterRefresh);
-            GameEvents.Contract.onCompleted.Remove(this.OnContractFilterRefresh);
+            GameEvents.Contract.onCompleted.Remove(this.OnContractCompleted);
+            GameEvents.Contract.onParameterChange.Remove(this.OnContractParameterChange);
             GameEvents.Contract.onCancelled.Remove(this.OnContractFilterRefresh);
             GameEvents.Contract.onFailed.Remove(this.OnContractFilterRefresh);
             GameEvents.OnGameSettingsApplied.Remove(this.OnGameSettingsApplied);
@@ -866,6 +933,15 @@ namespace MissionControllerEC
         [Persistent] public int BuildSpaceStationCrewAmount = 4;
         [Persistent] public string BuildSpaceStationName = "Orbital Station Construction";
         [Persistent] public string BuildSpaceStationDesc = "Construct and place a new space station into orbit around the target body with sufficient crew capacity.";
+        [Persistent] public bool BuildStationExpandMode = false;
+        [Persistent] public string BuildStationTargetVesselId = string.Empty;
+        [Persistent] public string BuildStationTargetVesselName = "None Selected";
+        [Persistent] public int BuildStationExpandCrewSeats = 2;
+        [Persistent] public int BuildStationExpandSolarCount = 0;
+        [Persistent] public int BuildStationExpandEcCapacity = 0;
+        [Persistent] public int BuildStationExpandDockingPorts = 1;
+        [Persistent] public int BuildStationExpandFuelCapacity = 0;
+        [Persistent] public int BuildStationExpandSpecialty = 0;
 
         [Persistent] public bool SampleReturnOn = false;
         [Persistent] public bool SampleReturnAutomated = false;
@@ -929,6 +1005,16 @@ namespace MissionControllerEC
             SaveInfo.BuildSpaceStationCrewAmount = BuildSpaceStationCrewAmount;
             SaveInfo.BuildSpaceStationName = BuildSpaceStationName;
             SaveInfo.BuildSpaceStationDesc = BuildSpaceStationDesc;
+            SaveInfo.BuildStationExpandMode = BuildStationExpandMode;
+            SaveInfo.BuildStationTargetVesselId = BuildStationTargetVesselId ?? string.Empty;
+            SaveInfo.BuildStationTargetVesselName = BuildStationTargetVesselName ?? "None Selected";
+            SaveInfo.BuildStationExpandCrewSeats = BuildStationExpandCrewSeats;
+            SaveInfo.BuildStationExpandSolarCount = BuildStationExpandSolarCount;
+            SaveInfo.BuildStationExpandEcCapacity = BuildStationExpandEcCapacity;
+            SaveInfo.BuildStationExpandDockingPorts = BuildStationExpandDockingPorts;
+            SaveInfo.BuildStationExpandFuelCapacity = BuildStationExpandFuelCapacity;
+            int clampedSpec = Math.Max(0, Math.Min(3, BuildStationExpandSpecialty));
+            SaveInfo.BuildStationExpandSpecialty = (SaveInfo.StationSpecialtyType)clampedSpec;
 
             SaveInfo.SampleReturnOn = SampleReturnOn;
             SaveInfo.SampleReturnAutomated = SampleReturnAutomated;
@@ -998,6 +1084,15 @@ namespace MissionControllerEC
             BuildSpaceStationCrewAmount = SaveInfo.BuildSpaceStationCrewAmount;
             BuildSpaceStationName = SaveInfo.BuildSpaceStationName;
             BuildSpaceStationDesc = SaveInfo.BuildSpaceStationDesc;
+            BuildStationExpandMode = SaveInfo.BuildStationExpandMode;
+            BuildStationTargetVesselId = SaveInfo.BuildStationTargetVesselId ?? string.Empty;
+            BuildStationTargetVesselName = SaveInfo.BuildStationTargetVesselName ?? "None Selected";
+            BuildStationExpandCrewSeats = SaveInfo.BuildStationExpandCrewSeats;
+            BuildStationExpandSolarCount = SaveInfo.BuildStationExpandSolarCount;
+            BuildStationExpandEcCapacity = SaveInfo.BuildStationExpandEcCapacity;
+            BuildStationExpandDockingPorts = SaveInfo.BuildStationExpandDockingPorts;
+            BuildStationExpandFuelCapacity = SaveInfo.BuildStationExpandFuelCapacity;
+            BuildStationExpandSpecialty = (int)SaveInfo.BuildStationExpandSpecialty;
 
             SampleReturnOn = SaveInfo.SampleReturnOn;
             SampleReturnAutomated = SaveInfo.SampleReturnAutomated;

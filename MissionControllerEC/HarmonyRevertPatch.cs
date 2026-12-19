@@ -112,7 +112,7 @@ namespace MissionControllerEC
             ClearRevertingDialogsAndMessages();
             ScheduleDelayedCleanup();
 
-            RevertWindow.Open(MissionControllerEC.toolbarControl_MCERevert);
+            RevertWindow.Open(null);
             return false;
         }
 

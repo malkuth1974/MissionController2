@@ -237,5 +237,6 @@ MissionControllerEC/obj/Release/MissionControllerEC.csproj.FileListAbsolute.txt
 *.cache
 .vs/MissionControllerEC/v17/.suo
 
-# Local AI agent guide (keep local, never push to GitHub)
+# Local AI agent guide & notes (keep local, never push to GitHub)
 AGENTS.md
+ARCHITECT_BRAIN.md

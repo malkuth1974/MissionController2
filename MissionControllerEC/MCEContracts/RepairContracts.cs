@@ -28,7 +28,54 @@ namespace MissionControllerEC.MCEContracts
         public string Ctitle = "To Repair Vessel You must have at Least ";
         public int randomString = 0;
         public string repairSynopsysText = "None Loaded";
+        public string customContractTitle = string.Empty;
+        public string customContractSynopsis = string.Empty;
         public List<RepairVesselsList> repairvesselList = new List<RepairVesselsList>();
+
+        private static MC3RepairContractRequest pendingTargetedRequest;
+
+        /// <summary>
+        /// Creates, offers, and optionally accepts an on-demand Satellite Repair contract
+        /// for a specific vessel requested through MC3Api.
+        /// </summary>
+        internal static MCE_Repair_Goal CreateTargeted(MC3RepairContractRequest request, out string error)
+        {
+            error = null;
+            if (ContractSystem.Instance == null)
+            {
+                error = "ContractSystem is not active.";
+                return null;
+            }
+
+            pendingTargetedRequest = request;
+            try
+            {
+                int seed = UnityEngine.Random.Range(1000, int.MaxValue);
+                MCE_Repair_Goal contract = ContractSystem.Instance.GenerateContract(
+                    seed, ContractPrestige.Significant, typeof(MCE_Repair_Goal)) as MCE_Repair_Goal;
+
+                if (contract == null)
+                {
+                    error = "Could not generate targeted satellite repair contract.";
+                    return null;
+                }
+
+                ContractSystem.Instance.Contracts.Add(contract);
+                contract.Offer();
+                if (request.AutoAccept)
+                    contract.Accept();
+                return contract;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+            finally
+            {
+                pendingTargetedRequest = null;
+            }
+        }
 
         public void findVeselWithRepairPart()
         {
@@ -144,6 +191,9 @@ namespace MissionControllerEC.MCEContracts
 
         protected override bool Generate()
         {
+            if (pendingTargetedRequest != null)
+                return GenerateTargeted(pendingTargetedRequest);
+
             if (HighLogic.LoadedSceneIsFlight)
             {
                 return false;
@@ -208,6 +258,120 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
+        private bool GenerateTargeted(MC3RepairContractRequest req)
+        {
+            Vessel target = ResolveTargetedVessel(req);
+            if (target != null)
+            {
+                vesselID = target.id.ToString();
+                vesselName = string.IsNullOrEmpty(req.VesselName) ? target.vesselName.Replace("(unloaded)", "").Trim() : req.VesselName;
+                planetIDX = req.BodyIndex >= 0 ? req.BodyIndex : (target.mainBody != null ? target.mainBody.flightGlobalsIndex : 1);
+                maxApA = target.orbit != null ? target.orbit.ApA : 100000.0;
+                repairPanelFlightId = req.RepairPanelFlightId != 0 ? req.RepairPanelFlightId : FindFirstRepairPanelFlightId(target);
+            }
+            else
+            {
+                vesselID = req.VesselGuid ?? string.Empty;
+                vesselName = string.IsNullOrEmpty(req.VesselName) ? "Target Satellite" : req.VesselName;
+                planetIDX = req.BodyIndex >= 0 ? req.BodyIndex : 1;
+                maxApA = 100000.0;
+                repairPanelFlightId = req.RepairPanelFlightId;
+            }
+
+            if (string.IsNullOrEmpty(vesselID))
+                return false;
+
+            targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
+            if (targetBody == null)
+                return false;
+
+            NoVessel = true;
+            // Bug fix — Lesson learned: GenerateTargeted previously only assigned CustomTitle to the
+            // RepairPanelPartCheck parameter's titleName and left GetTitle()/GetDescription() returning
+            // the hardcoded satellite repair title and localized satellite lore. Store and persist both
+            // overrides so the outer contract's Title, Synopsys, and Description reflect the caller's request.
+            customContractTitle = !string.IsNullOrEmpty(req.CustomTitle) ? req.CustomTitle : string.Empty;
+            customContractSynopsis = !string.IsNullOrEmpty(req.CustomSynopsis) ? req.CustomSynopsis : string.Empty;
+            repairSynopsysText = !string.IsNullOrEmpty(customContractSynopsis)
+                ? customContractSynopsis
+                : "An on-orbit anomaly was reported aboard " + vesselName + ". EVA to the Repair Panel with an Engineer and repair kit.";
+
+            // Bug fix — Lesson learned: MCE_IntergratedSettings3 is Career-only and can be null in Science/Sandbox.
+            float payMult = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>()?.MCEContractPayoutMult ?? 1.0f;
+            double adv = req.AdvanceFunds > 0 ? req.AdvanceFunds : 10000.0 * payMult;
+            double comp = req.CompletionFunds > 0 ? req.CompletionFunds : 50000.0 * payMult;
+            double fail = req.FailureFunds > 0 ? req.FailureFunds : comp;
+            float rep = req.Reputation > 0f ? req.Reputation : 14f;
+
+            base.SetFunds((float)adv, (float)comp, (float)fail, targetBody);
+            base.SetReputation(rep, rep + 4f, targetBody);
+
+            string bodyName = Tools.GetCleanBodyName(targetBody);
+            titleName = !string.IsNullOrEmpty(req.CustomTitle)
+                ? req.CustomTitle
+                : "Repair " + vesselName + " around " + bodyName + " (Engineer + EVA Repair Kit)";
+            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName, repairPanelFlightId), null);
+            repairgoal2.SetFunds(4000f * payMult, targetBody);
+            repairgoal2.SetReputation(5f, targetBody);
+            base.SetExpiry(1f, 3f);
+            base.SetDeadlineYears(1f, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
+            return true;
+        }
+
+        internal static Vessel ResolveTargetedVessel(MC3RepairContractRequest req)
+        {
+            if (req.TargetVessel != null)
+                return req.TargetVessel;
+
+            if (!string.IsNullOrEmpty(req.VesselGuid) && FlightGlobals.Vessels != null)
+            {
+                Guid g;
+                if (Guid.TryParse(req.VesselGuid, out g))
+                {
+                    for (int i = 0; i < FlightGlobals.Vessels.Count; i++)
+                    {
+                        Vessel v = FlightGlobals.Vessels[i];
+                        if (v != null && v.id == g)
+                            return v;
+                    }
+                }
+            }
+            return null;
+        }
+
+        internal static uint FindFirstRepairPanelFlightId(Vessel v)
+        {
+            if (v == null)
+                return 0;
+
+            if (v.loaded && v.Parts != null)
+            {
+                for (int i = 0; i < v.Parts.Count; i++)
+                {
+                    Part p = v.Parts[i];
+                    if (p != null && p.Modules != null && p.Modules.Contains("RepairPanel"))
+                        return p.flightID;
+                }
+            }
+
+            if (v.protoVessel != null && v.protoVessel.protoPartSnapshots != null)
+            {
+                for (int i = 0; i < v.protoVessel.protoPartSnapshots.Count; i++)
+                {
+                    ProtoPartSnapshot p = v.protoVessel.protoPartSnapshots[i];
+                    if (p == null || p.modules == null)
+                        continue;
+                    for (int m = 0; m < p.modules.Count; m++)
+                    {
+                        if (p.modules[m] != null && p.modules[m].moduleName.Equals("RepairPanel"))
+                            return p.flightID;
+                    }
+                }
+            }
+            return 0;
+        }
+
         public override bool CanBeCancelled()
         {
             return true;
@@ -237,12 +401,18 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
+            if (!string.IsNullOrEmpty(customContractTitle))
+                return customContractTitle;
+
             string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Satellite" : vesselName;
             string bodyName = Tools.GetCleanBodyName(targetBody ?? Tools.GetSafeBody(planetIDX));
             return "Repair Satellite: " + safeVessel + " (" + bodyName + ")";
         }
         protected override string GetDescription()
         {
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                return customContractSynopsis;
+
             //those 3 strings appear to do nothing
             return Localizer.Format("#autoLOC_MissionController2_1000188");		// #autoLOC_MissionController2_1000188 = An issue has arisen with one of our satellites in orbit, we would like to contract your agency to launch and fix this issue.\n\n How To conduct repairs:\n\n 1. You need An Engineer Kerbal to conduct the repairs.\n 2. Launch and intercept the target satellite (no need to dock unless you want to). \n 3. Conduct an EVA with an enginerr kerbal.\n 4. Go to the nearest Repair Panel and Open the Repair Panel and select Test System.\n6. Once system is tested and passes, select Repair.  All done!
         }
@@ -252,6 +422,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetSynopsys()
         {
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                return customContractSynopsis;
+
             return repairSynopsysText;
         }
         protected override string MessageCompleted()
@@ -273,6 +446,8 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref repairSynopsysText, "Synopsys Not Loaded", repairSynopsysText, "repairsynop");
+            Tools.ContractLoadCheck(node, ref customContractTitle, string.Empty, customContractTitle, "customtitle");
+            Tools.ContractLoadCheck(node, ref customContractSynopsis, string.Empty, customContractSynopsis, "customsynopsis");
             if (!uint.TryParse(node.GetValue("repairpanelflightid"), out repairPanelFlightId))
                 repairPanelFlightId = 0;
             targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
@@ -289,6 +464,10 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("randomstring", randomString);
             node.AddValue("repairsynop", repairSynopsysText);
             node.AddValue("repairpanelflightid", repairPanelFlightId);
+            if (!string.IsNullOrEmpty(customContractTitle))
+                node.AddValue("customtitle", customContractTitle);
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                node.AddValue("customsynopsis", customContractSynopsis);
         }
 
         //for testing purposes
@@ -316,11 +495,58 @@ namespace MissionControllerEC.MCEContracts
         public bool NoVessel = false;
         public string titleName = "Test";
         public string stationRepSynopse = "None";
+        public string customContractTitle = string.Empty;
+        public string customContractSynopsis = string.Empty;
         ContractParameter repairgoal2;
         public string Ctitle = "To Repair Station You must have at Least ";
         public List<RepairVesselsList> repairvesselListStations = new List<RepairVesselsList>();
 
         public int randomString = 0;
+
+        private static MC3RepairContractRequest pendingTargetedStationRequest;
+
+        /// <summary>
+        /// Creates, offers, and optionally accepts an on-demand Station Repair contract
+        /// for a specific station requested through MC3Api.
+        /// </summary>
+        internal static MCE_Repair_Station CreateTargeted(MC3RepairContractRequest request, out string error)
+        {
+            error = null;
+            if (ContractSystem.Instance == null)
+            {
+                error = "ContractSystem is not active.";
+                return null;
+            }
+
+            pendingTargetedStationRequest = request;
+            try
+            {
+                int seed = UnityEngine.Random.Range(1000, int.MaxValue);
+                MCE_Repair_Station contract = ContractSystem.Instance.GenerateContract(
+                    seed, ContractPrestige.Significant, typeof(MCE_Repair_Station)) as MCE_Repair_Station;
+
+                if (contract == null)
+                {
+                    error = "Could not generate targeted station repair contract.";
+                    return null;
+                }
+
+                ContractSystem.Instance.Contracts.Add(contract);
+                contract.Offer();
+                if (request.AutoAccept)
+                    contract.Accept();
+                return contract;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+            finally
+            {
+                pendingTargetedStationRequest = null;
+            }
+        }
 
         public void findVeselWithRepairPartAndStation()
         {
@@ -406,6 +632,9 @@ namespace MissionControllerEC.MCEContracts
 
         protected override bool Generate()
         {
+            if (pendingTargetedStationRequest != null)
+                return GenerateTargetedStation(pendingTargetedStationRequest);
+
             if (HighLogic.LoadedSceneIsFlight)
             {
                 return false;
@@ -457,6 +686,66 @@ namespace MissionControllerEC.MCEContracts
             return true;
         }
 
+        private bool GenerateTargetedStation(MC3RepairContractRequest req)
+        {
+            Vessel target = MCE_Repair_Goal.ResolveTargetedVessel(req);
+            if (target != null)
+            {
+                vesselID = target.id.ToString();
+                vesselName = string.IsNullOrEmpty(req.VesselName) ? target.vesselName.Replace("(unloaded)", "").Trim() : req.VesselName;
+                planetIDX = req.BodyIndex >= 0 ? req.BodyIndex : (target.mainBody != null ? target.mainBody.flightGlobalsIndex : 1);
+                repairPanelFlightId = req.RepairPanelFlightId != 0 ? req.RepairPanelFlightId : MCE_Repair_Goal.FindFirstRepairPanelFlightId(target);
+            }
+            else
+            {
+                vesselID = req.VesselGuid ?? string.Empty;
+                vesselName = string.IsNullOrEmpty(req.VesselName) ? "Target Station" : req.VesselName;
+                planetIDX = req.BodyIndex >= 0 ? req.BodyIndex : 1;
+                repairPanelFlightId = req.RepairPanelFlightId;
+            }
+
+            if (string.IsNullOrEmpty(vesselID))
+                return false;
+
+            targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
+            if (targetBody == null)
+                return false;
+
+            NoVessel = true;
+            // Bug fix — Lesson learned: GenerateTargetedStation previously only assigned CustomTitle to the
+            // RepairPanelPartCheck parameter's titleName and left GetTitle()/GetDescription() returning
+            // the hardcoded station repair title and station lore. Store and persist both overrides so the
+            // outer contract's Title, Synopsys, and Description reflect the caller's request.
+            customContractTitle = !string.IsNullOrEmpty(req.CustomTitle) ? req.CustomTitle : string.Empty;
+            customContractSynopsis = !string.IsNullOrEmpty(req.CustomSynopsis) ? req.CustomSynopsis : string.Empty;
+            stationRepSynopse = !string.IsNullOrEmpty(customContractSynopsis)
+                ? customContractSynopsis
+                : "Station systems aboard " + vesselName + " need an on-site EVA repair with an Engineer and repair kit.";
+
+            string bodyName = Tools.GetCleanBodyName(targetBody);
+            titleName = !string.IsNullOrEmpty(req.CustomTitle)
+                ? req.CustomTitle
+                : "Repair " + vesselName + " around " + bodyName + " (Engineer + EVA Repair Kit)";
+
+            // Bug fix — Lesson learned: MCE_IntergratedSettings3 is Career-only and can be null in Science/Sandbox.
+            float payMult = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>()?.MCEContractPayoutMult ?? 1.0f;
+            double adv = req.AdvanceFunds > 0 ? req.AdvanceFunds : 5000.0 * payMult;
+            double comp = req.CompletionFunds > 0 ? req.CompletionFunds : 38000.0 * payMult;
+            double fail = req.FailureFunds > 0 ? req.FailureFunds : comp;
+            float rep = req.Reputation > 0f ? req.Reputation : 18f;
+
+            this.AddParameter(new EvaGoal(targetBody), null);
+            this.repairgoal2 = this.AddParameter(new RepairPanelPartCheck(titleName, vesselID, vesselName, repairPanelFlightId), null);
+            repairgoal2.SetFunds(3000f * payMult, targetBody);
+            repairgoal2.SetReputation(5f, targetBody);
+            base.SetExpiry(1f, 3f);
+            base.SetDeadlineYears(1f, targetBody);
+            base.SetFunds((float)adv, (float)comp, (float)fail, targetBody);
+            base.SetReputation(rep, rep + 7f, targetBody);
+            this.agent = Tools.GetMalkuthAgent() ?? this.agent;
+            return true;
+        }
+
         public override bool CanBeCancelled()
         {
             return true;
@@ -472,12 +761,18 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetTitle()
         {
+            if (!string.IsNullOrEmpty(customContractTitle))
+                return customContractTitle;
+
             string safeVessel = string.IsNullOrEmpty(vesselName) ? "Target Station" : vesselName;
             string bodyName = Tools.GetCleanBodyName(targetBody ?? Tools.GetSafeBody(planetIDX));
             return "Repair Space Station: " + safeVessel + " (" + bodyName + ")";
         }
         protected override string GetDescription()
         {
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                return customContractSynopsis;
+
             return "Space Station " + vesselName + " is experiencing system issues and needs an on-site EVA repair.\n\n" +
                 "How to conduct repairs:\n" +
                 "1. Send an Engineer Kerbal carrying at least 1 EVA Repair Kit in their inventory.\n" +
@@ -494,6 +789,9 @@ namespace MissionControllerEC.MCEContracts
         }
         protected override string GetSynopsys()
         {
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                return customContractSynopsis;
+
             return stationRepSynopse;
         }
         protected override string MessageCompleted()
@@ -514,6 +812,8 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref randomString, 1, randomString, "randomstring");
             Tools.ContractLoadCheck(node, ref NoVessel, false, NoVessel, "novessel");
             Tools.ContractLoadCheck(node, ref stationRepSynopse, "Synopse Not loaded", stationRepSynopse, "stationsynop");
+            Tools.ContractLoadCheck(node, ref customContractTitle, string.Empty, customContractTitle, "customtitle");
+            Tools.ContractLoadCheck(node, ref customContractSynopsis, string.Empty, customContractSynopsis, "customsynopsis");
             if (!uint.TryParse(node.GetValue("repairpanelflightid"), out repairPanelFlightId))
                 repairPanelFlightId = 0;
             targetBody = Tools.GetSafeBody(planetIDX) ?? (Planetarium.fetch != null ? Planetarium.fetch.Home : null);
@@ -529,6 +829,10 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("novessel", NoVessel);
             node.AddValue("stationsynop", stationRepSynopse);
             node.AddValue("repairpanelflightid", repairPanelFlightId);
+            if (!string.IsNullOrEmpty(customContractTitle))
+                node.AddValue("customtitle", customContractTitle);
+            if (!string.IsNullOrEmpty(customContractSynopsis))
+                node.AddValue("customsynopsis", customContractSynopsis);
         }
 
         public override bool MeetRequirements()

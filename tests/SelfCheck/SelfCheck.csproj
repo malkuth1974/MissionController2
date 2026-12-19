@@ -6,4 +6,7 @@
     <AssemblyName>SelfCheck</AssemblyName>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\MissionControllerEC\MCEParameters\StationExpansionMath.cs" Link="StationExpansionMath.cs" />
+  </ItemGroup>
 </Project>

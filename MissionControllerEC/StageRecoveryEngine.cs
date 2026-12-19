@@ -39,6 +39,8 @@ namespace MissionControllerEC
         public double TotalFees;
         public double NetRefund;
         public string Reason = string.Empty;
+        public string ModId = MC3LedgerService.DefaultCoreModId;
+        public string Category = MC3LedgerService.DefaultStageRecoveryCategory;
     }
 
     internal enum RecoveryMethod
@@ -317,6 +319,8 @@ namespace MissionControllerEC
                 n.AddValue("totalFees", e.TotalFees);
                 n.AddValue("net", e.NetRefund);
                 n.AddValue("reason", e.Reason ?? string.Empty);
+                n.AddValue("modId", string.IsNullOrEmpty(e.ModId) ? MC3LedgerService.DefaultCoreModId : e.ModId);
+                n.AddValue("category", string.IsNullOrEmpty(e.Category) ? MC3LedgerService.DefaultStageRecoveryCategory : e.Category);
             }
         }
 
@@ -369,6 +373,10 @@ namespace MissionControllerEC
                 if (n.HasValue("totalFees") && double.TryParse(n.GetValue("totalFees"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.TotalFees = d;
                 if (n.HasValue("net") && double.TryParse(n.GetValue("net"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) e.NetRefund = d;
                 if (n.HasValue("reason")) e.Reason = n.GetValue("reason");
+                string modId = n.HasValue("modId") ? n.GetValue("modId") : null;
+                string category = n.HasValue("category") ? n.GetValue("category") : null;
+                e.ModId = string.IsNullOrWhiteSpace(modId) ? MC3LedgerService.DefaultCoreModId : modId;
+                e.Category = string.IsNullOrWhiteSpace(category) ? MC3LedgerService.DefaultStageRecoveryCategory : category;
                 HistoryEntries.Add(e);
             }
         }
@@ -661,6 +669,82 @@ namespace MissionControllerEC
                     }
                 }
             }
+        }
+
+        // Bug fix — Lesson learned: Modded landing legs (e.g., LTR-2 Landing Strut / KSPWheel / custom legs)
+        // often omit stock ModuleWheelBase with WheelType.LEG and instead use KSPWheelBase, ModuleWheelSuspension,
+        // or ModuleWheelDeployment; counting only WheelType.LEG caused both VAB and Flight recovery to miss them.
+        /// <summary>
+        /// Counts stock landing legs (ModuleWheelBase with WheelType.LEG) and modded landing legs/struts on a Part.
+        /// </summary>
+        internal static int CountLandingLegsOnPart(Part p)
+        {
+            if (p == null)
+                return 0;
+
+            int stockLegCount = 0;
+            bool hasMotorizedWheel = false;
+            List<ModuleWheelBase> wheels = p.FindModulesImplementing<ModuleWheelBase>();
+            if (wheels != null)
+            {
+                for (int i = 0; i < wheels.Count; i++)
+                {
+                    ModuleWheelBase w = wheels[i];
+                    if (w == null) continue;
+                    if (w.wheelType == WheelType.LEG)
+                        stockLegCount++;
+                    else if (w.wheelType == WheelType.MOTORIZED)
+                        hasMotorizedWheel = true;
+                }
+            }
+
+            if (stockLegCount > 0)
+                return stockLegCount;
+
+            if (p.Modules == null)
+                return 0;
+
+            bool hasKspWheelBase = p.Modules.Contains("KSPWheelBase");
+            bool hasModdedLegModule = p.Modules.Contains("ModuleWheelSuspension")
+                || p.Modules.Contains("ModuleWheelDeployment");
+
+            if (!hasKspWheelBase && !hasModdedLegModule)
+                return 0;
+
+            bool isGroundCategory = p.partInfo != null && p.partInfo.category == PartCategories.Ground;
+            bool hasLegOrStrutName = ContainsIgnoreCase(p.partInfo != null ? p.partInfo.name : null, "leg")
+                || ContainsIgnoreCase(p.partInfo != null ? p.partInfo.name : null, "strut")
+                || ContainsIgnoreCase(p.partInfo != null ? p.partInfo.title : null, "leg")
+                || ContainsIgnoreCase(p.partInfo != null ? p.partInfo.title : null, "strut")
+                || ContainsIgnoreCase(p.name, "leg")
+                || ContainsIgnoreCase(p.name, "strut");
+
+            // Avoid counting motorized rover wheels unless explicitly named as a leg or strut.
+            if (hasMotorizedWheel && !hasLegOrStrutName)
+                return 0;
+
+            if (hasKspWheelBase || isGroundCategory || hasLegOrStrutName)
+                return 1;
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Counts stock and modded landing legs on an unloaded/flight ProtoPartSnapshot via its prefab.
+        /// </summary>
+        internal static int CountLandingLegsOnProtoPart(ProtoPartSnapshot pps)
+        {
+            if (pps == null || pps.partInfo == null || pps.partInfo.partPrefab == null)
+                return 0;
+
+            return CountLandingLegsOnPart(pps.partInfo.partPrefab);
+        }
+
+        private static bool ContainsIgnoreCase(string text, string token)
+        {
+            return !string.IsNullOrEmpty(text)
+                && !string.IsNullOrEmpty(token)
+                && text.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool HasAnyParachute(Vessel v)
@@ -1195,15 +1279,29 @@ namespace MissionControllerEC
 
         internal static List<StageRecoveryAssessment> AnalyzeEditorShip(ShipConstruct ship, double fuelReserveFraction, bool orbitalMode = false)
         {
-            List<StageRecoveryAssessment> results = new List<StageRecoveryAssessment>();
             if (ship == null || ship.Parts == null || ship.Parts.Count == 0)
+                return new List<StageRecoveryAssessment>();
+
+            return AnalyzePartTree(ship.Parts[0], fuelReserveFraction, orbitalMode);
+        }
+
+        // Shared part-tree stage partitioning and recovery evaluation used by both the VAB/SPH planner
+        // and pre-flight/launch Vessel evaluation via MC3Api.EvaluateVesselRecovery.
+        internal static List<StageRecoveryAssessment> AnalyzePartTree(
+            Part rootPart,
+            double fuelReserveFraction,
+            bool orbitalMode = false,
+            StageRecoveryProgression prog = null,
+            double poweredReserveFraction = 0.0)
+        {
+            List<StageRecoveryAssessment> results = new List<StageRecoveryAssessment>();
+            if (rootPart == null)
                 return results;
 
-            StageRecoveryProgression prog = GetProgressionStatus();
-            Part root = ship.Parts[0];
+            StageRecoveryProgression effectiveProg = prog ?? GetProgressionStatus();
 
             List<EditorStageSeed> stageSeeds = new List<EditorStageSeed>();
-            CollectStageSeeds(root, stageSeeds);
+            CollectStageSeeds(rootPart, stageSeeds);
 
             stageSeeds.Sort((a, b) => b.DecouplerStage.CompareTo(a.DecouplerStage));
 
@@ -1217,6 +1315,15 @@ namespace MissionControllerEC
                     continue;
 
                 StageSnapshot snap = BuildEditorSnapshot(stageParts, seed.DecouplerStage, fuelReserveFraction, orbitalMode);
+                if (poweredReserveFraction > fuelReserveFraction &&
+                    effectiveProg.PoweredUnlocked &&
+                    snap.HasProbeCore &&
+                    snap.LandingLegCount > 0 &&
+                    snap.ControllableEngineCount > 0)
+                {
+                    snap = BuildEditorSnapshot(stageParts, seed.DecouplerStage, poweredReserveFraction, orbitalMode);
+                }
+
                 if (snap.GrossValue < 250 && snap.ParachuteCount == 0 && snap.ControllableEngineCount == 0)
                     continue;
 
@@ -1242,13 +1349,129 @@ namespace MissionControllerEC
                 }
                 else
                 {
-                    StageRecoveryAssessment assessed = AnalyzeSnapshot(snap, prog, KerbinSurfaceGravity);
+                    StageRecoveryAssessment assessed = AnalyzeSnapshot(snap, effectiveProg, KerbinSurfaceGravity);
                     groupedByKey[signature] = assessed;
                     results.Add(assessed);
                 }
             }
 
             return results;
+        }
+
+        // Computes a read-only pre-flight/in-flight stage-recovery estimate for an arbitrary Vessel
+        // by reusing AnalyzePartTree (for loaded vessels) or BuildFlightSnapshot (for unloaded vessels).
+        internal static MC3VesselRecoveryEstimate EvaluateVesselRecovery(Vessel vessel)
+        {
+            MCE_IntergratedSettings3 settings = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>();
+            bool isEnabled = settings != null && settings.StageRecoveryEnabled;
+
+            MC3VesselRecoveryEstimate estimate = new MC3VesselRecoveryEstimate
+            {
+                IsStageRecoveryEnabled = isEnabled
+            };
+
+            if (vessel == null)
+                return estimate;
+
+            StageRecoveryProgression prog = GetProgressionStatus();
+
+            if (vessel.loaded && vessel.Parts != null && vessel.Parts.Count > 0)
+            {
+                double totalDryCost = 0.0;
+                for (int i = 0; i < vessel.Parts.Count; i++)
+                {
+                    Part p = vessel.Parts[i];
+                    if (p == null || p.partInfo == null || IsLaunchSupportPart(p))
+                        continue;
+
+                    double fullResCost = 0.0;
+                    if (p.Resources != null)
+                    {
+                        foreach (PartResource r in p.Resources)
+                        {
+                            if (r == null || r.info == null)
+                                continue;
+                            fullResCost += r.maxAmount * r.info.unitCost;
+                        }
+                    }
+
+                    double partTotalCost = Math.Max(0f, p.partInfo.cost + p.GetModuleCosts(p.partInfo.cost, ModifierStagingSituation.CURRENT));
+                    totalDryCost += Math.Max(0.0, partTotalCost - fullResCost);
+                }
+
+                estimate.TotalDryHardwareCost = totalDryCost;
+
+                Part root = vessel.rootPart ?? vessel.Parts[0];
+                List<StageRecoveryAssessment> assessments = AnalyzePartTree(root, 0.0, false, prog, 0.15);
+
+                int totalUnits = 0;
+                int recoverableUnits = 0;
+                double recoveredFunds = 0.0;
+
+                for (int i = 0; i < assessments.Count; i++)
+                {
+                    StageRecoveryAssessment eval = assessments[i];
+                    if (eval == null || eval.Snapshot == null)
+                        continue;
+
+                    int units = Math.Max(1, eval.UnitCount);
+                    totalUnits += units;
+
+                    if (isEnabled && eval.SelectedMethod != RecoveryMethod.None)
+                    {
+                        recoverableUnits += units;
+                        recoveredFunds += eval.GroupNetRecovery;
+                    }
+                }
+
+                estimate.TotalStageCount = totalUnits;
+                estimate.RecoverableStageCount = recoverableUnits;
+                estimate.EstimatedRecoveredFunds = recoveredFunds;
+            }
+            else if (vessel.protoVessel != null && vessel.protoVessel.protoPartSnapshots != null)
+            {
+                double totalDryCost = 0.0;
+                foreach (ProtoPartSnapshot pps in vessel.protoVessel.protoPartSnapshots)
+                {
+                    if (pps == null || pps.partInfo == null)
+                        continue;
+
+                    Part prefab = pps.partInfo.partPrefab;
+                    if (prefab != null && prefab.FindModuleImplementing<LaunchClamp>() != null)
+                        continue;
+
+                    float dryCost;
+                    float fuelCost;
+                    ShipConstruction.GetPartCosts(pps, pps.partInfo, out dryCost, out fuelCost);
+                    totalDryCost += Math.Max(0f, dryCost);
+                }
+
+                estimate.TotalDryHardwareCost = totalDryCost;
+
+                StageSnapshot snap = BuildFlightSnapshot(vessel);
+                if (snap != null)
+                {
+                    estimate.TotalStageCount = 1;
+                    if (isEnabled)
+                    {
+                        double gravity = vessel.mainBody != null
+                            ? Math.Max(0.1, vessel.mainBody.GeeASL * KerbinSurfaceGravity)
+                            : KerbinSurfaceGravity;
+                        StageRecoveryAssessment eval = AnalyzeSnapshot(snap, prog, gravity);
+                        if (eval.SelectedMethod != RecoveryMethod.None)
+                        {
+                            estimate.RecoverableStageCount = 1;
+                            estimate.EstimatedRecoveredFunds = eval.GroupNetRecovery;
+                        }
+                    }
+                }
+            }
+
+            estimate.EstimatedRecoveryPercent = estimate.TotalDryHardwareCost > 0.0
+                ? Math.Max(0.0, Math.Min(100.0, (estimate.EstimatedRecoveredFunds / estimate.TotalDryHardwareCost) * 100.0))
+                : 0.0;
+
+            return estimate;
         }
 
         // Excludes launch-pad stability clamps (LaunchClamp) so they don't appear as recoverable stages.
@@ -1379,9 +1602,7 @@ namespace MissionControllerEC
                     }
                 }
 
-                List<ModuleWheelBase> wheels = p.FindModulesImplementing<ModuleWheelBase>();
-                if (wheels != null)
-                    snap.LandingLegCount += wheels.Count(w => w.wheelType == WheelType.LEG);
+                snap.LandingLegCount += CountLandingLegsOnPart(p);
 
                 List<ModuleEngines> engines = p.FindModulesImplementing<ModuleEngines>();
                 if (engines != null)
@@ -1556,7 +1777,10 @@ namespace MissionControllerEC
                 bool isCareer = HighLogic.CurrentGame.Mode == Game.Modes.CAREER && Funding.Instance != null;
                 double netDelta = eval.EstimatedNetRecovery;
                 if (isCareer && netDelta > 0)
+                {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, "CrewedEmergency", netDelta);
+                }
 
                 RecordHistory(eval, vessel.launchTime, true, isCareer ? netDelta : 0.0, false);
                 SendRecoveryMail(eval, true, isCareer ? netDelta : 0.0, false);
@@ -1684,6 +1908,7 @@ namespace MissionControllerEC
                 if (isCareer && netDelta > 0)
                 {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Powered" : "Parachute", netDelta);
                     ScreenMessages.PostScreenMessage(
                         string.Format("Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
                         6f,
@@ -1782,9 +2007,7 @@ namespace MissionControllerEC
                 if (prefab.Modules != null && prefab.Modules.Contains("ModuleAblator"))
                     snap.HasPhysicalHeatShield = true;
 
-                List<ModuleWheelBase> wheels = prefab.FindModulesImplementing<ModuleWheelBase>();
-                if (wheels != null)
-                    snap.LandingLegCount += wheels.Count(w => w.wheelType == WheelType.LEG);
+                snap.LandingLegCount += CountLandingLegsOnProtoPart(pps);
 
                 List<ModuleEngines> engines = prefab.FindModulesImplementing<ModuleEngines>();
                 if (engines != null)
@@ -1901,6 +2124,7 @@ namespace MissionControllerEC
                 if (isCareer && netDelta > 0)
                 {
                     Funding.Instance.AddFunds(netDelta, TransactionReasons.VesselRecovery);
+                    NotifyApiStageRecovered(eval, vessel, eval.SelectedMethod == RecoveryMethod.PoweredLanding ? "Powered" : "Parachute", netDelta);
                     ScreenMessages.PostScreenMessage(
                         string.Format("Orbital Stage Recovered ({0}): +${1:N0}", eval.MethodLabel, netDelta),
                         6f,
@@ -1920,6 +2144,33 @@ namespace MissionControllerEC
             RecordHistory(eval, vessel.launchTime, succeeded, netDelta, false);
             SendRecoveryMail(eval, succeeded, netDelta, false);
             vessel.Die();
+        }
+
+        private static void NotifyApiStageRecovered(StageRecoveryAssessment eval, Vessel vessel, string method, double recoveredFunds)
+        {
+            if (eval == null || eval.Snapshot == null || recoveredFunds <= 0.0)
+                return;
+
+            StageSnapshot snap = eval.Snapshot;
+            string craftName = (FlightGlobals.ActiveVessel != null && !string.IsNullOrEmpty(FlightGlobals.ActiveVessel.vesselName))
+                ? FlightGlobals.ActiveVessel.vesselName
+                : (vessel != null && !string.IsNullOrEmpty(vessel.vesselName) ? vessel.vesselName : snap.StageLabel);
+
+            double gross = snap.GrossValue;
+            double pct = gross > 0.0 ? Math.Max(0.0, Math.Min(100.0, (recoveredFunds / gross) * 100.0)) : 0.0;
+
+            MC3Api.NotifyStageRecovered(new StageRecoveryRefundInfo
+            {
+                VesselName = craftName ?? string.Empty,
+                StageName = snap.StageLabel ?? string.Empty,
+                RecoveredFunds = recoveredFunds,
+                GrossValue = gross,
+                RecoveryPercent = pct,
+                RecoveryMethod = method ?? string.Empty,
+                IsStockRecovery = false,
+                UT = Planetarium.fetch != null ? Planetarium.GetUniversalTime() : 0.0,
+                DistanceKm = snap.DistanceFromKscKm
+            });
         }
 
         private static bool IsVesselArmedForOrbitalRecovery(Vessel vessel)

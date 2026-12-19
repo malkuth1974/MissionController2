@@ -201,6 +201,7 @@ namespace MissionControllerEC.MCEContracts
             }
             float payMult = HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult;
             this.landerscan1 = this.AddParameter(new InOrbitGoal(targetBody), null);
+            landerscan1.DisableOnStateChange = true;
             landerscan1.SetFunds(1200f * payMult, targetBody);
             landerscan1.SetReputation(2, targetBody);
             landerscan1.SetScience(3, targetBody);

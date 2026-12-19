@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Contracts;
 using Contracts.Parameters;
 using FinePrint.Contracts.Parameters;
@@ -55,9 +56,12 @@ namespace MissionControllerEC.MCEContracts
         private bool rushDeadline = false;
         private bool overCapacityBonus = false;
         private bool overCapacityAwarded = false;
+        private bool hasReachedOrbit = false;
         private int awardedExtraSeats = 0;
         private double awardedBonusFunds = 0;
         private float awardedBonusRep = 0f;
+        private readonly List<string> activeExtensionModuleIds = new List<string>();
+        private readonly Dictionary<string, ConfigNode> extensionModuleStates = new Dictionary<string, ConfigNode>(StringComparer.Ordinal);
 
         // Read-only accessors used by MCETargetMarkerRenderer to highlight active docking/EVA targets.
         internal string DockVesselId => dockVesselId;
@@ -192,6 +196,10 @@ namespace MissionControllerEC.MCEContracts
                     double deviationWindow = tightOrbit ? 3.0 : (useSatSpec || usePhase ? 5.0 : 10.0);
                     ContractParameter specOrbit = AddParameter(new FinePrint.Contracts.Parameters.SpecificOrbitParameter(
                         orbitType, inc, ecc, semiMajorAxis, lan, argPe, 0.0, 0.0, targetBody, deviationWindow), null);
+                    // Bug fix — Lesson learned: Never set DisableOnStateChange = true on SpecificOrbitParameter while Incomplete;
+                    // ContractParameter.SetIncomplete() also checks DisableOnStateChange and will permanently disable the parameter
+                    // before it can ever complete. Lock and disable it only after it transitions to Complete.
+                    specOrbit.DisableOnStateChange = false;
                     specOrbit.SetFunds(3500f * payMult, targetBody);
                     specOrbit.SetReputation(2f, targetBody);
                 }
@@ -365,6 +373,48 @@ namespace MissionControllerEC.MCEContracts
             if (repairBonus)
                 Tools.TryAddOptionalRepairPanel(this, targetBody);
 
+            // External Add-On Modular Objectives (registered via MC3Api)
+            activeExtensionModuleIds.Clear();
+            extensionModuleStates.Clear();
+            IReadOnlyList<MC3ModularModule> extModules = MC3Api.GetRegisteredModularModules();
+            for (int i = 0; i < extModules.Count; i++)
+            {
+                MC3ModularModule mod = extModules[i];
+                if (!MC3Api.SafeIsAvailable(mod, targetBody, missionMode) || !MC3Api.SafeIsEnabled(mod))
+                    continue;
+
+                if (mod.CreateParameters != null)
+                {
+                    try
+                    {
+                        IEnumerable<ContractParameter> created = mod.CreateParameters(this, targetBody, payMult);
+                        if (created != null)
+                        {
+                            foreach (ContractParameter cp in created)
+                            {
+                                if (cp != null)
+                                    AddParameter(cp, null);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning("[MCE Modular] Extension CreateParameters error (" + mod.Id + "): " + ex.Message);
+                        continue;
+                    }
+                }
+
+                activeExtensionModuleIds.Add(mod.Id);
+                if (mod.SaveState != null)
+                {
+                    ConfigNode stateNode = new ConfigNode("MC3_EXT_MODULE");
+                    stateNode.AddValue("id", mod.Id);
+                    try { mod.SaveState(stateNode); }
+                    catch (Exception ex) { Debug.LogWarning("[MCE Modular] Extension SaveState error (" + mod.Id + "): " + ex.Message); }
+                    extensionModuleStates[mod.Id] = stateNode;
+                }
+            }
+
             // 3. Base Rewards & Challenge Modifiers
             ComputeBaseEconomy(
                 targetBody, missionMode, useOrbitHold, useSatSpec, scienceType, crewMode, crewCount,
@@ -437,6 +487,14 @@ namespace MissionControllerEC.MCEContracts
             else if (crew == SaveInfo.ModularCrewMode.UncrewedProbe) { baseComp += 3500.0; }
             if (isTourists) { baseComp += 9000.0 * touristCnt; baseRep += 3f * touristCnt; }
 
+            MC3ModularModuleReward extDelta = MC3Api.ComputeModularRewardDelta(body, mode);
+            if (extDelta != null)
+            {
+                baseComp += extDelta.CompletionFundsDelta;
+                baseSci += extDelta.ScienceDelta;
+                baseRep += extDelta.ReputationDelta;
+            }
+
             double modMult = 1.0;
             float repMult = 1.0f;
             if (isTightOrbit) { modMult += 0.25; repMult += 0.25f; }
@@ -450,17 +508,100 @@ namespace MissionControllerEC.MCEContracts
             maxRep = (float)Math.Round(baseRep * 1.5f * repMult, 1);
         }
 
+        private static readonly MethodInfo ContractParamSetCompleteMethod =
+            typeof(ContractParameter).GetMethod("SetComplete", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        private static void ForceRestoreOrbitComplete(ContractParameter cp)
+        {
+            if (cp == null)
+                return;
+
+            cp.DisableOnStateChange = true;
+            if (cp.State != ParameterState.Complete && ContractParamSetCompleteMethod != null)
+                ContractParamSetCompleteMethod.Invoke(cp, null);
+            if (cp.Enabled)
+                cp.Disable();
+        }
+
+        protected override void OnRegister()
+        {
+            base.OnRegister();
+            LockReachedOrbitParameters();
+        }
+
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            if (ContractState != State.Active)
+                return;
+
+            LockReachedOrbitParameters();
+            if (!hasReachedOrbit)
+                return;
+
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                ContractParameter cp = GetParameter(i);
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete && !(cp is SpecificOrbitParameter))
+                    return;
+            }
+            Complete();
+        }
+
+        private void LockReachedOrbitParameters()
+        {
+            for (int i = 0; i < ParameterCount; i++)
+            {
+                ContractParameter cp = GetParameter(i);
+                if (!(cp is SpecificOrbitParameter))
+                    continue;
+
+                if (cp.State == ParameterState.Complete)
+                {
+                    hasReachedOrbit = true;
+                    ForceRestoreOrbitComplete(cp);
+                }
+                else if (hasReachedOrbit)
+                {
+                    // Bug fix — Lesson learned: If docking, vessel switching, or an earlier build reset SpecificOrbitParameter
+                    // after orbit was already reached, restore its Complete state and disable it so the checkmark stays green.
+                    ForceRestoreOrbitComplete(cp);
+                }
+                else
+                {
+                    // Bug fix — Lesson learned: If a prior build set DisableOnStateChange = true while Incomplete,
+                    // SetIncomplete() disabled the parameter permanently. Keep it enabled and unlocked until it completes.
+                    cp.DisableOnStateChange = false;
+                    if (!cp.Enabled)
+                        cp.Enable();
+                }
+            }
+        }
+
         // MC3-REVIEW: Complete as soon as all mandatory parameters are Complete (handles Kerbin recovery when optional bonuses are skipped).
         protected override void OnParameterStateChange(ContractParameter p)
         {
             base.OnParameterStateChange(p);
+            if (p is SpecificOrbitParameter)
+            {
+                if (p.State == ParameterState.Complete)
+                {
+                    hasReachedOrbit = true;
+                    ForceRestoreOrbitComplete(p);
+                }
+                else if (hasReachedOrbit)
+                {
+                    ForceRestoreOrbitComplete(p);
+                }
+            }
+
             if (ContractState != State.Active)
                 return;
 
             for (int i = 0; i < ParameterCount; i++)
             {
                 ContractParameter cp = GetParameter(i);
-                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete)
+                if (cp != null && !cp.Optional && cp.State != ParameterState.Complete && !(cp is SpecificOrbitParameter && hasReachedOrbit))
                     return;
             }
             Debug.Log("[MCE Modular] All mandatory parameters Complete for '" + contractTitle + "' -> completing contract.");
@@ -633,6 +774,39 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref rushDeadline, false, rushDeadline, "rushDeadline");
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
             Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
+            Tools.ContractLoadCheck(node, ref hasReachedOrbit, false, hasReachedOrbit, "hasReachedOrbit");
+            // Bug fix — Lesson learned: Contract.OnLoad runs for Finished/Cancelled/Offered contracts as well;
+            // only lock or re-enable SpecificOrbitParameter on Active contracts to prevent double-register or mid-load completion.
+            if (ContractState == State.Active)
+                LockReachedOrbitParameters();
+
+            activeExtensionModuleIds.Clear();
+            extensionModuleStates.Clear();
+            ConfigNode[] extNodes = node.GetNodes("MC3_EXT_MODULE");
+            if (extNodes != null && extNodes.Length > 0)
+            {
+                IReadOnlyList<MC3ModularModule> registered = MC3Api.GetRegisteredModularModules();
+                for (int i = 0; i < extNodes.Length; i++)
+                {
+                    ConfigNode extNode = extNodes[i];
+                    string extId = extNode.GetValue("id");
+                    if (string.IsNullOrEmpty(extId))
+                        continue;
+
+                    activeExtensionModuleIds.Add(extId);
+                    extensionModuleStates[extId] = extNode;
+
+                    for (int m = 0; m < registered.Count; m++)
+                    {
+                        MC3ModularModule mod = registered[m];
+                        if (mod != null && string.Equals(mod.Id, extId, StringComparison.OrdinalIgnoreCase) && mod.LoadState != null)
+                        {
+                            try { mod.LoadState(extNode); }
+                            catch (Exception ex) { Debug.LogWarning("[MCE Modular] Extension LoadState error (" + extId + "): " + ex.Message); }
+                        }
+                    }
+                }
+            }
 
             Debug.Log(string.Format(
                 "[MCE Modular] OnLoad '{0}' | body={1} mode={2} hold={3} sat={4} sci={5} crew={6}({7})",
@@ -679,6 +853,19 @@ namespace MissionControllerEC.MCEContracts
             node.AddValue("rushDeadline", rushDeadline);
             node.AddValue("overCapacityBonus", overCapacityBonus);
             node.AddValue("overCapacityAwarded", overCapacityAwarded);
+            node.AddValue("hasReachedOrbit", hasReachedOrbit);
+
+            for (int i = 0; i < activeExtensionModuleIds.Count; i++)
+            {
+                string extId = activeExtensionModuleIds[i];
+                ConfigNode extNode;
+                if (!extensionModuleStates.TryGetValue(extId, out extNode) || extNode == null)
+                {
+                    extNode = new ConfigNode("MC3_EXT_MODULE");
+                    extNode.AddValue("id", extId);
+                }
+                node.AddNode(extNode);
+            }
         }
     }
 
