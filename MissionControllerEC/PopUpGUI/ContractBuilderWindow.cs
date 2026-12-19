@@ -51,6 +51,9 @@ namespace MissionControllerEC
         private const float WindowWidth = 940f;
         private const float WindowHeight = 800f;
         private const int WindowId = 48291736;
+        // Bug fix — Lesson learned: WindowId + 1 (48291737) collided with SatelliteCoreWindow in Flight;
+        // assign a dedicated ID for the standalone Career Finance Ledger window.
+        private const int LedgerWindowId = 48291799;
         private const int MaxTourists = 6;
         private const double SecondsPerKerbinDay = 21600.0;
         private const double SecondsPerKerbinMonth = 648000.0;
@@ -243,6 +246,15 @@ namespace MissionControllerEC
             if (settings.FileExists)
                 settings.Load();
 
+            // Bug fix — Lesson learned: Opening the read-only Flight Command window must not mutate
+            // Space Center builder defaults, target vessel selections, or resource selections in SaveInfo.
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                RefreshVessels();
+                SyncNumericTextFields();
+                return;
+            }
+
             CustomContractRegistry.EnsureAllDefaults(GetDefaultResourceName());
 
             RefreshVessels();
@@ -253,7 +265,8 @@ namespace MissionControllerEC
         private void RefreshState()
         {
             RefreshVessels();
-            SyncResourceIndex();
+            if (!HighLogic.LoadedSceneIsFlight)
+                SyncResourceIndex();
             SyncNumericTextFields();
         }
 
@@ -331,7 +344,8 @@ namespace MissionControllerEC
                     : SaveInfo.crewVesid);
             int foundIdx = vessels.FindIndex(v => v.vesselId == matchId);
             selectedVesselIndex = foundIdx >= 0 ? foundIdx : Math.Min(selectedVesselIndex, vessels.Count - 1);
-            ApplySelectedVesselToSaveInfo();
+            if (!HighLogic.LoadedSceneIsFlight)
+                ApplySelectedVesselToSaveInfo();
         }
 
         private static VesselTelemetry CaptureVesselTelemetry(Vessel v)
@@ -415,6 +429,9 @@ namespace MissionControllerEC
 
         private void ApplySelectedVesselToSaveInfo()
         {
+            if (HighLogic.LoadedSceneIsFlight)
+                return;
+
             if (vessels.Count == 0 || selectedVesselIndex < 0 || selectedVesselIndex >= vessels.Count)
                 return;
 
@@ -886,14 +903,14 @@ namespace MissionControllerEC
                 ledgerRect.x = Mathf.Clamp(ledgerRect.x, 10f, Math.Max(10f, Screen.width - lw - 10f));
                 ledgerRect.y = Mathf.Clamp(ledgerRect.y, 10f, Math.Max(10f, Screen.height - lh - 10f));
                 ledgerRect = ClickThruBlocker.GUILayoutWindow(
-                    WindowId + 1,
+                    LedgerWindowId,
                     ledgerRect,
                     DrawLedgerWindow,
                     isAi ? string.Empty : "Mission Controller \u2014 Career Finance Ledger",
                     windowStyle,
                     GUILayout.Width(lw),
                     GUILayout.Height(lh));
-                MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, WindowId);
+                MceUiThemeKit.DrawFloatingTooltip(pendingTooltip, LedgerWindowId);
                 return;
             }
 

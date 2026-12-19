@@ -46,6 +46,7 @@ namespace MissionControllerEC
         internal static bool FinishedContractsImported { get; set; }
         internal static int FinishedContractsImportVersion { get; set; }
         internal static bool IsLoaded { get; private set; }
+        internal static string LoadedSaveFolder { get; private set; } = string.Empty;
 
         internal static bool HasExternalLedgerContent =>
             ExternalEntries.Count > 0 || RegisteredTabs.Count > 0;
@@ -56,6 +57,14 @@ namespace MissionControllerEC
         }
 
         internal static bool HasMissionPayoutEntries()
+        {
+            if (HighLogic.CurrentGame != null)
+                EnsureLoadedForCurrentSave();
+
+            return HasMissionPayoutEntriesRaw();
+        }
+
+        private static bool HasMissionPayoutEntriesRaw()
         {
             for (int i = 0; i < ExternalEntries.Count; i++)
             {
@@ -83,8 +92,45 @@ namespace MissionControllerEC
             FinishedContractsImported = false;
             FinishedContractsImportVersion = 0;
             IsLoaded = false;
+            LoadedSaveFolder = string.Empty;
             lastStockRecoveryKey = string.Empty;
             lastStockRecoveryUt = -1.0;
+        }
+
+        // Bug fix — Lesson learned: Reset IsLoaded on ScenarioModule teardown (and wipe in-memory state
+        // when returning to Main Menu) so Save A's ledger can never bleed into or overwrite Save B.
+        internal static void OnScenarioDestroyed()
+        {
+            IsLoaded = false;
+            if (HighLogic.CurrentGame == null || HighLogic.LoadedScene == GameScenes.MAINMENU)
+            {
+                ClearAllForTestsOrReset();
+                MC3ContractPayoutTracker.ResetSessionState();
+            }
+        }
+
+        // Bug fix — Lesson learned: Automatically reload MC3_FinanceLedger.cfg whenever HighLogic.SaveFolder
+        // differs from LoadedSaveFolder so cross-save switches never read or overwrite another save's ledger.
+        internal static bool EnsureLoadedForCurrentSave()
+        {
+            if (HighLogic.CurrentGame == null || HighLogic.LoadedScene == GameScenes.MAINMENU)
+            {
+                if (IsLoaded || ExternalEntries.Count > 0 || !string.IsNullOrEmpty(LoadedSaveFolder))
+                {
+                    ClearAllForTestsOrReset();
+                    MC3ContractPayoutTracker.ResetSessionState();
+                }
+                return false;
+            }
+
+            string currentFolder = HighLogic.SaveFolder ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(currentFolder))
+                return false;
+
+            if (!IsLoaded || !string.Equals(LoadedSaveFolder, currentFolder, StringComparison.OrdinalIgnoreCase))
+                Load(null);
+
+            return IsLoaded && string.Equals(LoadedSaveFolder, currentFolder, StringComparison.OrdinalIgnoreCase);
         }
 
         // =====================================================================
@@ -142,6 +188,9 @@ namespace MissionControllerEC
         {
             if (double.IsNaN(deltaFunds) || double.IsInfinity(deltaFunds))
                 return false;
+
+            if (HighLogic.CurrentGame != null)
+                EnsureLoadedForCurrentSave();
 
             string cleanId = string.IsNullOrWhiteSpace(entryId) ? Guid.NewGuid().ToString("N") : entryId.Trim();
             if (deduplicateById && HasEntryById(cleanId))
@@ -224,6 +273,9 @@ namespace MissionControllerEC
 
         internal static IReadOnlyList<MC3LedgerEntry> GetEntriesSnapshot(string modIdOrCategory)
         {
+            if (HighLogic.CurrentGame != null)
+                EnsureLoadedForCurrentSave();
+
             string filter = string.IsNullOrWhiteSpace(modIdOrCategory) ? null : modIdOrCategory.Trim();
             List<MC3LedgerEntry> results = new List<MC3LedgerEntry>();
 
@@ -345,20 +397,60 @@ namespace MissionControllerEC
         // =====================================================================
         internal static string GetExternalLedgerPath()
         {
-            if (string.IsNullOrWhiteSpace(KSPUtil.ApplicationRootPath) || string.IsNullOrWhiteSpace(HighLogic.SaveFolder))
+            return BuildExternalLedgerPath(KSPUtil.ApplicationRootPath, HighLogic.SaveFolder);
+        }
+
+        internal static string BuildExternalLedgerPath(string appRootPath, string saveFolder)
+        {
+            if (string.IsNullOrWhiteSpace(appRootPath) || string.IsNullOrWhiteSpace(saveFolder))
                 return null;
 
-            return Path.Combine(KSPUtil.ApplicationRootPath, "saves", HighLogic.SaveFolder, ExternalFileName);
+            // Bug fix — Lesson learned: Guard Path.Combine in try/catch so invalid characters in
+            // SaveFolder cannot throw an unhandled ArgumentException out of ScenarioModule.OnLoad/OnSave.
+            try
+            {
+                return Path.Combine(appRootPath, "saves", saveFolder, ExternalFileName);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MC3Ledger] Invalid external finance ledger path: " + ex.Message);
+                return null;
+            }
+        }
+
+        internal static double ResolvePruningUt(double planetariumUt, double currentGameUt)
+        {
+            if (!double.IsNaN(planetariumUt) && !double.IsInfinity(planetariumUt) && planetariumUt > 0.0)
+                return planetariumUt;
+
+            if (!double.IsNaN(currentGameUt) && !double.IsInfinity(currentGameUt) && currentGameUt > 0.0)
+                return currentGameUt;
+
+            return 0.0;
         }
 
         internal static void SaveExternalFile(string overridePath = null)
         {
             // Bug fix — Lesson learned: ScenarioModule.OnSave can fire during transitional states or
-            // before OnLoad completes; never overwrite MC3_FinanceLedger.cfg unless loaded in an active game.
+            // before OnLoad completes; never overwrite MC3_FinanceLedger.cfg unless loaded for the active save.
             if (string.IsNullOrEmpty(overridePath))
             {
-                if (!IsLoaded || HighLogic.CurrentGame == null || HighLogic.LoadedScene == GameScenes.MAINMENU)
+                if (HighLogic.CurrentGame == null || HighLogic.LoadedScene == GameScenes.MAINMENU)
+                {
+                    IsLoaded = false;
                     return;
+                }
+
+                string currentFolder = HighLogic.SaveFolder ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(currentFolder))
+                    return;
+
+                if (!IsLoaded || !string.Equals(LoadedSaveFolder, currentFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Reload the active save's ledger instead of overwriting it with stale data from another save.
+                    Load(null);
+                    return;
+                }
             }
 
             string path = string.IsNullOrEmpty(overridePath) ? GetExternalLedgerPath() : overridePath;
@@ -475,6 +567,7 @@ namespace MissionControllerEC
             FinishedContractsImported = false;
             FinishedContractsImportVersion = 0;
             IsLoaded = false;
+            LoadedSaveFolder = string.Empty;
             lastStockRecoveryKey = string.Empty;
             lastStockRecoveryUt = -1.0;
 
@@ -513,29 +606,27 @@ namespace MissionControllerEC
 
             // 3. Prune future-timeline entries on F9 Quickload / flight revert.
             // Bug fix — Lesson learned: Planetarium.GetUniversalTime() can be 0.0 during early OnLoad
-            // before the scene clock syncs; pruning against UT <= 0 wipes all historical entries while
-            // leaving FinishedContractsImportVersion set. Skip pruning when currentUt <= 0, and reset
-            // the import version if pruning removed any entries so remaining contracts can re-backfill.
+            // before the scene clock syncs; fall back to HighLogic.CurrentGame.UniversalTime before
+            // skipping pruning, and reset the import version if pruning removed all mission payouts.
             bool prunedAny = false;
-            if (Planetarium.fetch != null)
+            double planetariumUt = Planetarium.fetch != null ? Planetarium.GetUniversalTime() : 0.0;
+            double gameUt = HighLogic.CurrentGame != null ? HighLogic.CurrentGame.UniversalTime : 0.0;
+            double currentUt = ResolvePruningUt(planetariumUt, gameUt);
+            if (currentUt > 0.0)
             {
-                double currentUt = Planetarium.GetUniversalTime();
-                if (!double.IsNaN(currentUt) && !double.IsInfinity(currentUt) && currentUt > 0.0)
+                double maxValidUt = currentUt + QuickloadPruneToleranceSeconds;
+                for (int i = ExternalEntries.Count - 1; i >= 0; i--)
                 {
-                    double maxValidUt = currentUt + QuickloadPruneToleranceSeconds;
-                    for (int i = ExternalEntries.Count - 1; i >= 0; i--)
+                    MC3LedgerEntry e = ExternalEntries[i];
+                    if (e == null || e.UT > maxValidUt)
                     {
-                        MC3LedgerEntry e = ExternalEntries[i];
-                        if (e == null || e.UT > maxValidUt)
-                        {
-                            ExternalEntries.RemoveAt(i);
-                            prunedAny = true;
-                        }
+                        ExternalEntries.RemoveAt(i);
+                        prunedAny = true;
                     }
                 }
             }
 
-            if (prunedAny && !HasMissionPayoutEntries())
+            if (prunedAny && !HasMissionPayoutEntriesRaw())
             {
                 FinishedContractsImported = false;
                 FinishedContractsImportVersion = 0;
@@ -545,8 +636,9 @@ namespace MissionControllerEC
             if (ExternalEntries.Count > MaxExternalLedgerEntries)
                 ExternalEntries.RemoveRange(MaxExternalLedgerEntries, ExternalEntries.Count - MaxExternalLedgerEntries);
 
-            // Bug fix — Lesson learned: Mark the external ledger loaded before returning (even if rootNode
-            // is null) so deferred contract backfill knows whether save-file state has been read.
+            // Bug fix — Lesson learned: Mark the external ledger loaded alongside LoadedSaveFolder before
+            // returning (even if rootNode is null) so cross-save switches and deferred backfill stay isolated.
+            LoadedSaveFolder = HighLogic.SaveFolder ?? string.Empty;
             IsLoaded = true;
 
             if (rootNode == null)

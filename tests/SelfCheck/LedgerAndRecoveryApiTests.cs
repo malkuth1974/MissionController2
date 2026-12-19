@@ -329,6 +329,67 @@ namespace MC3.SelfCheck
                     entries.Add(new MockLedgerEntry { EntryId = "mp_comp_1", ModId = "MC3", Category = "mission_payouts", Description = "Contract Completion — Orbit Kerbin", DeltaFunds = 25000.0, UT = 500.0 });
                 Program.AssertTrue(entries.Count == 1, "ResetSessionState on Load() re-enables auto-backfill for next save");
             });
+
+            run("LedgerApi: Cross-save LoadedSaveFolder isolation, UT fallback, and invalid path guard", () =>
+            {
+                string loadedSaveFolder = "SaveA";
+                bool isLoaded = true;
+                var saveFiles = new Dictionary<string, List<MockLedgerEntry>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["SaveA"] = new List<MockLedgerEntry>
+                    {
+                        new MockLedgerEntry { EntryId = "a1", ModId = "MC3", Category = "mission_payouts", Description = "Save A Contract", DeltaFunds = 10000.0, UT = 200.0 }
+                    },
+                    ["SaveB"] = new List<MockLedgerEntry>
+                    {
+                        new MockLedgerEntry { EntryId = "b1", ModId = "MC3", Category = "mission_payouts", Description = "Save B Contract", DeltaFunds = 42000.0, UT = 300.0 }
+                    }
+                };
+                var activeEntries = new List<MockLedgerEntry>(saveFiles["SaveA"]);
+
+                void ReloadSave(string folder)
+                {
+                    activeEntries.Clear();
+                    if (saveFiles.TryGetValue(folder, out var diskEntries))
+                        activeEntries.AddRange(diskEntries);
+                    loadedSaveFolder = folder;
+                    isLoaded = true;
+                }
+
+                void SaveExternal(string currentFolder)
+                {
+                    if (!isLoaded || !string.Equals(loadedSaveFolder, currentFolder, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ReloadSave(currentFolder);
+                        return;
+                    }
+                    saveFiles[currentFolder] = new List<MockLedgerEntry>(activeEntries);
+                }
+
+                // 1. Switch from SaveA to SaveB without calling Load() first; early SaveExternal must NOT overwrite SaveB.
+                SaveExternal("SaveB");
+                Program.AssertTrue(saveFiles["SaveB"].Count == 1 && saveFiles["SaveB"][0].EntryId == "b1",
+                    "Cross-save SaveExternal must reload SaveB instead of overwriting it with SaveA entries");
+                Program.AssertTrue(activeEntries.Count == 1 && activeEntries[0].EntryId == "b1" && loadedSaveFolder == "SaveB",
+                    "Cross-save guard updates activeEntries and LoadedSaveFolder to SaveB");
+
+                // 2. Quickload UT pruning fallback: Planetarium UT == 0.0 falls back to CurrentGame.UniversalTime.
+                double planetariumUt = 0.0;
+                double gameUt = 250.0;
+                double effectiveUt = planetariumUt > 0.0 ? planetariumUt : (gameUt > 0.0 ? gameUt : 0.0);
+                Program.AssertNear(effectiveUt, 250.0, 0.01, "UT fallback uses CurrentGame.UniversalTime when Planetarium UT <= 0");
+                activeEntries.RemoveAll(e => e.UT > effectiveUt + 1.0);
+                Program.AssertTrue(activeEntries.Count == 0, "Entry at UT=300 is pruned when CurrentGame.UniversalTime is 250");
+
+                // 3. Invalid path characters in SaveFolder return null safely instead of throwing.
+                string SafeBuildPath(string root, string folder)
+                {
+                    try { return System.IO.Path.Combine(root, "saves", folder, "MC3_FinanceLedger.cfg"); }
+                    catch (ArgumentException) { return null; }
+                }
+                string badPath = SafeBuildPath("C:\\KSP", "Bad\0Save");
+                Program.AssertTrue(badPath == null, "Invalid path characters in SaveFolder return null cleanly");
+            });
         }
     }
 }

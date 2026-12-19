@@ -100,35 +100,54 @@ namespace MissionControllerEC
             GUILayout.Space(4f);
 
             bodyScrollPos = GUILayout.BeginScrollView(bodyScrollPos, GUILayout.ExpandHeight(true));
+            // Bug fix — Lesson learned: Always pair BeginScrollView with EndScrollView in try/finally and
+            // isolate each contract card so a throwing modded Contract/Parameter never breaks the Flight window.
+            try
+            {
+                if (ContractSystem.Instance == null)
+                {
+                    using (new GUILayout.VerticalScope(boxStyle))
+                    {
+                        // Bug fix — Lesson learned: Stock ContractSystem only runs in Career mode (not Science mode).
+                        GUILayout.Label("Contracts are only available in Career mode.", warningStyle);
+                    }
+                }
+                else if (visible.Count == 0)
+                {
+                    using (new GUILayout.VerticalScope(boxStyle))
+                    {
+                        string emptyMsg = flightReaderMc3Only && allActive.Count > 0
+                            ? "No active Mission Controller contracts right now. Switch to 'All Active' to view stock or other mod contracts."
+                            : "No active contracts are currently in progress. Visit Mission Control at Space Center to accept new contracts.";
+                        GUILayout.Label(emptyMsg, mutedLabelStyle);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < visible.Count; i++)
+                    {
+                        try
+                        {
+                            DrawActiveContractCard(visible[i]);
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.LogWarning("[MCE FlightReader] Failed to render active contract card: " + ex.Message);
+                            using (new GUILayout.VerticalScope(boxStyle))
+                            {
+                                GUILayout.Label("One active contract could not be displayed right now.", warningStyle);
+                            }
+                        }
 
-            if (ContractSystem.Instance == null)
-            {
-                using (new GUILayout.VerticalScope(boxStyle))
-                {
-                    GUILayout.Label("Contracts are only available in Career or Science modes.", warningStyle);
+                        if (i < visible.Count - 1)
+                            GUILayout.Space(5f);
+                    }
                 }
             }
-            else if (visible.Count == 0)
+            finally
             {
-                using (new GUILayout.VerticalScope(boxStyle))
-                {
-                    string emptyMsg = flightReaderMc3Only && allActive.Count > 0
-                        ? "No active Mission Controller contracts right now. Switch to 'All Active' to view stock or other mod contracts."
-                        : "No active contracts are currently in progress. Visit Mission Control at Space Center to accept new contracts.";
-                    GUILayout.Label(emptyMsg, mutedLabelStyle);
-                }
+                GUILayout.EndScrollView();
             }
-            else
-            {
-                for (int i = 0; i < visible.Count; i++)
-                {
-                    DrawActiveContractCard(visible[i]);
-                    if (i < visible.Count - 1)
-                        GUILayout.Space(5f);
-                }
-            }
-
-            GUILayout.EndScrollView();
         }
 
         private void DrawActiveContractCard(Contract c)
@@ -276,7 +295,8 @@ namespace MissionControllerEC
 
         private void DrawContractParameterNode(ContractParameter p, int depth)
         {
-            if (p == null)
+            // Bug fix — Lesson learned: Cap recursion depth so cyclic or deeply nested modded parameter trees cannot overflow.
+            if (p == null || depth > 8)
                 return;
 
             string title = (p.Title ?? string.Empty).Trim();
@@ -324,10 +344,12 @@ namespace MissionControllerEC
 
         private void DrawReadOnlyRewardsLine(Contract c)
         {
-            double compFunds = c.FundsCompletion;
-            double failFunds = c.FundsFailure;
-            float compSci = c.ScienceCompletion;
-            float compRep = c.ReputationCompletion;
+            // Bug fix — Lesson learned: Skip NaN/Infinity contract and parameter rewards so a single
+            // malformed modded parameter cannot poison the summed payout display.
+            double compFunds = IsFinitePositive(c.FundsCompletion) ? c.FundsCompletion : 0.0;
+            double failFunds = IsFinitePositive(c.FundsFailure) ? c.FundsFailure : 0.0;
+            float compSci = IsFinitePositive(c.ScienceCompletion) ? c.ScienceCompletion : 0f;
+            float compRep = IsFinitePositive(c.ReputationCompletion) ? c.ReputationCompletion : 0f;
 
             if (c.AllParameters != null)
             {
@@ -335,9 +357,12 @@ namespace MissionControllerEC
                 {
                     if (p == null)
                         continue;
-                    compFunds += p.FundsCompletion;
-                    compSci += p.ScienceCompletion;
-                    compRep += p.ReputationCompletion;
+                    if (IsFinitePositive(p.FundsCompletion))
+                        compFunds += p.FundsCompletion;
+                    if (IsFinitePositive(p.ScienceCompletion))
+                        compSci += p.ScienceCompletion;
+                    if (IsFinitePositive(p.ReputationCompletion))
+                        compRep += p.ReputationCompletion;
                 }
             }
 
@@ -367,6 +392,16 @@ namespace MissionControllerEC
             return ns.StartsWith("MissionControllerEC", StringComparison.Ordinal);
         }
 
+        private static bool IsFinitePositive(double value)
+        {
+            return !double.IsNaN(value) && !double.IsInfinity(value) && value > 0.0;
+        }
+
+        private static bool IsFinitePositive(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f;
+        }
+
         private static void CountObjectiveProgress(Contract c, out int doneCount, out int totalCount)
         {
             doneCount = 0;
@@ -375,12 +410,13 @@ namespace MissionControllerEC
                 return;
 
             for (int i = 0; i < c.ParameterCount; i++)
-                AccumulateObjectiveCounts(c.GetParameter(i), ref doneCount, ref totalCount);
+                AccumulateObjectiveCounts(c.GetParameter(i), ref doneCount, ref totalCount, 0);
         }
 
-        private static void AccumulateObjectiveCounts(ContractParameter p, ref int doneCount, ref int totalCount)
+        private static void AccumulateObjectiveCounts(ContractParameter p, ref int doneCount, ref int totalCount, int depth)
         {
-            if (p == null)
+            // Bug fix — Lesson learned: Cap recursion depth to match DrawContractParameterNode and guard cyclic trees.
+            if (p == null || depth > 8)
                 return;
 
             if (!string.IsNullOrEmpty(p.Title))
@@ -391,15 +427,20 @@ namespace MissionControllerEC
             }
 
             for (int i = 0; i < p.ParameterCount; i++)
-                AccumulateObjectiveCounts(p.GetParameter(i), ref doneCount, ref totalCount);
+                AccumulateObjectiveCounts(p.GetParameter(i), ref doneCount, ref totalCount, depth + 1);
         }
 
         private static string FormatRemainingDeadline(Contract c)
         {
-            if (c == null || c.DateDeadline <= 0.0)
+            if (c == null || double.IsNaN(c.DateDeadline) || double.IsInfinity(c.DateDeadline) || c.DateDeadline <= 0.0)
                 return "No Deadline";
 
             double remaining = c.DateDeadline - Planetarium.GetUniversalTime();
+            // Bug fix — Lesson learned: Modded contracts using huge sentinel DateDeadline values
+            // (or NaN/Infinity) cause KSPUtil.PrintTimeCompact to throw OverflowException or print NaN/+Inf.
+            if (double.IsNaN(remaining) || double.IsInfinity(remaining) || remaining > 3.1536e12)
+                return "No Deadline";
+
             if (remaining <= 0.0)
                 return "Deadline Expired";
 

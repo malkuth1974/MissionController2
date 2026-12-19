@@ -46,6 +46,19 @@ namespace MissionControllerEC.MCEParameters
             this.targetDockingName = targetName;
         }
 
+        // Bug fix — Lesson learned: Keep TargetDockingGoal synced with StationExpansionParameter's
+        // Part.flightID station resolution so visiting ships or docking root shifts cannot soft-lock docking.
+        internal void UpdateTargetVessel(string targetID, string targetName)
+        {
+            if (this.State == ParameterState.Complete)
+                return;
+
+            if (!string.IsNullOrEmpty(targetID))
+                this.targetDockingID = targetID;
+            if (!string.IsNullOrEmpty(targetName))
+                this.targetDockingName = targetName;
+        }
+
         protected override string GetHashString()
         {
             return Localizer.Format("#autoLOC_MissionController2_1000204") + " " + targetDockingName + this.Root.MissionSeed.ToString();		// #autoLOC_MissionController2_1000204 = Dock with Vessel:\n 

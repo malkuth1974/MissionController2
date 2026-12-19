@@ -14,6 +14,7 @@ namespace MC3.SelfCheck
             run("StationExpansion: Net-delta & multi-launch assembly", TestMultiLaunchNetDelta);
             run("StationExpansion: Dynamic payout & multi-category scaling", TestDynamicPayout);
             run("StationExpansion: Converter ElectricCharge power classification", TestConverterPowerClassification);
+            run("StationExpansion: ISRU vs FuelCell & Cupola vs Probe classification", TestSpecialtyClassification);
         }
 
         private static void TestMultiLaunchNetDelta()
@@ -122,6 +123,49 @@ namespace MC3.SelfCheck
             Program.AssertTrue(
                 StationExpansionMath.ConverterOutputsElectricCharge(new[] { "electriccharge", "Water" }),
                 "Case-insensitive ElectricCharge output should count as power generator");
+        }
+
+        private static void TestSpecialtyClassification()
+        {
+            // ISRU specialty (type 2): exclude EC-only converters and FuelCell / FuelCellArray parts.
+            Program.AssertTrue(
+                !StationExpansionMath.ConverterOutputsNonElectricResource(new[] { "ElectricCharge" }),
+                "ElectricCharge-only converter must not qualify as ISRU");
+            Program.AssertTrue(
+                !StationExpansionMath.ConverterOutputsNonElectricResource(null),
+                "Null output list must not qualify as ISRU");
+            Program.AssertTrue(
+                StationExpansionMath.ConverterOutputsNonElectricResource(new[] { "LiquidFuel", "Oxidizer" }),
+                "Ore->LF+Ox converter should qualify as ISRU");
+            Program.AssertTrue(
+                StationExpansionMath.ConverterOutputsNonElectricResource(new[] { "ElectricCharge", "MonoPropellant" }),
+                "Converter outputting non-EC propellant should qualify as ISRU");
+            Program.AssertTrue(
+                StationExpansionMath.IsFuelCellPartName("FuelCell") && StationExpansionMath.IsFuelCellPartName("FuelCellArray"),
+                "Stock FuelCell and FuelCellArray part names must be excluded from ISRU");
+            Program.AssertTrue(
+                !StationExpansionMath.IsFuelCellPartName("ISRU") && !StationExpansionMath.IsFuelCellPartName("MiniISRU"),
+                "Stock ISRU parts must not be flagged as Fuel Cells");
+
+            // Cupola / Observation specialty (type 3): match cupolas & crewed observation modules, reject probe cores.
+            Program.AssertTrue(
+                StationExpansionMath.IsCupolaOrObservationPart("cupola", "PPD-12 Cupola Module", 1),
+                "Stock PPD-12 Cupola Module must match Cupola/Observation");
+            Program.AssertTrue(
+                StationExpansionMath.IsCupolaOrObservationPart("sspx-observation-25-1", "PXL-9 Observation Bay", 2),
+                "Crewed modded observation bay must match Cupola/Observation");
+            Program.AssertTrue(
+                !StationExpansionMath.IsCupolaOrObservationPart("probeCoreOcto2_v2", "Probodobodyne OKTO2", 0),
+                "Unmanned probe core must not match Cupola/Observation");
+            Program.AssertTrue(
+                !StationExpansionMath.IsCupolaOrObservationPart("probeStackLarge", "RC-L01 Remote Guidance Unit", 0),
+                "Unmanned guidance unit must not match Cupola/Observation");
+            Program.AssertTrue(
+                !StationExpansionMath.IsCupolaOrObservationPart("OrbitalScanner", "M700 Survey Scanner", 0),
+                "Unmanned orbital scanner must not match Cupola/Observation");
+            Program.AssertTrue(
+                !StationExpansionMath.IsCupolaOrObservationPart("unmannedObservatoryProbe", "Deep Space Observatory Telescope", 0),
+                "Unmanned observation probe (crewCapacity=0) must not match Cupola/Observation");
         }
     }
 }

@@ -61,6 +61,9 @@ namespace MissionControllerEC.MCEParameters
             CaptureBaselineFromVessel(targetStation);
         }
 
+        internal string TargetStationId => targetStationId;
+        internal string TargetStationName => targetStationName;
+
         /// <summary>
         /// Refreshes the baseline snapshot when the contract is accepted so any modules docked
         /// while the offer sat in Mission Control are not counted as expansion progress.
@@ -74,7 +77,10 @@ namespace MissionControllerEC.MCEParameters
             Vessel station = CrewTransferVesselHelper.FindStationVessel(
                 stationAnchorFlightId, stationRootFlightId, targetStationId, targetStationName);
             if (station != null)
+            {
                 CaptureBaselineFromVessel(station);
+                SyncSiblingDockingGoals(station);
+            }
         }
 
         private void CaptureBaselineFromVessel(Vessel station)
@@ -115,7 +121,9 @@ namespace MissionControllerEC.MCEParameters
         {
             // Bug fix — Lesson learned: preserve KSP's parameter lock across save/load cycles once completed.
             this.disableOnStateChange = (this.State == ParameterState.Complete);
-            if (!eventsRegistered && Root != null && Root.ContractState == Contract.State.Active)
+            // Bug fix — Lesson learned: KSP invokes OnRegister() during Contract.Accept() before setting
+            // Root.ContractState = Active; subscribe unconditionally and keep Active-state guards inside handlers.
+            if (!eventsRegistered)
             {
                 GameEvents.onPartCouple.Add(OnPartCouple);
                 GameEvents.onVesselWasModified.Add(OnVesselWasModified);
@@ -167,6 +175,7 @@ namespace MissionControllerEC.MCEParameters
             if (v != null && CrewTransferVesselHelper.IsTargetStation(v, stationAnchorFlightId, stationRootFlightId, targetStationId, targetStationName))
             {
                 targetStationId = v.id.ToString();
+                SyncSiblingDockingGoals(v);
                 EvaluateStation();
             }
         }
@@ -186,8 +195,9 @@ namespace MissionControllerEC.MCEParameters
             if (station == null)
                 return;
 
-            // Keep GUID synced across docking root shifts.
+            // Keep GUID synced across docking root shifts and propagate to sibling TargetDockingGoal.
             targetStationId = station.id.ToString();
+            SyncSiblingDockingGoals(station);
 
             StationExpansionMath.StationMetrics baseline = new StationExpansionMath.StationMetrics
             {
@@ -206,6 +216,25 @@ namespace MissionControllerEC.MCEParameters
             {
                 this.disableOnStateChange = true;
                 base.SetComplete();
+            }
+        }
+
+        // Bug fix — Lesson learned: Keep sibling TargetDockingGoal synced with the resolved station's
+        // live Vessel.id and name so visiting ships or docking root shifts do not soft-lock docking.
+        internal void SyncSiblingDockingGoals(Vessel station)
+        {
+            if (Root == null || station == null)
+                return;
+
+            string liveId = station.id.ToString();
+            string liveName = CrewTransferVesselHelper.CleanVesselName(station.vesselName);
+            if (string.IsNullOrEmpty(liveName))
+                liveName = targetStationName;
+
+            for (int i = 0; i < Root.ParameterCount; i++)
+            {
+                if (Root.GetParameter(i) is TargetDockingGoal dockGoal)
+                    dockGoal.UpdateTargetVessel(liveId, liveName);
             }
         }
 
@@ -272,7 +301,7 @@ namespace MissionControllerEC.MCEParameters
 
                     if (ProtoHasPowerGeneratorModule(ps))
                         metrics.SolarGenerators++;
-                    if (CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleDockingNode"))
+                    if (ProtoHasDockingPortModule(ps))
                         metrics.DockingPorts++;
                     if (ProtoMatchesSpecialty(ps, specialtyType))
                         metrics.SpecialtyCount++;
@@ -372,6 +401,18 @@ namespace MissionControllerEC.MCEParameters
             return StationExpansionMath.ConverterOutputsElectricCharge(outputs);
         }
 
+        private static bool ConverterOutputsNonElectricResource(ModuleResourceConverter converter)
+        {
+            if (converter == null || converter.outputList == null)
+                return false;
+
+            List<string> outputs = new List<string>(converter.outputList.Count);
+            for (int i = 0; i < converter.outputList.Count; i++)
+                outputs.Add(converter.outputList[i].ResourceName);
+
+            return StationExpansionMath.ConverterOutputsNonElectricResource(outputs);
+        }
+
         private static bool ConverterNodeOutputsElectricCharge(ConfigNode moduleValues)
         {
             if (moduleValues == null)
@@ -388,6 +429,95 @@ namespace MissionControllerEC.MCEParameters
             return StationExpansionMath.ConverterOutputsElectricCharge(outputs);
         }
 
+        private static bool ConverterNodeOutputsNonElectricResource(ConfigNode moduleValues)
+        {
+            if (moduleValues == null)
+                return false;
+
+            ConfigNode[] outputNodes = moduleValues.GetNodes("OUTPUT_RESOURCE");
+            if (outputNodes == null || outputNodes.Length == 0)
+                return false;
+
+            List<string> outputs = new List<string>(outputNodes.Length);
+            for (int i = 0; i < outputNodes.Length; i++)
+                outputs.Add(outputNodes[i].GetValue("ResourceName"));
+
+            return StationExpansionMath.ConverterOutputsNonElectricResource(outputs);
+        }
+
+        private static bool ProtoHasDockingPortModule(ProtoPartSnapshot ps)
+        {
+            if (ps == null)
+                return false;
+
+            if (CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleDockingNode"))
+                return true;
+
+            // Bug fix — Lesson learned: Unloaded ProtoPartSnapshots can omit MODULE subnodes
+            // (e.g. ProtoVessel.CreatePartNode or post-pack patches); fall back to partPrefab
+            // so unloaded stations never baseline at 0 docking ports and false-complete on load.
+            if (ps.partInfo != null && ps.partInfo.partPrefab != null && ps.partInfo.partPrefab.Modules != null)
+                return ps.partInfo.partPrefab.Modules.Contains("ModuleDockingNode");
+
+            return false;
+        }
+
+        private static bool HasIsruModule(Part p)
+        {
+            if (p == null || p.Modules == null)
+                return false;
+
+            if (p.Modules.Contains("ModuleResourceHarvester"))
+                return true;
+
+            // Bug fix — Lesson learned: Stock FuelCell / FuelCellArray use ModuleResourceConverter
+            // with ElectricCharge-only output; exclude Fuel Cells and EC-only converters from ISRU.
+            string partName = p.partInfo != null ? p.partInfo.name : p.name;
+            if (StationExpansionMath.IsFuelCellPartName(partName))
+                return false;
+
+            for (int i = 0; i < p.Modules.Count; i++)
+            {
+                ModuleResourceConverter converter = p.Modules[i] as ModuleResourceConverter;
+                if (converter != null && ConverterOutputsNonElectricResource(converter))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool ProtoHasIsruModule(ProtoPartSnapshot ps)
+        {
+            if (ps == null)
+                return false;
+
+            if (CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleResourceHarvester"))
+                return true;
+
+            if (StationExpansionMath.IsFuelCellPartName(ps.partName))
+                return false;
+
+            if (ps.modules != null)
+            {
+                for (int i = 0; i < ps.modules.Count; i++)
+                {
+                    ProtoPartModuleSnapshot mod = ps.modules[i];
+                    if (mod != null
+                        && string.Equals(mod.moduleName, "ModuleResourceConverter", StringComparison.Ordinal)
+                        && ConverterNodeOutputsNonElectricResource(mod.moduleValues))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            // Bug fix — Lesson learned: KSP omits MODULE or OUTPUT_RESOURCE subnodes on unloaded
+            // ProtoPartSnapshots; fall back to partPrefab so loaded and unloaded ISRU counts match.
+            if (ps.partInfo != null && ps.partInfo.partPrefab != null)
+                return HasIsruModule(ps.partInfo.partPrefab);
+
+            return false;
+        }
+
         private static bool MatchesSpecialty(Part p, int specialtyType)
         {
             if (specialtyType <= 0 || p == null)
@@ -396,10 +526,15 @@ namespace MissionControllerEC.MCEParameters
             if (specialtyType == 1)
                 return p.Modules != null && p.Modules.Contains("ModuleScienceLab");
             if (specialtyType == 2)
-                return p.Modules != null && (p.Modules.Contains("ModuleResourceConverter") || p.Modules.Contains("ModuleResourceHarvester"));
+                return HasIsruModule(p);
             if (specialtyType == 3)
-                return (p.partInfo != null && !string.IsNullOrEmpty(p.partInfo.name) && p.partInfo.name.IndexOf("cupola", StringComparison.OrdinalIgnoreCase) >= 0)
-                    || (p.Modules != null && p.Modules.Contains("ModuleKerbNetAccess"));
+            {
+                // Bug fix — Lesson learned: Do not match ModuleKerbNetAccess (present on stock unmanned probe cores);
+                // match Cupola / crewed Observation modules by part identity instead.
+                string partName = p.partInfo != null ? p.partInfo.name : p.name;
+                string partTitle = p.partInfo != null ? p.partInfo.title : null;
+                return StationExpansionMath.IsCupolaOrObservationPart(partName, partTitle, p.CrewCapacity);
+            }
 
             return false;
         }
@@ -410,13 +545,22 @@ namespace MissionControllerEC.MCEParameters
                 return false;
 
             if (specialtyType == 1)
-                return CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleScienceLab");
+            {
+                if (CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleScienceLab"))
+                    return true;
+                // Bug fix — Lesson learned: Fall back to partPrefab when unloaded ProtoPartSnapshot lacks MODULE subnodes.
+                return ps.partInfo != null && ps.partInfo.partPrefab != null && MatchesSpecialty(ps.partInfo.partPrefab, 1);
+            }
             if (specialtyType == 2)
-                return CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleResourceConverter")
-                    || CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleResourceHarvester");
+                return ProtoHasIsruModule(ps);
             if (specialtyType == 3)
-                return (!string.IsNullOrEmpty(ps.partName) && ps.partName.IndexOf("cupola", StringComparison.OrdinalIgnoreCase) >= 0)
-                    || CrewTransferVesselHelper.ProtoPartHasModule(ps, "ModuleKerbNetAccess");
+            {
+                string partTitle = ps.partInfo != null ? ps.partInfo.title : null;
+                int crewCap = ps.partInfo != null && ps.partInfo.partPrefab != null ? ps.partInfo.partPrefab.CrewCapacity : 0;
+                if (StationExpansionMath.IsCupolaOrObservationPart(ps.partName, partTitle, crewCap))
+                    return true;
+                return ps.partInfo != null && ps.partInfo.partPrefab != null && MatchesSpecialty(ps.partInfo.partPrefab, 3);
+            }
 
             return false;
         }

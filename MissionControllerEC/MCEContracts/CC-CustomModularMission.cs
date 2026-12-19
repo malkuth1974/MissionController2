@@ -775,7 +775,10 @@ namespace MissionControllerEC.MCEContracts
             Tools.ContractLoadCheck(node, ref overCapacityBonus, false, overCapacityBonus, "overCapacityBonus");
             Tools.ContractLoadCheck(node, ref overCapacityAwarded, false, overCapacityAwarded, "overCapacityAwarded");
             Tools.ContractLoadCheck(node, ref hasReachedOrbit, false, hasReachedOrbit, "hasReachedOrbit");
-            LockReachedOrbitParameters();
+            // Bug fix — Lesson learned: Contract.OnLoad runs for Finished/Cancelled/Offered contracts as well;
+            // only lock or re-enable SpecificOrbitParameter on Active contracts to prevent double-register or mid-load completion.
+            if (ContractState == State.Active)
+                LockReachedOrbitParameters();
 
             activeExtensionModuleIds.Clear();
             extensionModuleStates.Clear();

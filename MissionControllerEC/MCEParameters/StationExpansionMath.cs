@@ -173,5 +173,61 @@ namespace MissionControllerEC.MCEParameters
             }
             return false;
         }
+
+        /// <summary>
+        /// Returns true if a resource converter outputs at least one non-ElectricCharge resource
+        /// (e.g. LiquidFuel, Oxidizer, MonoPropellant), excluding ElectricCharge-only Fuel Cells.
+        /// </summary>
+        internal static bool ConverterOutputsNonElectricResource(IEnumerable<string> outputResourceNames)
+        {
+            if (outputResourceNames == null)
+                return false;
+
+            foreach (string resourceName in outputResourceNames)
+            {
+                if (!string.IsNullOrWhiteSpace(resourceName) &&
+                    !string.Equals(resourceName.Trim(), "ElectricCharge", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Returns true when a part name identifies a stock or modded Fuel Cell power generator
+        /// rather than an ISRU resource refinery.
+        /// </summary>
+        internal static bool IsFuelCellPartName(string partName)
+        {
+            if (string.IsNullOrWhiteSpace(partName))
+                return false;
+
+            return string.Equals(partName, "FuelCell", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(partName, "FuelCellArray", StringComparison.OrdinalIgnoreCase)
+                || partName.IndexOf("fuelcell", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Returns true when a part represents a Cupola or crewed Observation module,
+        /// avoiding false matches on unmanned probe cores carrying ModuleKerbNetAccess.
+        /// </summary>
+        internal static bool IsCupolaOrObservationPart(string partName, string partTitle, int crewCapacity)
+        {
+            bool hasCupola = (!string.IsNullOrEmpty(partName) && partName.IndexOf("cupola", StringComparison.OrdinalIgnoreCase) >= 0)
+                || (!string.IsNullOrEmpty(partTitle) && partTitle.IndexOf("cupola", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (hasCupola)
+                return true;
+
+            if (crewCapacity <= 0)
+                return false;
+
+            return (!string.IsNullOrEmpty(partName)
+                    && (partName.IndexOf("observation", StringComparison.OrdinalIgnoreCase) >= 0
+                        || partName.IndexOf("observatory", StringComparison.OrdinalIgnoreCase) >= 0))
+                || (!string.IsNullOrEmpty(partTitle)
+                    && (partTitle.IndexOf("observation", StringComparison.OrdinalIgnoreCase) >= 0
+                        || partTitle.IndexOf("observatory", StringComparison.OrdinalIgnoreCase) >= 0));
+        }
     }
 }

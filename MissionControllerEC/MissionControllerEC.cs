@@ -67,6 +67,9 @@ namespace MissionControllerEC
 
         void OnDestroy()
         {
+            // Bug fix — Lesson learned: Reset MC3LedgerService loaded state on scenario teardown so
+            // exiting to Main Menu or switching saves cannot leak or overwrite another save's ledger.
+            MC3LedgerService.OnScenarioDestroyed();
             if (stockRecoverySubscribed)
             {
                 GameEvents.onVesselRecoveryProcessingComplete.Remove(OnStockVesselRecoveryComplete);

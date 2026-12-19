@@ -296,9 +296,8 @@ namespace MissionControllerEC.MCEContracts
                 ? customContractSynopsis
                 : "An on-orbit anomaly was reported aboard " + vesselName + ". EVA to the Repair Panel with an Engineer and repair kit.";
 
-            float payMult = HighLogic.CurrentGame != null && HighLogic.CurrentGame.Parameters != null
-                ? HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult
-                : 1f;
+            // Bug fix — Lesson learned: MCE_IntergratedSettings3 is Career-only and can be null in Science/Sandbox.
+            float payMult = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>()?.MCEContractPayoutMult ?? 1.0f;
             double adv = req.AdvanceFunds > 0 ? req.AdvanceFunds : 10000.0 * payMult;
             double comp = req.CompletionFunds > 0 ? req.CompletionFunds : 50000.0 * payMult;
             double fail = req.FailureFunds > 0 ? req.FailureFunds : comp;
@@ -728,9 +727,8 @@ namespace MissionControllerEC.MCEContracts
                 ? req.CustomTitle
                 : "Repair " + vesselName + " around " + bodyName + " (Engineer + EVA Repair Kit)";
 
-            float payMult = HighLogic.CurrentGame != null && HighLogic.CurrentGame.Parameters != null
-                ? HighLogic.CurrentGame.Parameters.CustomParams<MCE_IntergratedSettings3>().MCEContractPayoutMult
-                : 1f;
+            // Bug fix — Lesson learned: MCE_IntergratedSettings3 is Career-only and can be null in Science/Sandbox.
+            float payMult = HighLogic.CurrentGame?.Parameters?.CustomParams<MCE_IntergratedSettings3>()?.MCEContractPayoutMult ?? 1.0f;
             double adv = req.AdvanceFunds > 0 ? req.AdvanceFunds : 5000.0 * payMult;
             double comp = req.CompletionFunds > 0 ? req.CompletionFunds : 38000.0 * payMult;
             double fail = req.FailureFunds > 0 ? req.FailureFunds : comp;

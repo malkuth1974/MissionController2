@@ -144,10 +144,25 @@ namespace MissionControllerEC.MCEContracts
             if (!expandMode)
                 return;
 
+            StationExpansionParameter expParam = null;
             for (int i = 0; i < ParameterCount; i++)
             {
-                if (GetParameter(i) is StationExpansionParameter expParam)
+                if (GetParameter(i) is StationExpansionParameter found)
+                {
+                    expParam = found;
                     expParam.RefreshBaselineOnAccepted();
+                }
+            }
+
+            // Bug fix — Lesson learned: Keep sibling TargetDockingGoal synced with the target station
+            // resolved at acceptance so docking GUID/name changes since offer generation cannot soft-lock docking.
+            if (expParam != null)
+            {
+                for (int i = 0; i < ParameterCount; i++)
+                {
+                    if (GetParameter(i) is TargetDockingGoal dockGoal)
+                        dockGoal.UpdateTargetVessel(expParam.TargetStationId, expParam.TargetStationName);
+                }
             }
         }
 
